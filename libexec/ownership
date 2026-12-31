@@ -1,0 +1,86 @@
+#!/bin/sh
+# Ownership records for launcher panes. The Lua action runs it as
+#   {"/bin/sh", <plugin dir>/libexec/ownership, OP, INSTANCE, SESSION, [BLOCK]}
+#
+#   read INSTANCE SESSION           print the recorded block ID, or nothing
+#   record INSTANCE SESSION BLOCK   remember the pane the action just opened
+#   forget INSTANCE SESSION BLOCK   drop that record
+#
+# A record is an empty directory named INSTANCE.SESSION.BLOCK. Labels, contents
+# and history never supply an ID, and another server process has another
+# INSTANCE, so a restored pane is never adopted. Anything unexpected is an error
+# (message on stderr, exit 1): the action then changes no pane.
+#
+# POSIX sh. Rex's server has a bare PATH, so every tool has an absolute path.
+set -eu
+LC_ALL=C
+export LC_ALL
+umask 077
+
+fail() {
+	printf '%s\n' "$*" >&2
+	exit 1
+}
+
+# is_id VALUE: a nonempty run of ASCII letters, digits and hyphens.
+is_id() {
+	case $1 in
+		'' | *[!A-Za-z0-9-]*) return 1 ;;
+	esac
+}
+
+# is_rex_id KIND VALUE: "KIND:" followed by an ID.
+is_rex_id() {
+	case $2 in
+		"$1":*) is_id "${2#"$1":}" ;;
+		*) return 1 ;;
+	esac
+}
+
+# is_own_dir PATH [FIND TEST...]: a real directory of ours. find doesn't follow
+# a symlink given as PATH.
+is_own_dir() {
+	own_path=$1
+	shift
+	[ "$(/usr/bin/find "$own_path" -prune -type d -user "$uid" "$@" -print)" = "$own_path" ]
+}
+
+op=$1 instance=$2 session=$3 block=${4-}
+if ! is_id "$instance" || ! is_rex_id session "$session"; then
+	fail 'Invalid server instance or session ID'
+fi
+
+uid=$(/usr/bin/id -u)
+dir=${TMPDIR:-/tmp}/rex-sesessionist-panes-$uid
+case $dir in
+	/*) ;;
+	*) fail 'The launcher needs an absolute temporary directory' ;;
+esac
+/bin/mkdir -m 700 "$dir" 2>/dev/null || [ -d "$dir" ] || fail "Cannot create launcher pane directory: $dir"
+# Check the directory even if we just created it.
+is_own_dir "$dir" -perm 0700 || fail "Not a private launcher pane directory: $dir"
+
+prefix=$dir/$instance.$session.
+if [ "$op" = read ]; then
+	count=0
+	for match in "$prefix"*; do
+		# An unmatched pattern stays as it is.
+		[ -e "$match" ] || [ -L "$match" ] || continue
+		count=$((count + 1))
+		block=${match#"$prefix"}
+	done
+	[ "$count" -ne 0 ] || exit 0
+	[ "$count" -eq 1 ] || fail "Ambiguous launcher pane records: $prefix*"
+fi
+is_rex_id block "$block" || fail "Invalid launcher pane ID for $prefix*"
+
+marker=$prefix$block
+case $op in
+	read)
+		is_own_dir "$marker" || fail "Invalid launcher pane record: $marker"
+		printf '%s' "$block"
+		;;
+	record) /bin/mkdir -m 700 "$marker" ;;
+	forget) /bin/rmdir "$marker" ;;
+	*) fail 'Unknown launcher ownership operation' ;;
+esac
