@@ -1,0 +1,25 @@
+{
+  // Type checking only. Node runs the .ts sources directly (type stripping)
+  // and esbuild bundles src/main.ts; tsc never emits.
+  "compilerOptions": {
+    "target": "es2024",
+    "lib": ["es2024"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "types": ["node"],
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    // Required by Node's type stripping: only erasable TypeScript syntax
+    // (no enums, namespaces or parameter properties), and type-only imports
+    // written as `import type`.
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true
+  },
+  "include": ["src/**/*.ts", "test/**/*.ts"]
+}

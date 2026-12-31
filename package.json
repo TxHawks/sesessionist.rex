@@ -1,0 +1,24 @@
+{
+  "name": "sesessionist",
+  "version": "0.0.0",
+  "private": true,
+  "description": "SE/SESSION/IST session launcher for Rex, as a plugin with a vercel-labs/tui interface",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test test/unit/"
+  },
+  "dependencies": {
+    "tui": "0.5.3"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@xterm/headless": "6.0.0",
+    "esbuild-wasm": "0.28.2",
+    "typescript": "6.0.3"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

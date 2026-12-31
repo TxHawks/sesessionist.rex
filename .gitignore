@@ -1,0 +1,4 @@
+node_modules/
+spike/
+# dist/ is committed on purpose: the prebuilt bundle is what Rex runs.
+# `pnpm run check:bundle` verifies it matches the sources.
