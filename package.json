@@ -7,7 +7,9 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --test test/unit/"
+    "test": "node --test test/unit/",
+    "test:lua": "sh test/lua/run.sh",
+    "check": "pnpm run typecheck && pnpm test && pnpm run test:lua"
   },
   "dependencies": {
     "tui": "0.5.3"
