@@ -1,0 +1,182 @@
+# Screens and keys
+
+How to read and operate the launcher's screens: what all lists share, home, the history, and the
+sheets that show waits, messages and confirmations. The screens that ask for a folder, layout,
+name, worktree, branch or repository are described in
+[Starting a session in a new place](new-sessions.md).
+
+On screen, keys are written as on a Mac's keyboard: `⌥ Z` is Alt-Z, `⌃ R` is Ctrl-R, and `⇧` is
+Shift. The line at the bottom says what Enter does and lists other keys, as many as there's room
+for.
+
+## Lists and text fields
+
+These keys work wherever a screen has the part that they're for: a list, a text field, or details.
+[Sheets](#waiting-messages-and-confirmations) have their own keys.
+
+| Key | Does |
+|---|---|
+| Type | Filter the list, or edit the text |
+| ↑ ↓, Ctrl-P Ctrl-N, PgUp PgDn, wheel, click | Move the highlight |
+| Enter, double-click | Do what the line at the bottom says |
+| Shift-↑ Shift-↓, wheel over the details | Scroll the details, if they say there's more |
+| Esc | Go back one screen. On home, close the launcher |
+| Ctrl-C | Close the launcher |
+
+Text fields have a shell's editing keys: ← → Home End, Ctrl-A and Ctrl-E, Alt-B and Alt-F,
+Ctrl-W, Alt-D, Ctrl-K, and Ctrl-U, which deletes everything before the cursor. On the
+[folder screen](new-sessions.md#folder), ← and → go through folders instead.
+
+Closing the launcher gives the focus back to the pane that it was opened from, if that's still
+there, unless a switch or the handoff to a new session has already started. It never closes a
+session, with one exception: the Startup command can [close its
+own](startup-command.md#when-it-closes-its-session).
+
+### Filtering
+
+- The words of a filter, separated by spaces, must all match, in any order.
+- The letters of a word may be apart: `sst` finds `sesessionist`.
+- Capitals, and accents on Latin letters, count only in words where you type them. Lists of branches
+  also find the whole filter in other capitals.
+- All characters are ordinary text. Those with a meaning in fzf's search, `'` `^` `$` `!` `|`,
+  have none here.
+
+Home and the history search a row's name (for a project, its ID) and its full path, including the
+part that's shown as `~`. They put the best matches first: the whole name, then a part of the
+name, then scattered letters of the name, then the path. The [folder
+screen](new-sessions.md#folder) searches in its own way. The other lists keep their order.
+
+What matched is marked, in the row or, for a path, in the details. A name that's too long for its
+row is cut at the right, even if the match is in the hidden part.
+
+### Steps of a new session
+
+While you start a session, the left side shows what's decided so far: `✓` done, `●` asked now, `○`
+still to come. In a pane too narrow for a left side, the line at the top shows the steps up to the
+current one, as far as they fit.
+
+Click a step that's done to go back to it. If you chose the layout on home, clicking it goes back
+to home. A project or an earlier launch was chosen as a whole, so its steps can't be clicked.
+
+## Home
+
+Without a filter, home lists, in this order:
+
+1. **Running**: the running sessions, by name, without the one that you're in
+2. **Projects**: your [projects](configuration.md#projects)
+3. **Layouts**: your [layouts](configuration.md#layouts), by name
+4. **Recent**: launches of a layout in a folder that you chose, most recently used first
+
+A red `✕` marks a row that can't be launched, or a layout whose base directory is missing. Beside
+the name of a session, project or recent launch is its folder's branch or short commit ID, or how
+many worktrees it has. That's missing if there's no room, and for folders that macOS guards, such
+as Documents, until you go into them or a folder inside on the folder screen.
+
+| Key | Does |
+|---|---|
+| Enter | Depends on the row: see below |
+| Tab, Shift-Tab | Show only the next or the previous group, or everything. The filter stays |
+| Alt-Z | Choose a [folder](new-sessions.md#folder) first, then a [layout](new-sessions.md#layout) |
+| Alt-G | [Clone from GitHub](new-sessions.md#clone-from-github) |
+| Alt-M | Open the [history](#history) |
+| Ctrl-R | List the sessions and read the history and the branches again. The filter stays, and the definitions [aren't reloaded](configuration.md#definitions) |
+| Esc | Close the launcher |
+
+| Row | Enter |
+|---|---|
+| Running session | Switches to it |
+| Project | Launches it. If its folder belongs to a bare repository, the [worktree chooser](new-sessions.md#worktree) opens first |
+| Layout | Asks for a [folder](new-sessions.md#folder) to use it in |
+| Recent launch | Launches the same layout in the same folder again, with the same choice of worktrees as for a project |
+| A row that can't be launched | Says why. B or Enter then goes back to the list, but Esc closes the launcher |
+
+While home or the history loads, you can filter it, but the first Enter or shortcut waits, then acts
+on the row highlighted by then. After it, only Esc and Ctrl-C work until the rows are there.
+
+### Details
+
+The details are about the highlighted row:
+
+| Field | Shows |
+|---|---|
+| **Session** | Its name, `● running` if it runs, and the ID of the session or the project if that's different |
+| **Folder** | Its path, with your home directory as `~`. For a layout, its `base_dir`. If that's a symbolic link, folders in it can be shown by way of the link. If the filter matched something that this hides, the full path |
+| **Layout** | The layout's name, its ID if that's different, and how many tabs and panes it has |
+| **Git** | The worktree or branch, or that you'll choose a worktree after Enter |
+
+Under them is a picture of the layout as it's defined now, even if a running session has changed:
+the first tab's panes in their real proportions, faintly green if the session runs, and up to three
+other tabs. If the row can't be launched, Git refuses its folder or the layout isn't defined any
+more, the reason is there instead.
+
+The folder and layout of a running session are known only if the launcher started it. Others show
+`—`.
+
+### Size of the pane
+
+| Columns | Shows |
+|---|---|
+| 112 or more | Groups, list and details side by side. On the left are also the number of rows in each group and the other ways to start, all of which you can click |
+| 76 to 111 | List and details side by side. The shortcuts are at the top, where you can click them, and the group that you chose with Tab is beside the filter |
+| Fewer than 76 | The same, but with the details under the list and without the picture |
+
+The history and the screens with steps are divided in the same way. The picture is also left out if
+there are too few rows for it. The launcher works down to 20
+columns and 10 rows.
+
+### Rows that home hides
+
+- A project or recent launch is hidden while a session under **Running** that the launcher started
+  has the same folder, unless Enter would offer a choice of worktrees there.
+- A recent launch is hidden if its folder is a project's.
+
+The [history](#history) lists every saved launch, also if home hides it, and says why.
+
+## History
+
+The history has the last 15 different launches, most recently used first, including those of
+projects. Switching to a session that the launcher started counts as using its launch, even if
+you removed it from the history.
+
+Rows and details are like home's. In the details, **Kind** says whether it was a project or an ad
+hoc launch, which is a layout in a folder that you chose, and why home hides it, if it does.
+
+| Key | Does |
+|---|---|
+| Enter | Launch it again, with the current definitions |
+| Ctrl-D | **Remove the entry at once**, without asking. The highlight then goes to the next entry, or from the last to the one before, so pressing it again removes that one |
+| Ctrl-X | Clear all history, including entries that the filter hides. **Keep history** is highlighted first; choose **Clear history** to confirm |
+| Ctrl-R | Refresh, as on home |
+| Esc | Go back to home, as you left it |
+
+Ctrl-D and Ctrl-X don't touch running sessions, or what the launcher knows about their folders and
+layouts. Where the history is kept is in [Files and limits](files-and-limits.md#history-file).
+
+## Waiting, messages and confirmations
+
+These come as a sheet over the screen that they're about, which stays visible but dimmed and takes
+no keys or clicks. The sheet's buttons can be clicked and show their keys, as in `b back`. Enter
+presses the button marked `↵`.
+
+| Sheet | Keys |
+|---|---|
+| A wait with `esc dismiss`: for Rex, or for the checks before a launch | Esc or Ctrl-C closes the launcher. **A request that was already sent isn't cancelled**, so the session may still be created or switched to |
+| A wait with `⌃ C cancel`: for Git, such as listing branches, fetching, creating a worktree or cloning | Ctrl-C stops Git, undoes [what can be undone](files-and-limits.md#limits) and closes the launcher. If a temporary clone couldn't be removed, a message says so first. Esc doesn't stop it |
+| An explanation, with `esc b back` | Esc, B or Enter goes back. Ctrl-C closes the launcher |
+| An error or warning | B goes back and R tries again, where offered. Enter goes back too or, if that isn't offered, closes the launcher. Esc or Ctrl-C always closes it |
+| A confirmation, such as the one before clearing the history | ← → ↑ ↓, Tab Shift-Tab or Ctrl-P Ctrl-N move between the buttons, and Enter chooses. Esc goes back without choosing. Ctrl-C closes the launcher |
+
+Text that doesn't fit says how much more there is. Scroll it with ↑ ↓ (in a confirmation, Shift-↑
+Shift-↓), PgUp PgDn or the wheel.
+
+A wait shows its sheet after half a second, or at once when it clones, fetches or looks up a new
+branch. The spinner doesn't show how far the work has got.
+
+You can type ahead during a wait: text goes into the next screen's text field, and ↑ ↓ move its
+highlight. If a sheet comes next, they're dropped. Enter, Esc and other keys that could choose or
+leave something are always dropped, with whatever you type after them, so nothing is chosen before
+you've seen it.
+
+What to do about a particular message is in [Troubleshooting](troubleshooting.md), and after a
+failed launch or switch in
+[Launching and switching](troubleshooting.md#launching-and-switching).
