@@ -6,7 +6,7 @@
 // repositories, credentials and configuration are out of reach, and so is the network.
 //
 //   const scratch = ScratchGit.create(t)   // t: the node:test context; the tree is removed afterwards
-//   scratch.install(t)                     // process.env = scratch.env, for code under test that reads it
+//   scratch.install(t)                     // scratch.env becomes process.env, for code under test that reads it
 //   const bare = scratch.bareContainer("atlas")                // atlas/.bare and atlas/.git ("gitdir: ./.bare")
 //   const review = scratch.addCheckout(bare, "review", "review")          // an unborn branch
 //   const commit = scratch.commit(review, "first", { "a.txt": "a\n" })
@@ -78,11 +78,21 @@ echo 'fixture transport held for too long' >&2
 exit 1
 `
 
+/** The one whose environment is this process's, and what that was without any. */
+let installed: ScratchGit | undefined
+let original: NodeJS.ProcessEnv = {}
+
+/** Give this process exactly these environment variables. */
+function replaceVariables(env: NodeJS.ProcessEnv): void {
+  for (const name of Object.keys(process.env)) if (env[name] === undefined) delete process.env[name]
+  for (const [name, value] of Object.entries(env)) if (value !== undefined) process.env[name] = value
+}
+
 export class ScratchGit {
   readonly root: string
   readonly home: string
   readonly bin: string        // tool wrappers and fixture transports, first on PATH
-  readonly env: NodeJS.ProcessEnv
+  env: NodeJS.ProcessEnv
   #removal: (() => void)[] = []
 
   /** Use root, an existing empty directory under the system temp directory. */
@@ -129,11 +139,22 @@ export class ScratchGit {
     this.#removal.push(undo)
   }
 
-  /** Make the scratch environment this process's whole environment until t ends. Later changes to env apply too. */
+  /**
+   * Make the scratch environment this process's whole environment until t ends. Later changes to env apply too.
+   * process.env stays the same object, as Node 24 starts programs with the original one's variables whatever replaces it.
+   */
   install(t: Cleanup): void {
-    const original = process.env
-    process.env = this.env
-    t.after(() => { process.env = original })
+    if (installed) installed.env = { ...process.env } // a test can install one after another
+    else original = { ...process.env }
+    replaceVariables(this.env)
+    this.env = process.env
+    installed = this
+    t.after(() => {
+      if (installed !== this) return
+      this.env = { ...process.env }
+      replaceVariables(original)
+      installed = undefined
+    })
   }
 
   /** The absolute path of parts, which must be in the scratch tree, both as written and with its symlinks followed. */

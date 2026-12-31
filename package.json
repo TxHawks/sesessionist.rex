@@ -9,7 +9,7 @@
     "build": "node scripts/build.mjs",
     "build:native": "scripts/build-native.sh",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --test test/unit/",
+    "test": "node --test 'test/unit/**/*.test.ts'",
     "test:lua": "sh test/lua/run.sh",
     "test:e2e": "pnpm run build && node --test 'test/e2e/**/*.test.ts'",
     "test:e2e:native": "pnpm run build:native && node --test 'test/e2e/**/*.test.ts'",
