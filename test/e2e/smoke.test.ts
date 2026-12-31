@@ -8,6 +8,14 @@ import { test } from "node:test"
 import { CLIENT, HOST_SESSION, HOSTILE_LABEL, RETURN_BLOCK, SESSIONS, createFixture, until } from "../support/fixture.ts"
 import type { Fixture } from "../support/fixture.ts"
 
+// ---- The launcher in a PTY --------------------------------------------------
+
+test("the launcher runs in a terminal through bin/sesessionist", async (t) => {
+  const app = createFixture(t).spawnApp({ args: ["--help"] })
+  assert.equal(await app.waitExit(), 0)
+  assert.match(app.screen()[0]!, /^Usage: sesessionist --client ID/)
+})
+
 // ---- The PTY harness, with a small raw-mode program -------------------------
 
 // Shows its size, then one line per chunk of input, as hex. "f" draws a frame

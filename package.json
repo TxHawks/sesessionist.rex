@@ -6,11 +6,13 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
+    "build": "node scripts/build.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test test/unit/",
     "test:lua": "sh test/lua/run.sh",
-    "test:e2e": "node --test 'test/e2e/**/*.test.ts'",
-    "check": "pnpm run typecheck && pnpm test && pnpm run test:lua && pnpm run test:e2e"
+    "test:e2e": "pnpm run build && node --test 'test/e2e/**/*.test.ts'",
+    "check:bundle": "node scripts/build.mjs --check",
+    "check": "pnpm run check:bundle && pnpm run typecheck && pnpm test && pnpm run test:lua && pnpm run test:e2e"
   },
   "dependencies": {
     "tui": "0.5.3"

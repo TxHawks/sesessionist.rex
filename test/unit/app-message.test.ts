@@ -4,12 +4,15 @@
 // escape sequences. What's under a sheet is in app-controller.test.ts.
 import assert from "node:assert/strict"
 import { EventEmitter } from "node:events"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { dirname } from "node:path"
 import { mock, test } from "node:test"
 import { createTestApp, matchesShortcut, widthOf } from "tui"
 import { createConfirm } from "../../src/ui/confirm.ts"
 import { createMessage, messageText, plainText } from "../../src/ui/message.ts"
 import type { MessageAction } from "../../src/ui/message.ts"
 import { cancelAtInputEnd, createWait } from "../../src/ui/wait.ts"
+import { CLIENT, HOST_SESSION, RETURN_BLOCK, createFixture, until } from "../support/fixture.ts"
 import { sheetOf } from "../support/sheet.ts"
 
 function message(actions: MessageAction[], opts: { explains?: boolean; lines?: string[]; columns?: number; rows?: number } = {}) {
@@ -351,4 +354,107 @@ test("work that unwinds is cancelled by the end of input", (t) => {
   input.emit("end")
   mock.timers.tick(50)
   assert.equal(ended, 1)
+})
+
+// The launcher, from source, in a real terminal that goes away. Only the session's leader gets the SIGHUP for that. If
+// it's a shell that ignores it, all the launcher gets is the end of its input.
+const MAIN = new URL("../../src/main.ts", import.meta.url).pathname
+const LEADER = 'trap "" HUP; echo $PPID >bridge; "$@"; echo $? >status'
+const PANE = 'echo $PPID >bridge; echo $$ >pid; exec "$@"' // as in Rex, the launcher leads
+
+function hangingUp(t: Parameters<typeof createFixture>[0], script = LEADER) {
+  const fx = createFixture(t)
+  const state = fx.path("state/rex/sesessionist/mru.json")
+  const origin = { kind: "project", project_id: "atlas" }
+  mkdirSync(dirname(state), { recursive: true })
+  writeFileSync(state, JSON.stringify({ version: 1, entries: [], sessions: { "session:0000dddd": { root: "/src", preset_id: "dev", origin } } }))
+  const app = fx.spawnApp({
+    command: ["/bin/sh", "-c", script, "sh", process.execPath, MAIN, "--client", CLIENT, "--host-session", HOST_SESSION,
+      "--return-block", RETURN_BLOCK, "--definitions", '{"version":1,"presets":{},"projects":{}}'],
+  })
+  const read = (name: string) => {
+    try {
+      return readFileSync(fx.path("home", name), "utf8").trim()
+    } catch {
+      return ""
+    }
+  }
+  /** The terminal goes away with the process that holds its other end. */
+  const close = () => {
+    const bridge = Number(read("bridge"))
+    assert.ok(bridge > 1) // 0 would be this test's own process group
+    process.kill(bridge, "SIGKILL")
+  }
+  return {
+    fx, app, read, close,
+    async choose() {
+      await app.waitFor("running  session:")
+      app.write("beta")
+      await app.waitFor("running  session:0000dddd")
+      app.press("enter")
+    },
+    /** End the launcher's input, and return its exit status. */
+    async hangUp() {
+      close()
+      return until(() => read("status"), "the launcher's exit")
+    },
+    entries: () => JSON.parse(readFileSync(state, "utf8")).entries as unknown[],
+    requests: () => fx.calls().map(({ args }) => args.join(" ")).filter((args) => args !== "api call session.list"),
+    origin,
+  }
+}
+const FOCUS = `focus -s ${HOST_SESSION} ${RETURN_BLOCK}`
+
+test("the end of input dismisses home and a pending check: nothing more is sent, and focus returns", async (t) => {
+  const home = hangingUp(t)
+  await home.app.waitFor("running  session:")
+  assert.equal(await home.hangUp(), "0")
+  assert.deepEqual(home.requests(), [FOCUS])
+
+  const { fx, app, choose, hangUp, requests } = hangingUp(t)
+  await app.waitFor("running  session:")
+  const lookup = fx.hold("list")
+  await choose()
+  await app.waitFor("Checking running session session:0000dddd.")
+  await lookup.reached()
+  assert.equal(await hangUp(), "0")
+  assert.deepEqual(requests(), [FOCUS])
+})
+
+test("the end of input doesn't cancel a switch that was sent: it's recorded once accepted, and focus isn't taken back", async (t) => {
+  const { fx, app, choose, hangUp, requests, entries, origin } = hangingUp(t)
+  const reply = fx.hold("switch")
+  await choose()
+  await app.waitFor("Waiting for app switch to session:0000dddd.")
+  await reply.reached()
+  assert.equal(await hangUp(), "0")
+  assert.deepEqual(entries(), [])
+  await reply.release()
+  await until(() => entries().length > 0, "the switch to be recorded")
+  assert.deepEqual(entries(), [origin])
+  assert.deepEqual(requests(), ["do session.select session_id=session:0000dddd"])
+})
+
+test("the end of input dismisses an error on display", async (t) => {
+  const { fx, app, choose, hangUp } = hangingUp(t)
+  await app.waitFor("running  session:")
+  fx.setFlag("list-error")
+  await choose()
+  await app.waitFor("Couldn't check session")
+  assert.equal(await hangUp(), "1")
+})
+
+test("a closed pane's hangup and end of input together ask nothing of Rex", async (t) => {
+  const { app, read, close, requests } = hangingUp(t, PANE)
+  await app.waitFor("running  session:")
+  const pid = Number(read("pid"))
+  close()
+  await until(() => {
+    try {
+      return !process.kill(pid, 0)
+    } catch {
+      return true
+    }
+  }, "the launcher's exit")
+  assert.deepEqual(requests(), [])
 })

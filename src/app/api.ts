@@ -34,6 +34,7 @@
 import type { Frame, Key } from "tui"
 import type { Association, Definitions, RunningSession } from "../types.ts"
 import type { RexEnv } from "../rex/client.ts"
+import type { Hooks } from "./hooks/index.ts"
 
 /** Set up once, before the first screen. */
 export interface AppContext {
@@ -113,6 +114,8 @@ export type MessageLines = readonly (string | undefined)[]
 export interface AppApi {
   readonly context: AppContext
   readonly snapshot: Snapshot
+  /** The other features. Call them through this, not by import, so that a test can replace them. */
+  readonly hooks: Hooks
 
   /** Put a screen on display and wait for its result. */
   show<T>(screen: Screen<T>): Promise<T>

@@ -1,0 +1,25 @@
+#!/bin/sh
+# SE/SESSION/IST launcher. Rex runs it in a floating pane as
+#   {"/bin/sh", <plugin dir>/bin/sesessionist, ARGS...}
+# It finds a JavaScript runtime (libexec/runtime.sh) and execs the committed
+# bundle, dist/sesessionist.mjs, with ARGS. Nothing is built at install.
+set -u
+
+# Resolve symlinks to this script, so the plugin root is found from a link too.
+sst_self=$0
+while [ -L "$sst_self" ]; do
+	sst_link=$(readlink "$sst_self") || break
+	case $sst_link in
+		/*) sst_self=$sst_link ;;
+		*) sst_self=$(dirname "$sst_self")/$sst_link ;;
+	esac
+done
+sst_root=$(cd -P "$(dirname "$sst_self")/.." && pwd) || sst_root=''
+if [ -z "$sst_root" ] || [ ! -r "$sst_root/libexec/runtime.sh" ]; then
+	printf '%s\n' "SE/SESSION/IST: can't find libexec/runtime.sh next to $0" >&2
+	[ -t 0 ] && [ -t 2 ] && { printf 'Press Enter to close. ' >&2; read -r _; }
+	exit 1
+fi
+. "$sst_root/libexec/runtime.sh"
+
+sst_run "$sst_root" "$@"
