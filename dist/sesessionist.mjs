@@ -7681,7 +7681,7 @@ function createContext(args, env, argv0) {
 }
 
 // src/app/controller.ts
-import { basename as basename9 } from "node:path";
+import { basename as basename10 } from "node:path";
 import { setImmediate as nextTurn2 } from "node:timers/promises";
 
 // src/catalog/rows.ts
@@ -9305,12 +9305,12 @@ function markMatches(line, offsets = /* @__PURE__ */ new Set()) {
   for (const span of line) {
     for (let at = 0; at < span.text.length; ) {
       const end = clusterEnd(clusterAt(span.text, at));
-      let matched = false;
-      for (let unit = at; unit < end; unit++) matched ||= offsets.has(start + unit);
+      let matched2 = false;
+      for (let unit = at; unit < end; unit++) matched2 ||= offsets.has(start + unit);
       const text2 = span.text.slice(at, end);
       const last = marked.at(-1);
-      if (at > 0 && last.matched === (matched || void 0)) last.text += text2;
-      else marked.push({ ...span, text: text2, ...matched && { matched } });
+      if (at > 0 && last.matched === (matched2 || void 0)) last.text += text2;
+      else marked.push({ ...span, text: text2, ...matched2 && { matched: matched2 } });
       at = end;
     }
     start += span.text.length;
@@ -9367,8 +9367,8 @@ function createPen(frame, hits) {
   return penIn(frame, hits, lookOf(frame.background), frame.rect, frame.rect.columns);
 }
 function penIn(frame, hits, look, bounds, edge) {
-  const colour = ({ tone = "text", hue, matched, faded }, bg, picked) => {
-    if (matched) return look.match;
+  const colour = ({ tone = "text", hue, matched: matched2, faded }, bg, picked) => {
+    if (matched2) return look.match;
     const shown = hue !== void 0 ? look.hue(hue) : look[picked ? PICKED[tone] ?? tone : tone];
     return faded ? mix(shown, bg, 0.4) : shown;
   };
@@ -10342,7 +10342,18 @@ function destination(checkout2, relative, selected = false) {
     throw error;
   }
 }
+function destinationSnapshot(dest, opts = {}) {
+  if (dest.identity === void 0) throw new Error(`Unavailable destination has no snapshot: ${dest.path}`);
+  const snapshot = { path: dest.path, target: dest.target, identity: dest.identity };
+  if (opts.bindBranch && dest.checkout.branch !== void 0) snapshot.branch = dest.checkout.branch;
+  return snapshot;
+}
 var emptySources = /* @__PURE__ */ new WeakMap();
+function emptySourceIdentity(listing) {
+  const identity = emptySources.get(listing);
+  if (identity === void 0) throw new Error("Not an empty listing from discover()");
+  return identity;
+}
 async function discover(source, signal) {
   unchangedDirectory2(source);
   const identity = directoryIdentity(source);
@@ -11144,16 +11155,16 @@ function createPresetList(app, { draft, highlight }) {
   const { presets } = app.context.definitions;
   const view = viewDraft(app, draft);
   const rows = presetRows2(presets);
-  const matched = ({ name, shownId = "" }, query2) => matchPositions([name, shownId], query2);
+  const matched2 = ({ name, shownId = "" }, query2) => matchPositions([name, shownId], query2);
   return createList({
     ghost: () => "Which layout?",
-    rows: (query2) => rows.filter((row) => matched(row, query2) !== void 0),
+    rows: (query2) => rows.filter((row) => matched2(row, query2) !== void 0),
     rowKey: ({ id }) => id,
     ...highlight !== void 0 && { highlight },
     shortcuts: ["escape"],
     frame: {
       row(row, query2) {
-        const [inName, inId] = matched(row, query2) ?? [];
+        const [inName, inId] = matched2(row, query2) ?? [];
         const { name, shownId } = row;
         const size = { text: layoutSize(presets[row.id].tabs), tone: "dim" };
         return {
@@ -11726,13 +11737,13 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
       still,
       ...search && { heading: ({ from }) => from === void 0 ? "Elsewhere" : near },
       drawRow(row, rect, index) {
-        drawRow(pen, rect, rowInk2(row), index === at);
+        drawRow(pen, rect, rowInk3(row), index === at);
         pen.hit(rect, () => select(row, true), { of: row.path, press: () => choose(row) });
       }
     });
     if (!search) drawThumb(pen, area, scrolled);
   }
-  function rowInk2(row) {
+  function rowInk3(row) {
     const { kind, git: git2, folders = [] } = glanceAt(row.path) ?? {};
     const name = markMatches([{ text: row.shown, path: true }], row.matched);
     const opens = folders.some((folder) => state.hidden || !folder.startsWith("."));
@@ -11904,7 +11915,7 @@ async function startClone(app, _presetId) {
 }
 
 // src/launch/flow.ts
-import { basename as basename8 } from "node:path";
+import { basename as basename9 } from "node:path";
 
 // src/clone/repository.ts
 import {
@@ -11924,7 +11935,83 @@ import {
   writeFileSync as writeFileSync2,
   writeSync as writeSync2
 } from "node:fs";
-import { basename as basename7, dirname as dirname6, join as join9 } from "node:path";
+import { basename as basename8, dirname as dirname6, join as join9 } from "node:path";
+
+// src/worktrees/choices.ts
+import { basename as basename7 } from "node:path";
+var SEVERAL_RUNNING = "Multiple running sessions match this worktree. Choose a running session on the home screen.";
+function sessionRoots(associations, running) {
+  const roots = /* @__PURE__ */ new Map();
+  for (const { session_id } of running) {
+    if (Object.hasOwn(associations, session_id)) roots.set(session_id, associations[session_id].root);
+  }
+  return roots;
+}
+function checkoutChoice(dest, roots) {
+  const unavailable = (reason) => ({
+    action: "unavailable",
+    label: "Unavailable: " + display(reason),
+    explanation: `Unavailable: ${display(dest.path)}
+${display(reason)}`
+  });
+  if (dest.reason !== void 0) return unavailable(dest.reason);
+  const ids = [...roots].filter(([, root]) => root === dest.target).map(([id]) => id);
+  if (ids.length === 0) return { action: "launch", label: "Launch" };
+  if (ids.length === 1) return { action: "switch", label: "Running → Switch", sessionId: ids[0] };
+  return unavailable(SEVERAL_RUNNING);
+}
+function checkoutRow(dest, choice, baseName, selected) {
+  const leaf = basename7(dest.path);
+  const text2 = {
+    kind: "checkout",
+    leaf: display(leaf || dest.path),
+    state: display(dest.checkout.state),
+    ...dest.checkout.branch !== void 0 ? { branch: display(dest.checkout.branch) } : dest.checkout.head !== void 0 && { commit: dest.checkout.head.slice(0, 7) },
+    label: choice.label,
+    target: display(dest.target),
+    sessionName: display(`${baseName} · ${leaf}`.trim()),
+    status: choice.action === "switch" ? `${choice.label} · ${display(choice.sessionId)}` : choice.label,
+    selected
+  };
+  if (choice.action === "unavailable") return { ...text2, unavailable: choice.explanation };
+  const snapshot = destinationSnapshot(dest);
+  return choice.action === "switch" ? { ...text2, snapshot, runningSessionId: choice.sessionId } : { ...text2, snapshot };
+}
+function chooserRows(destinations, baseName, associations, running, source) {
+  const roots = sessionRoots(associations, running);
+  const highlighted = Math.max(0, destinations.findIndex((dest) => dest.selected));
+  const rows = destinations.map((dest, index) => checkoutRow(dest, checkoutChoice(dest, roots), baseName, index === highlighted));
+  const usable = rows.filter((row) => row.unavailable === void 0).length;
+  const total = destinations.length;
+  const title = total > 0 ? "Create worktree…" : "Create first worktree…";
+  rows.push({
+    kind: "create",
+    leaf: title,
+    state: "Local branch",
+    label: title,
+    target: display(source),
+    sessionName: "—",
+    status: "Select branch",
+    selected: total === 0
+  });
+  if (total === 0) {
+    rows.push({
+      kind: "open-directly",
+      leaf: "Open this folder directly",
+      state: "No checkouts",
+      label: "Open this folder directly",
+      target: display(source),
+      sessionName: display(baseName),
+      status: "Launch",
+      selected: false,
+      snapshot: { source, identity: emptySourceIdentity(destinations) }
+    });
+  }
+  let summary = "No usable checkouts. Select one to see why, or create a worktree.";
+  if (usable > 0) summary = `Choose a worktree · ${usable} of ${total} usable`;
+  else if (total === 0) summary = "No checkout worktrees. Create one or open the source itself.";
+  return { rows, summary };
+}
 
 // src/git/branches.ts
 var GIT_CHILDREN = new Set(`
@@ -12630,7 +12717,7 @@ async function launchTarget({ source, baseName }, request, chosen, signal) {
     const { choice } = chosen;
     if (choice.kind === "checkout") {
       const { path, target } = await verifySelectedCheckout(source, choice.snapshot, { verifyBare: verifiedBare, signal });
-      const name = validateName(finalSessionName(baseName, basename8(path)), "Final session name");
+      const name = validateName(finalSessionName(baseName, basename9(path)), "Final session name");
       if (!name.ok) throw new Refusal(name.reason);
       return { root: target, name: name.value };
     }
@@ -12762,10 +12849,123 @@ async function launch(app, request) {
   return launchSession(app, request);
 }
 
+// src/ui/worktree.ts
+function createWorktreeChooser(app, draft, { rows, summary }) {
+  const view = viewDraft(app, draft);
+  const key2 = (row) => String(rows.indexOf(row));
+  const steps = [...draft.asked ?? [], "worktree"];
+  const allUsable = rows.some(({ kind }) => kind === "checkout") && rows.every(({ unavailable }) => unavailable === void 0);
+  function details2(row, query2) {
+    if (row.kind !== "checkout") {
+      const session = row.kind === "create" ? "" : row.sessionName;
+      return view.details({ session, facts: [{ label: "Git", ink: [{ text: noteOf(row), tone: "dim" }] }] });
+    }
+    const { runningSessionId: runs, branch, commit, unavailable, snapshot } = row;
+    const { state, target } = matched(row, query2) ?? {};
+    const before2 = wordsBefore(row);
+    const git2 = markMatches([{ text: row.state.slice(0, before2), tone: "dim" }, { text: row.state.slice(before2), tone: "branch" }], state);
+    return view.details({
+      ...runs === void 0 ? { session: row.sessionName } : view.runningSession(runs),
+      folder: snapshot?.target ?? row.target,
+      found: target,
+      branch,
+      facts: [{ label: "Git", ink: [...git2, { text: commit ? ` at ${commit}` : "", tone: "dim" }] }],
+      ...unavailable !== void 0 && { why: [{ text: row.status, tone: "hot" }] }
+    });
+  }
+  function sentence2(row) {
+    const name = { text: view.baseName, bold: true };
+    if (row.kind === "create") return [verb("Choose a branch"), word("for"), name];
+    if (row.kind === "open-directly") return [verb("Start "), name, ...view.inFolder(), ...view.withLayout()];
+    if (row.unavailable !== void 0) return [verb("Explain "), { text: row.leaf, bold: true }];
+    if (row.runningSessionId !== void 0) return view.switchTo(row.runningSessionId);
+    const where = row.branch === void 0 ? [word("in"), { text: row.leaf, bold: true }] : [word("on"), { text: row.branch, tone: "branch", bold: true }];
+    return [verb("Start "), name, ...where, ...view.withLayout()];
+  }
+  const list = createList({
+    ghost: () => "Which worktree?",
+    rows: (query2) => rows.filter((row) => matched(row, query2) !== void 0),
+    rowKey: key2,
+    gapBetween: (above, below) => above.kind === "checkout" && below.kind !== "checkout",
+    shortcuts: ["escape"],
+    frame: {
+      row: rowInk2,
+      around: ({ row, rows: shown, query: query2, press }) => ({
+        rail: view.rail("worktree", press, row?.kind === "checkout" ? [{ text: row.leaf, tone: "branch" }] : void 0),
+        note: [{ text: plural(shown.length, "item"), tone: "faint" }],
+        rest: row && restOf(row.leaf, query2),
+        notices: allUsable ? [] : [[{ text: summary, tone: "soft" }]],
+        details: row && details2(row, query2),
+        enter: row && sentence2(row),
+        hints: BACK
+      })
+    }
+  });
+  let last = rows.find((row) => row.selected);
+  return {
+    keys: list.keys,
+    view: list.view,
+    close: list.close,
+    open(done) {
+      list.setQuery("", last && key2(last));
+      list.open((result) => {
+        if (result.row?.kind === "checkout") last = result.row;
+        done(result.key === "enter" ? result.row : stepBack(steps, "worktree", result.key));
+      });
+    }
+  };
+}
+function matched(row, query2) {
+  const texts = row.kind === "checkout" ? [row.leaf, row.state, row.target, row.label] : [row.label];
+  const [leaf, state, target] = matchPositions(texts, query2) ?? [];
+  return leaf && { leaf, state, target };
+}
+var noteOf = ({ kind, branch, state }) => kind === "create" ? "from a branch" : branch ?? state;
+var wordsBefore = ({ branch }) => branch === void 0 ? 0 : ON_BRANCH.length;
+function rowInk2(row, query2) {
+  const { leaf, state = /* @__PURE__ */ new Set() } = matched(row, query2) ?? {};
+  if (row.kind !== "checkout") {
+    const icon = row.kind === "create" ? { text: "", tone: "hot" } : { text: "", tone: "dim" };
+    return { icon, name: markMatches([{ text: row.leaf }], leaf), note: [{ text: noteOf(row), tone: "dim" }] };
+  }
+  const hits = new Set([...state].map((at) => at - wordsBefore(row)));
+  return checkoutInk(
+    row.leaf,
+    leaf,
+    markMatches([{ text: noteOf(row), tone: "branch" }], hits),
+    { runs: row.runningSessionId !== void 0, refused: row.unavailable !== void 0 }
+  );
+}
+var checkoutInk = (name, hits, note, { runs, refused: refused2 }) => ({
+  icon: runs ? { text: "●", tone: "live" } : { text: "", tone: refused2 ? "hot" : "branch" },
+  name: markMatches([{ text: name, tone: refused2 ? "dim" : "text" }], hits),
+  note,
+  mark: refused2 ? { text: "✕", tone: "hot" } : void 0
+});
+
 // src/app/hooks/worktree.ts
-async function chooseWorktree(app, _request) {
-  await app.explain("Choosing a worktree isn't available yet.");
-  return "back";
+async function chooseWorktree(app, { destinations, ...draft }) {
+  const { associations, running } = app.snapshot;
+  const { source, baseName } = draft;
+  const chooser = createWorktreeChooser(app, draft, chooserRows(destinations, baseName, associations, running, source));
+  for (; ; ) {
+    const row = await app.show(chooser);
+    if (typeof row === "string") return row;
+    if (row.kind === "open-directly") return { kind: "source", snapshot: row.snapshot };
+    if (row.kind === "create") {
+      const created = await app.hooks.createWorktree(app, draft);
+      if (created !== "back") return created;
+    } else if (row.unavailable !== void 0) {
+      await app.explain(row.unavailable);
+    } else if (row.runningSessionId !== void 0) {
+      return app.hooks.switchToRunning(app, {
+        sessionId: row.runningSessionId,
+        verify: async (signal) => void await verifySelectedCheckout(source, row.snapshot, { signal })
+      });
+    } else {
+      return { kind: "checkout", snapshot: row.snapshot };
+    }
+  }
 }
 
 // src/app/hooks/index.ts
@@ -13060,7 +13260,7 @@ var isTyping = (key2) => MOVES.some((name) => matchesShortcut(key2, name)) || ed
 var isCommand = (key2) => !isTyping(key2) && (key2.ctrl || key2.alt || ["enter", "newline", "escape", "tab"].includes(key2.name));
 function stateWarning({ status, path }) {
   if (status === "damaged") {
-    return [DAMAGED, displayPath(path), `Before replacement, a backup is saved beside it as ${basename9(path)}.damaged.*.`];
+    return [DAMAGED, displayPath(path), `Before replacement, a backup is saved beside it as ${basename10(path)}.damaged.*.`];
   }
   return status === "unreadable" ? [UNREADABLE, displayPath(path)] : [];
 }

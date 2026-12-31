@@ -1,0 +1,123 @@
+// The worktree chooser: a source's registered checkouts, creation, and what Enter does on each (B36).
+import type { AppApi, Screen } from "../app/api.ts"
+import { stepBack } from "../app/steps.ts"
+import { matchPositions } from "../catalog/rank.ts"
+import type { ChooserRow } from "../worktrees/choices.ts"
+import { ON_BRANCH } from "../worktrees/discover.ts"
+import { BACK, viewDraft } from "./draft.ts"
+import type { Back, Draft, Step } from "./draft.ts"
+import { markMatches, plural } from "./draw.ts"
+import type { Ink, RowInk, Span } from "./draw.ts"
+import type { Details } from "./frame.ts"
+import { createList } from "./list.ts"
+import { restOf, verb, word } from "./outcome.ts"
+
+/**
+ * Its result is the chosen row, or where to go back to. Typing keeps the rows whose text matches, in their order.
+ * Shown again, it lists all rows and highlights the last checkout chosen, or else the one it opened with.
+ */
+export function createWorktreeChooser(app: AppApi, draft: Draft, { rows, summary }: {
+  rows: readonly ChooserRow[]; summary: string // from chooserRows
+}): Screen<ChooserRow | Back> {
+  const view = viewDraft(app, draft)
+  const key = (row: ChooserRow) => String(rows.indexOf(row)) // several rows can show the same text
+  const steps: readonly Step[] = [...draft.asked ?? [], "worktree"]
+  // It says how many can be used, which is worth a line only if some can't.
+  const allUsable = rows.some(({ kind }) => kind === "checkout") && rows.every(({ unavailable }) => unavailable === undefined)
+
+  function details(row: ChooserRow, query: string): Details {
+    if (row.kind !== "checkout") {
+      const session = row.kind === "create" ? "" : row.sessionName
+      return view.details({ session, facts: [{ label: "Git", ink: [{ text: noteOf(row), tone: "dim" }] }] })
+    }
+    const { runningSessionId: runs, branch, commit, unavailable, snapshot } = row
+    const { state, target } = matched(row, query) ?? {}
+    const before = wordsBefore(row)
+    const git = markMatches<Span>([{ text: row.state.slice(0, before), tone: "dim" }, { text: row.state.slice(before), tone: "branch" }], state)
+    return view.details({
+      ...(runs === undefined ? { session: row.sessionName } : view.runningSession(runs)),
+      folder: snapshot?.target ?? row.target, found: target, branch,
+      facts: [{ label: "Git", ink: [...git, { text: commit ? ` at ${commit}` : "", tone: "dim" }] }],
+      ...(unavailable !== undefined && { why: [{ text: row.status, tone: "hot" }] }),
+    })
+  }
+
+  function sentence(row: ChooserRow): Ink {
+    const name: Span = { text: view.baseName, bold: true }
+    if (row.kind === "create") return [verb("Choose a branch"), word("for"), name]
+    if (row.kind === "open-directly") return [verb("Start "), name, ...view.inFolder(), ...view.withLayout()]
+    if (row.unavailable !== undefined) return [verb("Explain "), { text: row.leaf, bold: true }]
+    if (row.runningSessionId !== undefined) return view.switchTo(row.runningSessionId)
+    const where: Ink = row.branch === undefined ? [word("in"), { text: row.leaf, bold: true }]
+      : [word("on"), { text: row.branch, tone: "branch", bold: true }]
+    return [verb("Start "), name, ...where, ...view.withLayout()]
+  }
+
+  const list = createList<ChooserRow>({
+    ghost: () => "Which worktree?",
+    rows: (query) => rows.filter((row) => matched(row, query) !== undefined),
+    rowKey: key,
+    gapBetween: (above, below) => above.kind === "checkout" && below.kind !== "checkout",
+    shortcuts: ["escape"],
+    frame: {
+      row: rowInk,
+      around: ({ row, rows: shown, query, press }) => ({
+        rail: view.rail("worktree", press, row?.kind === "checkout" ? [{ text: row.leaf, tone: "branch" }] : undefined),
+        note: [{ text: plural(shown.length, "item"), tone: "faint" }],
+        rest: row && restOf(row.leaf, query),
+        notices: allUsable ? [] : [[{ text: summary, tone: "soft" }]],
+        details: row && details(row, query),
+        enter: row && sentence(row),
+        hints: BACK,
+      }),
+    },
+  })
+  let last = rows.find((row) => row.selected)
+  return {
+    keys: list.keys,
+    view: list.view,
+    close: list.close,
+    open(done) {
+      list.setQuery("", last && key(last))
+      list.open((result) => {
+        if (result.row?.kind === "checkout") last = result.row
+        done(result.key === "enter" ? result.row! : stepBack(steps, "worktree", result.key))
+      })
+    },
+  }
+}
+
+/**
+ * Where the filter matched a row's texts, or undefined if it doesn't. Its action is searched, too. That isn't marked,
+ * because the screen only has it in other words.
+ */
+function matched(row: ChooserRow, query: string) {
+  const texts = row.kind === "checkout" ? [row.leaf, row.state, row.target, row.label] : [row.label]
+  const [leaf, state, target] = matchPositions(texts, query) ?? []
+  return leaf && { leaf, state, target }
+}
+
+/** Beside a checkout is its branch, and beside another row a few words about it. */
+const noteOf = ({ kind, branch, state }: ChooserRow): string => kind === "create" ? "from a branch" : branch ?? state
+
+/** How long the word before the branch's name is in a checkout's state: "branch main". */
+const wordsBefore = ({ branch }: ChooserRow): number => branch === undefined ? 0 : ON_BRANCH.length
+
+function rowInk(row: ChooserRow, query: string): RowInk {
+  const { leaf, state = new Set<number>() } = matched(row, query) ?? {}
+  if (row.kind !== "checkout") {
+    const icon: Span = row.kind === "create" ? { text: "\u{f067}", tone: "hot" } : { text: "\u{f07b}", tone: "dim" }
+    return { icon, name: markMatches<Span>([{ text: row.leaf }], leaf), note: [{ text: noteOf(row), tone: "dim" }] }
+  }
+  const hits = new Set([...state].map((at) => at - wordsBefore(row)))
+  return checkoutInk(row.leaf, leaf, markMatches<Span>([{ text: noteOf(row), tone: "branch" }], hits),
+    { runs: row.runningSessionId !== undefined, refused: row.unavailable !== undefined })
+}
+
+/** The row of a checkout, or of a branch in the list of those: a session `runs` there, or it's `refused`, or neither. */
+export const checkoutInk = (name: string, hits: ReadonlySet<number> | undefined, note: Ink,
+                            { runs, refused }: { runs: boolean; refused: boolean }): RowInk => ({
+  icon: runs ? { text: "●", tone: "live" } : { text: "\u{e0a0}", tone: refused ? "hot" : "branch" },
+  name: markMatches<Span>([{ text: name, tone: refused ? "dim" : "text" }], hits),
+  note, mark: refused ? { text: "✕", tone: "hot" } : undefined,
+})

@@ -1,4 +1,7 @@
 // Choose a checkout of a Git source (B35–B38).
+import { verifySelectedCheckout } from "../../git/worktree-create.ts"
+import { createWorktreeChooser } from "../../ui/worktree.ts"
+import { chooserRows } from "../../worktrees/choices.ts"
 import type { EmptySourceSnapshot } from "../../worktrees/choices.ts"
 import type { Destination, DestinationSnapshot } from "../../worktrees/discover.ts"
 import type { Back, Draft } from "../../ui/draft.ts"
@@ -25,7 +28,26 @@ export type WorktreeChoice =
  * Returns where to go back to for Esc, or for a click on a step of the draft: no session was requested, and the launch flow
  * returns the same. A checkout that was prepared meanwhile stays.
  */
-export async function chooseWorktree(app: AppApi, _request: WorktreeRequest): Promise<WorktreeChoice | Back> {
-  await app.explain("Choosing a worktree isn't available yet.")
-  return "back"
+export async function chooseWorktree(app: AppApi, { destinations, ...draft }: WorktreeRequest): Promise<WorktreeChoice | Back> {
+  const { associations, running } = app.snapshot
+  const { source, baseName } = draft
+  const chooser = createWorktreeChooser(app, draft, chooserRows(destinations, baseName, associations, running, source))
+  for (;;) {
+    const row = await app.show(chooser)
+    if (typeof row === "string") return row
+    if (row.kind === "open-directly") return { kind: "source", snapshot: row.snapshot }
+    if (row.kind === "create") {
+      const created = await app.hooks.createWorktree(app, draft)
+      if (created !== "back") return created
+    } else if (row.unavailable !== undefined) {
+      await app.explain(row.unavailable)
+    } else if (row.runningSessionId !== undefined) {
+      return app.hooks.switchToRunning(app, {
+        sessionId: row.runningSessionId,
+        verify: async (signal) => void (await verifySelectedCheckout(source, row.snapshot, { signal })),
+      })
+    } else {
+      return { kind: "checkout", snapshot: row.snapshot }
+    }
+  }
 }
