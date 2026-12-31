@@ -3399,8 +3399,8 @@ var keypadKeys = {
   57425: "insert",
   57426: "delete"
 };
-function eventOf(field) {
-  const event = field.split(":")[1];
+function eventOf(field2) {
+  const event = field2.split(":")[1];
   return event === "2" ? "repeat" : event === "3" ? "release" : "press";
 }
 function codeKey(parts, modifiers, event) {
@@ -4964,11 +4964,11 @@ function createRenderer(styles, options = {}) {
       previous.widths.set(next2.widths);
       const clusters = next2.clusters;
       const kept = previous.clusters;
-      const count = clusters.length;
-      for (let index = 0; index < count; index++) {
+      const count2 = clusters.length;
+      for (let index = 0; index < count2; index++) {
         kept[index] = clusters[index];
       }
-      kept.length = count;
+      kept.length = count2;
     }
     return out.bytes.subarray(0, out.length);
   }
@@ -6300,14 +6300,14 @@ function runApp(options) {
     settleDone?.(code2);
   }
   function measure(now) {
-    let count = 0;
+    let count2 = 0;
     const kept = Math.min(paints, FPS_WINDOW);
     for (let index = 0; index < kept; index++) {
       if (now - (painted[index] ?? 0) < 1e3) {
-        count++;
+        count2++;
       }
     }
-    return count;
+    return count2;
   }
   function paint2(final = false) {
     pending = false;
@@ -6872,6 +6872,9 @@ function checkServer(server) {
 function rexArgv(env, args) {
   if (!env.client) throw new Error("No Rex client ID.");
   return [env.bin, "--autostart=false", "--server", env.server, "-C", env.client, ...args];
+}
+function rexServerArgv(env, args) {
+  return [env.bin, "--autostart=false", "--server", env.server, ...args];
 }
 function runRex(env, args, opts = {}) {
   return runArgv(rexArgv(env, args), opts);
@@ -8257,7 +8260,7 @@ function withoutAccents(text2) {
 function matchPositions(fields, query2) {
   const positions = fields.map(() => /* @__PURE__ */ new Set());
   for (const term of parseTerms(query2)) {
-    const at = fields.findIndex((field) => matches2(term, field));
+    const at = fields.findIndex((field2) => matches2(term, field2));
     if (at < 0) return void 0;
     for (const offset of bestMatch(term, fields[at])) positions[at].add(offset);
   }
@@ -8400,7 +8403,7 @@ function createDisk(home) {
     return named.some((name) => !opened.has(name)) ? named : [...named, ...guarding(realPath2(path))];
   }
   const closed = (path) => guardsOf(path).some((name) => !opened.has(name));
-  function list(path, most) {
+  function list2(path, most) {
     const info = statOf(path);
     if (!info) return EMPTY2;
     const version = `${info.dev}:${info.ino}:${info.mtimeMs}`;
@@ -8422,9 +8425,9 @@ function createDisk(home) {
       for (let pass = 0; pass < 2; pass++) for (const name of guardsOf(path)) opened.add(name);
     },
     /** What's in a folder: empty if it can't be read, or mustn't be yet. */
-    list: (path) => list(path, Infinity),
+    list: (path) => list2(path, Infinity),
     /** The same, but not all of it if it's a lot: for a folder that's only in view. */
-    glimpse: (path) => list(path, MOST_ENTRIES),
+    glimpse: (path) => list2(path, MOST_ENTRIES),
     /**
      * The folders in one to look for more in. Links aren't among them, so there are no loops. Nothing waits for the disk.
      */
@@ -8476,10 +8479,10 @@ function readFolder(path, most) {
     const [within, reallyWithin] = [slashed(path), slashed(canonical(path))];
     const directory = opendirSync(path, { bufferSize: 1024 });
     try {
-      for (let count = 0; ; count++) {
+      for (let count2 = 0; ; count2++) {
         const entry2 = directory.readSync();
         if (entry2 === null) break;
-        if (count === most) {
+        if (count2 === most) {
           more = true;
           break;
         }
@@ -9538,7 +9541,7 @@ function paneBoxes(node, area) {
   ];
 }
 var paneCount = (node) => "split" in node ? paneCount(node.first) + paneCount(node.second) : 1;
-var plural = (count, one) => `${count} ${one}${count === 1 ? "" : "s"}`;
+var plural = (count2, one) => `${count2} ${one}${count2 === 1 ? "" : "s"}`;
 var layoutSize = (tabs) => `${plural(tabs.length, "tab")}, ${plural(tabs.reduce((panes, { layout: layout2 }) => panes + paneCount(layout2), 0), "pane")}`;
 var tabName = ({ label }, index) => label ? `${index + 1} ${label}` : String(index + 1);
 var PICTURE_COLUMNS = 84;
@@ -9675,9 +9678,9 @@ function createFrame2() {
     if (details2 === void 0) return body?.(pen, area);
     if (body === void 0) return drawDetails(pen, { ...line(at.bodyY), rows: at.bodyRows }, details2, cut2, roomy);
     if (roomy && content.details !== void 0) {
-      const list = Math.max(36, Math.floor(width * 0.42));
-      drawDetails(pen, { x: x + list + 2, y: at.bodyY, columns: width - list - 2, rows: at.bodyRows }, details2, cut2, true);
-      return body(pen, { ...area, columns: list });
+      const list2 = Math.max(36, Math.floor(width * 0.42));
+      drawDetails(pen, { x: x + list2 + 2, y: at.bodyY, columns: width - list2 - 2, rows: at.bodyRows }, details2, cut2, true);
+      return body(pen, { ...area, columns: list2 });
     }
     const between = at.bodyRows >= LOOSE_FROM - 1 ? 1 : 0;
     const wanted = Math.max(details2.facts.length + 3, Math.floor(at.bodyRows / 3));
@@ -9687,7 +9690,7 @@ function createFrame2() {
   }
   function drawBar(frame, pen, at, bar, chosenToo) {
     const { look } = pen;
-    const { lead = [], field, note = [] } = bar;
+    const { lead = [], field: field2, note = [] } = bar;
     const end = at.x + at.columns;
     let x = pen.put(at.x, at.y, [{ text: "⚡ ", tone: "hot", bold: true }]);
     if (chosenToo && bar.chosen !== void 0) {
@@ -9696,12 +9699,12 @@ function createFrame2() {
     pen.put(at.x, at.y + 1, [{ text: "─".repeat(at.columns), tone: "rule" }], { width: at.columns });
     const width = Math.min(inkWidth(note), at.columns);
     const beside = end - x - (width > 0 ? width + 2 : 0);
-    const over = beside < Math.min(FIELD_LEAST, inkWidth(lead)) + (field ? FIELD_LEAST : 0);
+    const over = beside < Math.min(FIELD_LEAST, inkWidth(lead)) + (field2 ? FIELD_LEAST : 0);
     pen.put(end - width, at.y + (over ? 1 : 0), note, { width });
     const room2 = over ? end - x : beside;
-    if (field === void 0) return void pen.put(x, at.y, lead, { width: room2 });
+    if (field2 === void 0) return void pen.put(x, at.y, lead, { width: room2 });
     const from = pen.put(x, at.y, lead, { width: room2 - FIELD_LEAST });
-    drawField(frame, pen, { x: from, y: at.y, columns: Math.max(1, x + room2 - from) }, field);
+    drawField(frame, pen, { x: from, y: at.y, columns: Math.max(1, x + room2 - from) }, field2);
   }
   function drawField(frame, pen, at, { text: text2, cursor, ghost = "", rest = [] }) {
     const start = scrollField(text2, cursor, at.columns, fieldOffset);
@@ -9768,8 +9771,8 @@ function divideRows(rows, wanted) {
   const taken = (gap2) => gap2 + top * (1 + gap2) + 2 + gap2 + (wanted.notices > 0 ? gap2 : 0) + gap2 + 1 + gap2;
   const gap = rows - taken(1) - wanted.notices - wanted.remark >= LOOSE_FROM ? 1 : 0;
   let spare = Math.max(0, rows - taken(gap) - LIST_ROWS);
-  const take = (count) => {
-    const given = Math.min(count, spare);
+  const take = (count2) => {
+    const given = Math.min(count2, spare);
     spare -= given;
     return given;
   };
@@ -9832,7 +9835,7 @@ function drawRail(pen, rect, brandY, y, rail) {
   };
   const sections = rail.map((section) => ({
     heading: (y2) => void pen.put(x, y2, [{ text: section.heading, tone: "faint", bold: true }], { bg: ground, width }),
-    rows: "entries" in section ? section.entries.map(({ icon, name, count, keys, chosen = false, press }) => entry2(icon, name, keys ? keyLabel(keys) : count?.toString() ?? "", chosen, press)) : section.steps.flatMap(({ name, value, state, press }) => [
+    rows: "entries" in section ? section.entries.map(({ icon, name, count: count2, keys, chosen = false, press }) => entry2(icon, name, keys ? keyLabel(keys) : count2?.toString() ?? "", chosen, press)) : section.steps.flatMap(({ name, value, state, press }) => [
       entry2(STEP2[state], name, "", state === "now", press),
       ...value && value.length > 0 ? [(y2) => {
         pen.put(x + 3, y2, quietly(value), { bg: ground, width: width - 3 });
@@ -9855,7 +9858,7 @@ function drawTop(pen, at, rail) {
   const way = ({ keys, name, short = name, press }, named2) => pressed([{ text: keyLabel(keys), tone: "soft" }, ...named2 ? [{ text: ` ${short}`, tone: "dim" }] : []], press);
   const crumb = ({ name, value, state, press }, whole) => state === "now" || !value?.length ? pressed([{ text: name, tone: "soft", bold: true }], press) : pressed(quietly(whole ? value : lastParts(value)), press);
   const named = (all) => joined2(ways.map((entry2) => way(entry2, all)), { text: all ? "   " : "  " });
-  const crumbs = (list, whole) => joined2(list.map((step2) => crumb(step2, whole)), { text: " › ", tone: "faint" });
+  const crumbs = (list2, whole) => joined2(list2.map((step2) => crumb(step2, whole)), { text: " › ", tone: "faint" });
   const choices = steps.length === 0 ? [named(true), named(false)] : [crumbs(steps, true), ...steps.map((_, from) => crumbs(steps.slice(from), false))];
   const said = choices.find((ink) => inkWidth(ink) <= at.columns) ?? choices.at(-1);
   const width = Math.min(inkWidth(said), at.columns);
@@ -10272,10 +10275,10 @@ function parseRecords(raw) {
       record = void 0;
       continue;
     }
-    const field = bytes.toString("utf8");
-    const space = field.indexOf(" ");
-    const label = space < 0 ? field : field.slice(0, space);
-    const value = space < 0 ? "" : field.slice(space + 1);
+    const field2 = bytes.toString("utf8");
+    const space = field2.indexOf(" ");
+    const label = space < 0 ? field2 : field2.slice(0, space);
+    const value = space < 0 ? "" : field2.slice(space + 1);
     if (!record) {
       if (label !== "worktree" || !isAbsolute4(value)) throw new Malformed("record without an absolute worktree path");
       record = /* @__PURE__ */ new Map();
@@ -10602,9 +10605,9 @@ function createList(options) {
     clicked = false;
   }
   function move(by, wraps = true) {
-    const count = current().length;
-    if (count === 0) return;
-    select(wraps ? (index + by + count) % count : Math.max(0, Math.min(count - 1, index + by)));
+    const count2 = current().length;
+    if (count2 === 0) return;
+    select(wraps ? (index + by + count2) % count2 : Math.max(0, Math.min(count2 - 1, index + by)));
   }
   function setText(next2, at) {
     cursor = at;
@@ -10850,7 +10853,7 @@ function createHome(options) {
   const inGroup = ({ category }) => options.rows().filter((row) => category === void 0 || row.category === category);
   function choose(next2) {
     group = next2;
-    list.setQuery(list.query);
+    list2.setQuery(list2.query);
   }
   const rail = ({ press }, known) => [
     { heading: "Sessions", entries: GROUPS2.map((entry2) => ({
@@ -10866,7 +10869,7 @@ function createHome(options) {
       press: () => press(way.keys)
     })) }
   ];
-  const list = createList({
+  const list2 = createList({
     ghost: () => "Pick a session, any session…",
     rows: (query2) => rankRows(inGroup(group), query2, { grouped: true }),
     rowKey: (row) => row.key,
@@ -10876,7 +10879,7 @@ function createHome(options) {
         return "Nothing to show: no other session is running, and no projects or layouts are defined.";
       }
       if (group.category === void 0) return "No matches";
-      return list.query === "" ? `Nothing in ${group.name}` : `No matches in ${group.name}`;
+      return list2.query === "" ? `Nothing in ${group.name}` : `No matches in ${group.name}`;
     },
     onKey(key2) {
       const by = matchesShortcut(key2, "tab") ? 1 : matchesShortcut(key2, "shift+tab") ? -1 : 0;
@@ -10907,7 +10910,7 @@ function createHome(options) {
     onOpen: look.onOpen,
     onClose: look.onClose
   });
-  return list;
+  return list2;
 }
 var presetOf = ({ presetId }, { presets }) => presetId !== void 0 && Object.hasOwn(presets, presetId) ? presets[presetId] : void 0;
 var matchesIn = (row, query2) => matchPositions([`${row.glyph} ${row.name}`, row.path ?? ""], query2) ?? [];
@@ -11313,11 +11316,11 @@ function createPreview(finder, home) {
   let offset = 0;
   function factsOf(path) {
     const { git: git2, kind, folders, files, more, guarded } = finder.glance(path);
-    const count = ({ length }, one) => more ? `${length}+ ${one}s` : plural(length, one);
+    const count2 = ({ length }, one) => more ? `${length}+ ${one}s` : plural(length, one);
     return {
       branch: git2?.label ? [{ text: git2.label, tone: "branch" }] : [],
       kind: kind ? [{ text: kind.name, tone: "dim" }] : [],
-      counts: guarded ? [] : [{ text: `${count(folders, "folder")} · ${count(files, "file")}`, tone: "dim" }]
+      counts: guarded ? [] : [{ text: `${count2(folders, "folder")} · ${count2(files, "file")}`, tone: "dim" }]
     };
   }
   function whyClosed(path) {
@@ -11432,7 +11435,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
   let travel = 0;
   const slide = createSpring(0, { stiffness: 380, damping: 36 });
   const fold = createSpring(state.text === "" ? 0 : 1, { stiffness: 460, damping: 42 });
-  function list() {
+  function list2() {
     if (listed) return listed;
     const { folder, text: text2, chosen, left } = state;
     const search = text2.trim() === "" ? void 0 : finder.search(state);
@@ -11478,14 +11481,14 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
     const path = item ? pathOf(item) : state.folder;
     return clone2 && !(item && isNew(item)) && !isUsed(item) ? join8(path, clone2.name) : path;
   }
-  const isUsed = (item) => item ? !isNew(item) && isThere2(item) : list().own;
+  const isUsed = (item) => item ? !isNew(item) && isThere2(item) : list2().own;
   function highlighted() {
-    const { items, best } = list();
+    const { items, best } = list2();
     const { chosen } = state;
     return (chosen && items.find((item) => isSame(item, chosen))) ?? best;
   }
   function written() {
-    const { search } = list();
+    const { search } = list2();
     const { chosen } = state;
     const item = highlighted();
     return search && expand(search, chosen && item && isSame(item, chosen) ? item : void 0);
@@ -11500,7 +11503,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
     still = clicked;
   }
   function move(by, wraps) {
-    const { items } = list();
+    const { items } = list2();
     const item = highlighted();
     if (items.length === 0) return;
     const to = (item ? items.indexOf(item) : by > 0 ? -1 : items.length) + by;
@@ -11514,7 +11517,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
   function go(folder, left) {
     travel = state.text !== "" ? 0 : left !== void 0 ? -1 : dirname5(folder) === state.folder ? 1 : 0;
     change({ folder, text: "", cursor: 0, chosen: void 0, left });
-    if (left !== void 0) select(find(list().rows, left));
+    if (left !== void 0) select(find(list2().rows, left));
   }
   function out(levels = 1) {
     let [folder, left] = [state.folder, state.folder];
@@ -11537,7 +11540,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
     resolve3?.(result);
   }
   function choose(item) {
-    if (item === void 0 && list().search) return;
+    if (item === void 0 && list2().search) return;
     select(item);
     end({ key: "enter", path: goesTo(item), ...item && isNew(item) && !clone2 && { create: item.row } });
   }
@@ -11562,7 +11565,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
     else if (is("alt+g") && clones) end({ key: "alt+g" });
     else if (key2.name === "enter") choose(highlighted());
     else if (is("alt+n")) {
-      const { creation } = list();
+      const { creation } = list2();
       if (creation?.state === "new") choose(creation);
     } else if (is("tab")) writeOut();
     else if (is("alt+shift+p") || is("alt+p") && key2.text === "P") toPlace(-1);
@@ -11622,14 +11625,14 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
     return [{ text: "  ⇥ ", tone: "faint" }, { text: finder.show(path), tone: "place", path: true }];
   }
   function note() {
-    const { search, rows } = list();
+    const { search, rows } = list2();
     const { folders, done: done2 } = finder.index();
-    const count = (number) => number.toLocaleString("en");
-    const text2 = !search ? plural(rows.length, "item") : done2 ? `${count(search.total)} of ${count(folders)} folders` : "still looking…";
+    const count2 = (number) => number.toLocaleString("en");
+    const text2 = !search ? plural(rows.length, "item") : done2 ? `${count2(search.total)} of ${count2(folders)} folders` : "still looking…";
     return [{ text: text2, tone: "faint" }];
   }
   function isMeant() {
-    const { search, best, problem } = list();
+    const { search, best, problem } = list2();
     return !search && best === void 0 && problem === void 0;
   }
   function sentence2(item) {
@@ -11645,7 +11648,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
   }
   function hints() {
     const back = { keys: "escape", does: "back", keep: 4 };
-    if (list().search) {
+    if (list2().search) {
       const tab = { keys: "tab", does: "expand", keep: 3 };
       return [...written() ? [tab] : [], { keys: "←", does: "clear", keep: 1 }, back];
     }
@@ -11689,7 +11692,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
       more: clone2 ? aboutClone(clone2, item) : fresh ? [[dim("Created when you choose it")]] : [],
       enter(name, nth) {
         go(path);
-        select(list().rows.filter(({ shown }) => shown === name)[nth]);
+        select(list2().rows.filter(({ shown }) => shown === name)[nth]);
       }
     };
   }
@@ -11732,7 +11735,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
   }
   function detailsOf(item, columns) {
     const about = subject(item);
-    const { creation, problem } = list();
+    const { creation, problem } = list2();
     const facts = about ? preview3.facts(about) : ["Folder", "Git", "Inside"].map((label) => ({ label }));
     const why = problem !== void 0 ? [{ text: problem, tone: "hot" }] : creation && creation.state !== "new" ? nothingNew(creation) : [];
     const lines = problem !== void 0 ? 2 : 1;
@@ -11740,7 +11743,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
   }
   function drawBody(at, whole, area, item) {
     const pen = whole.within(area);
-    const folded2 = list().search ? 1 : 0;
+    const folded2 = list2().search ? 1 : 0;
     fold.to(folded2);
     if (!beside) {
       fold.set(folded2);
@@ -11766,7 +11769,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
   }
   function isCut(item, bar, row) {
     if (item && isNew(item)) return widthOf(finder.show(pathOf(item))) + (clone2 ? 16 : 12) > row;
-    if (item && list().search && widthOf(item.shown) > row) return true;
+    if (item && list2().search && widthOf(item.shown) > row) return true;
     return (item === void 0 || item.from !== void 0) && widthOf(finder.show(state.folder)) > bar - BAR_REST;
   }
   function drawSiblings(pen, area) {
@@ -11789,7 +11792,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
     drawThumb(pen, area, scrolled);
   }
   function drawMiddle(pen, area, item) {
-    const { search, rows, creation, problem } = list();
+    const { search, rows, creation, problem } = list2();
     if (search || creation && !rows.some(isNamed)) {
       const taken = creation ? drawCreate(pen, area, creation, item) : Math.min(1, area.rows - 1);
       const gap = area.rows - taken >= LOOSE_FROM3 ? 1 : 0;
@@ -11826,7 +11829,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
       name,
       note: isThere2(row) ? [dim("already there")] : [{ text: git2?.label ?? "", tone: "branch" }],
       noteWhole: git2?.kind === "container",
-      ...!list().search && { mark: { text: opens ? "›" : " ", tone: "faint" } }
+      ...!list2().search && { mark: { text: opens ? "›" : " ", tone: "faint" } }
     };
   }
   function drawCreate(pen, area, creation, item) {
@@ -12756,7 +12759,7 @@ function createStage(parent) {
 It was left at ${displayPath(path)}` : ""));
   }
 }
-async function withoutHooks(container, ssh, list) {
+async function withoutHooks(container, ssh, list2) {
   const bare = join10(container.shown, ".bare");
   const directories = [".bare", ".bare/objects", ".bare/refs"];
   const files = {
@@ -12771,7 +12774,7 @@ async function withoutHooks(container, ssh, list) {
     for (const name of directories) mkdirSync3(container.at(name));
     for (const [name, text2] of Object.entries(files)) writeFileSync2(container.at(name), text2, { flag: "wx" });
   });
-  const options = await list("--git-dir=" + bare);
+  const options = await list2("--git-dir=" + bare);
   step(bare, () => {
     for (const name of Object.keys(files)) unlinkSync2(container.at(name));
     for (const name of directories.toReversed()) rmdirSync2(container.at(name));
@@ -13327,7 +13330,7 @@ function createWorktreeChooser(app, draft, { rows, summary }) {
     const where = row.branch === void 0 ? [word("in"), { text: row.leaf, bold: true }] : [word("on"), { text: row.branch, tone: "branch", bold: true }];
     return [verb("Start "), name, ...where, ...view.withLayout()];
   }
-  const list = createList({
+  const list2 = createList({
     ghost: () => "Which worktree?",
     rows: (query2) => rows.filter((row) => matched(row, query2) !== void 0),
     rowKey: key2,
@@ -13348,12 +13351,12 @@ function createWorktreeChooser(app, draft, { rows, summary }) {
   });
   let last = rows.find((row) => row.selected);
   return {
-    keys: list.keys,
-    view: list.view,
-    close: list.close,
+    keys: list2.keys,
+    view: list2.view,
+    close: list2.close,
     open(done) {
-      list.setQuery("", last && key2(last));
-      list.open((result) => {
+      list2.setQuery("", last && key2(last));
+      list2.open((result) => {
         if (result.row?.kind === "checkout") last = result.row;
         done(result.key === "enter" ? result.row : stepBack(steps, "worktree", result.key));
       });
@@ -13401,7 +13404,7 @@ function createBranchList(app, repository, { last, names } = {}) {
     if (rows.some((row) => row.name === name) || name.includes(" ") && found.length > 0) return found;
     return [{ kind: "new", name }, ...found];
   }
-  const list = createList({
+  const list2 = createList({
     ghost: () => names ? "Which branch? A new name makes a new one" : "Which branch?",
     query: last?.kind === "new" ? last.name ?? "" : "",
     ...last && { highlight: itemKey(last) },
@@ -13432,10 +13435,10 @@ function createBranchList(app, repository, { last, names } = {}) {
     }
   });
   return {
-    keys: list.keys,
-    view: list.view,
-    close: list.close,
-    open: (done) => list.open(({ key: key2, row }) => done(key2 === "enter" ? row : wayBack(key2)))
+    keys: list2.keys,
+    view: list2.view,
+    close: list2.close,
+    open: (done) => list2.open(({ key: key2, row }) => done(key2 === "enter" ? row : wayBack(key2)))
   };
 }
 function matched2({ name }, query2) {
@@ -13657,16 +13660,16 @@ function proposalDetails(view, repository, proposal) {
 function createReview(app, repository, branch, says) {
   const view = viewDraft(app, repository);
   const { lead, ...said } = says(view);
-  const list = createList({
+  const list2 = createList({
     shortcuts: ["escape"],
     enterWithoutRow: true,
     frame: { field: false, around: ({ press }) => ({ rail: view.rail("worktree", press, [{ text: display(branch), tone: "branch" }]), lead, ...said, hints: BACK }) }
   });
   return {
-    keys: list.keys,
-    view: list.view,
-    close: list.close,
-    open: (done) => list.open(({ key: key2 }) => done(key2 === "enter" ? key2 : wayBack(key2)))
+    keys: list2.keys,
+    view: list2.view,
+    close: list2.close,
+    open: (done) => list2.open(({ key: key2 }) => done(key2 === "enter" ? key2 : wayBack(key2)))
   };
 }
 function createBranchField(app, repository, text2) {
@@ -13778,8 +13781,8 @@ function createCloneForm(app, presetId) {
   const known = () => address instanceof Refusal ? void 0 : address;
   const repositoryName = () => basename12(known()?.destination ?? "");
   const sessionName = () => name.value || repositoryName();
-  function check2(field) {
-    switch (field) {
+  function check2(field2) {
+    switch (field2) {
       case "repository": {
         if (!(address instanceof Refusal)) return {};
         const text2 = repository.value.trim() !== "" ? "Not a GitHub address" : told ? "Which repository?" : void 0;
@@ -13799,7 +13802,7 @@ function createCloneForm(app, presetId) {
     if (!named) name = textOf(repositoryName());
   }
   function goOn() {
-    const wrong = FIELDS.find((field) => check2(field).problem !== void 0);
+    const wrong = FIELDS.find((field2) => check2(field2).problem !== void 0);
     if (wrong === void 0) {
       return done?.({ address: known(), presetId: layout2.id, baseName: checkName(sessionName(), labels).name });
     }
@@ -13820,8 +13823,8 @@ function createCloneForm(app, presetId) {
       named = text2.value !== "" && text2.value !== repositoryName();
     }
   }
-  function focus(field) {
-    now = field;
+  function focus(field2) {
+    now = field2;
     wheeled2 = false;
     letters = "";
     follow();
@@ -13878,7 +13881,7 @@ function createCloneForm(app, presetId) {
     return [{ heading: "New clone", steps: [...fields, ...later] }];
   }
   function why(columns) {
-    const [problem] = (told ? FIELDS : ["name"]).flatMap((field) => check2(field).problem ?? []);
+    const [problem] = (told ? FIELDS : ["name"]).flatMap((field2) => check2(field2).problem ?? []);
     if (problem !== void 0) return [{ text: problem, tone: "hot" }];
     const { note } = check2("name");
     return columns < DETAILS_FROM && note?.matters ? [note] : void 0;
@@ -13916,11 +13919,11 @@ function createCloneForm(app, presetId) {
       layout: layout2 ? chips(at.columns - 2, layout2) : words([{ text: NO_LAYOUTS, tone: "hot" }], at.columns - 4),
       name: typed(frame, area, name, "", repositoryName() || "the repository's")
     };
-    const least = FIELDS.reduce((rows, field) => rows + 1 + contents2[field].rows, 0);
+    const least = FIELDS.reduce((rows, field2) => rows + 1 + contents2[field2].rows, 0);
     const rowsWith = ([edge2, gap2]) => least + 2 * edge2 * FIELDS.length + gap2 * (FIELDS.length - 1);
     const spacing = SPACINGS.find((spacing2) => rowsWith(spacing2) <= area.rows) ?? [0, 0];
     const [edge, gap] = spacing;
-    const heights = FIELDS.map((field) => 1 + contents2[field].rows + 2 * edge);
+    const heights = FIELDS.map((field2) => 1 + contents2[field2].rows + 2 * edge);
     const tops = heights.map((_, index) => heights.slice(0, index).reduce((rows, height) => rows + height + gap, 0));
     const top = tops[FIELDS.indexOf(now)];
     const all = rowsWith(spacing);
@@ -13931,18 +13934,18 @@ function createCloneForm(app, presetId) {
       above = scrollIntoView(above, row, area.rows, all);
     }
     const pen = whole.within(area);
-    FIELDS.forEach((field, index) => {
-      drawField(pen, { ...at, y: area.y + tops[index] - above, rows: heights[index] }, field, contents2[field], edge);
+    FIELDS.forEach((field2, index) => {
+      drawField(pen, { ...at, y: area.y + tops[index] - above, rows: heights[index] }, field2, contents2[field2], edge);
     });
   }
-  function drawField(pen, at, field, { rows, draw: draw2 }, edge) {
+  function drawField(pen, at, field2, { rows, draw: draw2 }, edge) {
     const { x, y, columns } = at;
-    const on = field === now;
-    pen.hit(at, () => focus(field));
-    const { note } = check2(field);
-    const beside = note !== void 0 && widthOf(LABELS[field]) + 2 + widthOf(note.text) <= columns;
+    const on = field2 === now;
+    pen.hit(at, () => focus(field2));
+    const { note } = check2(field2);
+    const beside = note !== void 0 && widthOf(LABELS[field2]) + 2 + widthOf(note.text) <= columns;
     if (beside) pen.put(x + columns - widthOf(note.text), y, [note]);
-    const label = !beside && note?.matters ? note : { text: LABELS[field], tone: on ? "text" : "dim", bold: true };
+    const label = !beside && note?.matters ? note : { text: LABELS[field2], tone: on ? "text" : "dim", bold: true };
     pen.put(x, y, [label], { width: columns });
     const bg = pen.look.grey(on ? 0.13 : 0.06);
     const box = { x, y: y + 1, columns, rows: rows + 2 * edge };
@@ -14076,8 +14079,8 @@ async function startClone(app, presetId) {
     const { identity, destination: destination2 } = request.address;
     if (place?.identity !== identity) place = { identity, state: { folder: dirname7(destination2), text: "" }, made: /* @__PURE__ */ new Set() };
     const to = await chooseFolder2(app, request, place);
-    const field = FIELDS.find((id) => id === to);
-    if (field !== void 0) form.focus(field);
+    const field2 = FIELDS.find((id) => id === to);
+    if (field2 !== void 0) form.focus(field2);
   }
 }
 async function chooseFolder2(app, { address, presetId, baseName }, { state, made }) {
@@ -14477,8 +14480,82 @@ function decide(step2, status) {
 }
 
 // src/startup/receipt.ts
+import { mkdtempSync as mkdtempSync4, rmSync as rmSync4 } from "node:fs";
 import { connect, createServer } from "node:net";
+import { join as join15 } from "node:path";
+var MAX_SOCKET_PATH = 103;
+var MAX_LINE = 4096;
 var SEND_TIMEOUT_MS = 2e3;
+var FENCE = "fence\n";
+async function createReceiptListener(dir) {
+  const privateDir = mkdtempSync4(join15(dir, "sesessionist."));
+  const path = join15(privateDir, "handoff");
+  const receipts = [];
+  const open = /* @__PURE__ */ new Set();
+  const waiting = /* @__PURE__ */ new Set();
+  let fences = 0;
+  const server = createServer((socket) => {
+    const chunks = [];
+    let received = 0;
+    open.add(socket);
+    socket.on("data", (chunk) => {
+      received += chunk.length;
+      if (received <= MAX_LINE) chunks.push(chunk);
+      else socket.destroy();
+    });
+    socket.on("error", () => {
+    });
+    socket.on("close", (failed) => {
+      open.delete(socket);
+      const line = failed || received > MAX_LINE ? void 0 : readLine(Buffer.concat(chunks));
+      if (line === FENCE) fences++;
+      const receipt = line === void 0 ? void 0 : parseReceipt(line);
+      if (receipt) receipts.push(receipt);
+      for (const wake of [...waiting]) wake();
+    });
+  });
+  const close = () => {
+    server.close();
+    for (const socket of open) socket.destroy();
+    rmSync4(privateDir, { recursive: true, force: true });
+  };
+  try {
+    if (Buffer.byteLength(path) > MAX_SOCKET_PATH) throw new Error(`The startup socket path is too long: ${path}`);
+    await new Promise((resolve3, reject) => {
+      server.on("error", reject);
+      server.listen(path, resolve3);
+    });
+  } catch (error) {
+    close();
+    throw error;
+  }
+  const until = (done, timeoutMs) => new Promise((resolve3) => {
+    const finish = () => {
+      clearTimeout(timer);
+      waiting.delete(check2);
+      resolve3();
+    };
+    const check2 = () => {
+      if (done()) finish();
+    };
+    const timer = setTimeout(finish, timeoutMs);
+    waiting.add(check2);
+    check2();
+  });
+  return {
+    path,
+    async next(timeoutMs) {
+      if (receipts.length === 0 && timeoutMs === void 0) {
+        const seen = fences;
+        if (await sendLine(path, FENCE)) await until(() => receipts.length > 0 || fences > seen && open.size === 0, SEND_TIMEOUT_MS);
+      } else if (receipts.length === 0) {
+        await until(() => receipts.length > 0, timeoutMs ?? 0);
+      }
+      return receipts.shift() ?? null;
+    },
+    close
+  };
+}
 function sendReceipt(path, receipt) {
   const { source, sender, target } = receipt;
   return sendLine(path, `${JSON.stringify({ source, sender, target })}
@@ -14496,6 +14573,26 @@ function sendLine(path, line) {
     socket.once("error", () => done(false));
     socket.end(line, () => done(true));
   });
+}
+function readLine(bytes) {
+  if (bytes.length === 0 || bytes.indexOf("\n") !== bytes.length - 1) return void 0;
+  try {
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    return void 0;
+  }
+}
+function parseReceipt(line) {
+  let value;
+  try {
+    value = JSON.parse(line);
+  } catch {
+    return void 0;
+  }
+  if (typeof value !== "object" || value === null) return void 0;
+  const { source, sender, target } = value;
+  const isId2 = (id) => typeof id === "string" && id !== "";
+  return isId2(source) && isId2(sender) && isId2(target) ? { source, sender, target } : void 0;
 }
 
 // src/switch/flow.ts
@@ -15028,11 +15125,11 @@ function createController(context, options = {}) {
     warning = messageText([...stateWarning(state), notice]);
   }
   function reload(load2) {
-    for (const list of [home, history]) list.setBusy(true);
+    for (const list2 of [home, history]) list2.setBusy(true);
     load2().then(() => {
-      for (const list of [home, history]) {
-        list.refresh();
-        list.setBusy(false);
+      for (const list2 of [home, history]) {
+        list2.refresh();
+        list2.setBusy(false);
       }
     }).catch((error) => fail2(["Couldn't prepare Home.", errorText3(error)]));
   }
@@ -15092,23 +15189,23 @@ function createController(context, options = {}) {
   }
   async function mainLoop() {
     refresh();
-    let list = home;
+    let list2 = home;
     for (; ; ) {
-      const { key: key2, row } = await show(list);
+      const { key: key2, row } = await show(list2);
       switch (key2) {
         case "enter":
           if (row) await choose(row);
           break;
         case "escape":
-          if (list === home) return dismiss();
-          list = home;
+          if (list2 === home) return dismiss();
+          list2 = home;
           break;
         case "ctrl+r":
           refresh();
           break;
         case "alt+m":
           history.setQuery("");
-          list = history;
+          list2 = history;
           break;
         case "alt+g":
           slotFor("clone");
@@ -15270,6 +15367,209 @@ async function runJob(kind, payloadPath, jobs2 = JOBS) {
   }
 }
 
+// src/startup/input.ts
+import { spawnSync as spawnSync4 } from "node:child_process";
+function ignoringInterrupts(argv) {
+  return ["/bin/sh", "-c", `trap '' INT; exec "$@"`, "sh", ...argv];
+}
+function terminalSize() {
+  const [file = "", ...args] = ignoringInterrupts(["/bin/stty", "size"]);
+  const { status, stdout } = spawnSync4(file, args, { stdio: ["inherit", "pipe", "ignore"], encoding: "utf8" });
+  const size = status === 0 ? /^(\d+) (\d+)\n$/.exec(stdout) : null;
+  return size ? { rows: Number(size[1]), columns: Number(size[2]) } : void 0;
+}
+var PERL2 = String.raw`
+use strict;
+use POSIX ();
+exit 1 unless $ARGV[0] == getpgrp(0) && $ARGV[0] == POSIX::tcgetpgrp(0);
+my ($saved, $cbreak) = (POSIX::Termios->new, POSIX::Termios->new);
+$saved->getattr(0) && $cbreak->getattr(0) or exit 1;
+$cbreak->setlflag($cbreak->getlflag & ~(POSIX::ICANON() | POSIX::ECHO()));
+$cbreak->setcc(POSIX::VMIN(), 1);
+$cbreak->setcc(POSIX::VTIME(), 0);
+$cbreak->setattr(0, POSIX::TCSANOW()) or exit 1;
+vec(my $stdin = "", 0, 1) = 1;
+my $typed = select($stdin, undef, undef, 0);
+$saved->setattr(0, POSIX::TCSANOW()) or exit 1;
+exit($typed == 0 ? 0 : 1);
+`;
+var PYTHON = `
+import os, select, sys, termios, tty
+if not int(sys.argv[1]) == os.getpgrp() == os.tcgetpgrp(0):
+    sys.exit(1)
+saved = termios.tcgetattr(0)
+try:
+    tty.setcbreak(0, termios.TCSANOW)
+    typed = select.select([0], [], [], 0)[0]
+finally:
+    termios.tcsetattr(0, termios.TCSANOW, saved)
+sys.exit(1 if typed else 0)
+`;
+var BUSY2 = 1;
+var PERL_PROBE = ["/usr/bin/perl", "-e", PERL2];
+var PYTHON_PROBE = ["python3", "-I", "-c", PYTHON];
+function starterIsIdle(foreground, probes = [PERL_PROBE, PYTHON_PROBE]) {
+  for (const probe of probes) {
+    const [file = "", ...args] = ignoringInterrupts([...probe, String(foreground)]);
+    const { status } = spawnSync4(file, args, { stdio: ["inherit", "ignore", "ignore"] });
+    if (status === 0 || status === BUSY2) return status === 0;
+  }
+  return false;
+}
+
+// src/startup/session.ts
+var ACTION = "sesessionist";
+var HOST_KEPT = "Startup host kept; its work or session state changed.";
+async function offerLauncher(starter, io) {
+  const text2 = async (...args) => {
+    const result = await io.rex(args);
+    if (result.code !== 0) throw new Error(`Rex request failed (exit ${result.code}).`);
+    if (result.undecodable) throw new Error(`Rex sent invalid text for ${args.slice(0, 3).join(" ")}.`);
+    return result.stdout;
+  };
+  const json = async (...args) => {
+    const reply = await text2(...args);
+    try {
+      return JSON.parse(reply);
+    } catch {
+      throw new Error(`Rex sent invalid JSON for ${args.slice(0, 3).join(" ")}.`);
+    }
+  };
+  const apiArgs = (method, args = {}) => ["api", "call", method, JSON.stringify(args)];
+  const api = (method, args) => json(...apiArgs(method, args));
+  const sessions = async () => parseSessionList(await text2(...apiArgs("session.list"))).map((s) => s.session_id);
+  const instance = async () => field(await api("server.status"), "instance_id");
+  const session = field(await json("session", "inspect", starter, "--json"), "session_id");
+  if (!isId(session, "session:")) throw new Error("Rex did not identify the session containing the starter pane.");
+  const askStarter = (...args) => json("block", "call", "-s", session, "-b", starter, ...args);
+  const quietWindow = async (launcher) => {
+    const view = await api("session.view", { session_id: session });
+    const windows = list(view, "windows");
+    if (field(view, "session_id") !== session || windows.length !== 1) return void 0;
+    const window2 = field(windows[0], "window_id");
+    if (typeof window2 !== "string" || window2 === "") return void 0;
+    const blocks = list(await api("session.list_blocks", { session_id: session }), "blocks");
+    const ids = blocks.map((block) => field(block, "block_id"));
+    if (!ids.includes(starter) || ids.some((id) => id !== starter && id !== launcher)) return void 0;
+    if (!blocks.every((block) => field(block, "placement") === "placed" && field(block, "window_id") === window2)) return void 0;
+    if (list(await askStarter("program_status"), "records").length !== 0) return void 0;
+    const foreground = field(await askStarter("process"), "foreground");
+    if (!foreground) return void 0;
+    const pid = field(foreground, "pid");
+    return typeof pid === "number" && io.starterIsIdle(pid) ? window2 : void 0;
+  };
+  const noScrollback = async () => {
+    try {
+      if (field(await askStarter("modes"), "screen") !== "primary") return false;
+      const before2 = io.size();
+      const format = { format: "vt", trim: false, unwrap: false, max_bytes: 65536 };
+      const capture = await askStarter("format", JSON.stringify(format));
+      const { id, content } = capture;
+      if (id || typeof content !== "string" || before2 === void 0 || before2.rows <= 1) return false;
+      const breaks = before2.rows - 1;
+      if (count(content, "\n") !== breaks || count(content, "\r\n") !== breaks) return false;
+      const after2 = io.size();
+      return after2?.rows === before2.rows && after2.columns === before2.columns;
+    } catch {
+      return false;
+    }
+  };
+  const offer = async (socket) => {
+    const args = ["startup=true", ...socket ? [`startup_notify_socket=${socket}`] : []];
+    const pane2 = field(await json("do", "-s", session, "-b", starter, ACTION, ...args, "--json"), "block_id");
+    if (!isId(pane2, "block:") || pane2 === starter) throw new Error("Rex did not identify the startup launcher pane.");
+    return pane2;
+  };
+  const wait = async (pane2) => (await io.rex(["wait", "-s", session, pane2])).code;
+  const only = await sessions();
+  if (only.length !== 1 || only[0] !== session) return;
+  const window = await quietWindow();
+  if (window === void 0) return;
+  if (!await noScrollback()) {
+    await wait(await offer());
+    return;
+  }
+  const server = await instance();
+  if (typeof server !== "string" || server === "") throw new Error("Cannot identify the local Rex server instance.");
+  const listener = await io.listen();
+  let pane, receipt;
+  try {
+    pane = await offer(listener.path);
+    if (await wait(pane) !== 0) return;
+    receipt = await listener.next();
+  } finally {
+    listener.close();
+  }
+  if (!receipt) return;
+  const { source, sender, target } = receipt;
+  const handedOff = source === session && sender === pane && isId(target, "session:") && target !== source;
+  const remain = async () => {
+    const now = new Set(await sessions());
+    return now.size === 2 && now.has(source) && now.has(target);
+  };
+  if (handedOff && await remain() && await instance() === server && await noScrollback() && await quietWindow(pane) === window) {
+    await api("session.destroy", { session_id: session });
+  } else {
+    io.warn(HOST_KEPT);
+  }
+}
+function isId(value, prefix) {
+  return typeof value === "string" && value.startsWith(prefix) && value !== prefix;
+}
+function field(value, name) {
+  if (typeof value !== "object" || value === null || !Object.hasOwn(value, name)) {
+    throw new Error(`Rex's reply has no ${name}.`);
+  }
+  return value[name];
+}
+function list(value, name) {
+  const items = field(value, name);
+  if (!Array.isArray(items)) throw new Error(`Rex's reply has no list of ${name}.`);
+  return items;
+}
+var count = (text2, part) => text2.split(part).length - 1;
+
+// src/startup/main.ts
+async function runStartup(_argv, env) {
+  process.on("SIGINT", () => {
+  });
+  try {
+    const checked = checkServer(env.REX_SERVER);
+    if (!checked.ok) throw new Error(checked.message);
+    if (!env.REX_BLOCK) throw new Error("REX_BLOCK must name the starter pane.");
+    const { server } = checked;
+    await offerLauncher(env.REX_BLOCK, {
+      async rex(args) {
+        const result = await runArgv(ignoringInterrupts(rexServerArgv({ server, bin: "rex" }, args)));
+        process.stderr.write(result.stderr);
+        return result;
+      },
+      size: terminalSize,
+      starterIsIdle,
+      listen,
+      warn: say
+    });
+    return 0;
+  } catch (error) {
+    say(error instanceof Error ? error.message : String(error));
+    return 1;
+  }
+}
+var say = (message2) => void process.stderr.write(`SE/SESSION/IST: ${message2}
+`);
+async function listen() {
+  const listener = await createReceiptListener("/tmp");
+  for (const signal of ["SIGHUP", "SIGTERM"]) {
+    const end = () => {
+      listener.close();
+      process.off(signal, end);
+      process.kill(process.pid, signal);
+    };
+    process.on(signal, end);
+  }
+  return listener;
+}
+
 // src/main.ts
 var keyDelays = { escapeDelay: 50 };
 var mouse = { motion: false };
@@ -15283,7 +15583,8 @@ async function main(argv) {
       process.exitCode = await runJob(command.job, command.payloadPath);
       break;
     case "startup":
-      return process.exit(await refuse(["The Startup command isn't available yet."]));
+      process.exitCode = await runStartup(command.argv, process.env);
+      break;
     // The pane must close now, even if an abandoned request is still open.
     case "refused":
       return process.exit(await refuse([command.message]));

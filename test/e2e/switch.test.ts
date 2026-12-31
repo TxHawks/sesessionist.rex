@@ -8,9 +8,9 @@ import { test } from "node:test"
 import type { Origin, StateDoc } from "../../src/types.ts"
 import { CLIENT, HOST_SESSION, RETURN_BLOCK, createFixture, until } from "../support/fixture.ts"
 import type { Fixture } from "../support/fixture.ts"
+import { HOST, SHELL_PROMPT, TARGET, startupFixture } from "../support/startup.ts"
 import type { AppOptions } from "../support/terminal.ts"
 
-const HOST = { session_id: HOST_SESSION, label: "alpha" }
 const LIST = ["api", "call", "session.list"]
 const FOCUS = ["focus", "-s", HOST_SESSION, RETURN_BLOCK]
 const SWITCH = (id: string) => ["do", "session.select", `session_id=${id}`]
@@ -240,6 +240,30 @@ test("opening and refreshing in a session of known origin isn't a use of it", as
   assert.equal(await app.waitExit(), 0)
   assert.equal(bytes(), before)
   assert.deepEqual(requests(), [LIST, LIST, FOCUS])
+})
+
+test("opened by the Startup command, a switch closes the empty session it started from, even with a warning to read", async (t) => {
+  for (const damaged of [false, true]) {
+    const host = startupFixture(t)
+    const { fx } = host
+    const starter = host.start()
+    const { pane, socket } = await host.launcher(starter)
+    fx.setSessions([HOST, TARGET])
+    const { choose, stateFile } = launcher(fx)
+    const app = await choose("beta", TARGET.session_id, {
+      args: ["--startup", "--notify-socket", socket!], env: { ...fx.env, REX_BLOCK: pane },
+    })
+    if (damaged) fs.writeFileSync(stateFile, "{damaged")
+    app.press("enter")
+    if (damaged) {
+      await app.waitFor("Previous session state was damaged or incompatible.")
+      app.press("esc")
+    }
+    host.endLauncher(await app.waitExit())
+    await until(() => fx.sessions().length === 1 || starter.screen().join("").includes(SHELL_PROMPT.trim()), "the host's end")
+    assert.deepEqual(fx.sessions().map((session) => session.session_id), [TARGET.session_id])
+    assert.equal(fx.selected(), TARGET.session_id)
+  }
 })
 
 test("a Startup command that can't be told keeps its session, and the launcher says so", async (t) => {

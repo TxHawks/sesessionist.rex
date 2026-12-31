@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# SE/SESSION/IST, optional: Rex Settings → Terminal → Shell → Startup command.
+# Rex runs it for each new local terminal. In a quiet home terminal that is the
+# only session, it offers the launcher in a floating pane; it always ends as the
+# user's login shell, in the same directory and environment.
+#
+# A wrapper can `exec` it as its last step: the terminal's process must stay the
+# one in the foreground, so don't call it as a child. ../libexec/startup is a
+# link to this file, the path for settings and wrappers.
+if [[ ${REX_SERVER-} == unix:/* && ${REX_BLOCK-} == block:?* && . -ef ${HOME:-/nonexistent} ]]; then
+	# Ctrl-C while the launcher is offered must not end the terminal itself.
+	trap ':' INT
+	# Node only ignores Ctrl-C once it runs our code. Until then nothing has been
+	# requested, so if Ctrl-C ended it (130), start again.
+	for _ in 1 2 3; do
+		(
+			trap '' INT
+			# The app's tool search, without changing the login shell's PATH.
+			export PATH="${SESESSIONIST_PATH:-${PATH:-/usr/bin:/bin}:/opt/homebrew/bin:/usr/local/bin}"
+			# `rex do` must not act as a client that this terminal inherited.
+			unset REX_CLIENT CDPATH
+
+			# Resolve symlinks to this script, so the plugin root is found from a link too.
+			sst_self=$0
+			while [[ -L $sst_self ]]; do
+				sst_link=$(readlink "$sst_self") || break
+				case $sst_link in
+					/*) sst_self=$sst_link ;;
+					*) sst_self=$(dirname "$sst_self")/$sst_link ;;
+				esac
+			done
+			sst_root=$(cd -P "$(dirname "$sst_self")/.." && pwd)
+			if [[ ! -r $sst_root/libexec/runtime.sh ]]; then
+				printf '%s\n' "SE/SESSION/IST: can't find libexec/runtime.sh next to $0" >&2
+				exit 1
+			fi
+			. "$sst_root/libexec/runtime.sh"
+			# Unlike a floating pane, this terminal stays; the prompt below follows.
+			sst_fail() {
+				printf '%s: %s\n' "$SST_TITLE" "$1" >&2
+				exit 1
+			}
+			sst_run "$sst_root" startup
+		)
+		sst_status=$?
+		[[ $sst_status -eq 130 ]] || break
+	done
+	if [[ $sst_status -ne 0 ]]; then
+		printf '\nSE/SESSION/IST: Startup could not finish. Continue to your shell [enter] ' >&2
+		IFS= read -r _ || :
+	fi
+	trap - INT
+fi
+
+# Become the login shell $1, or return if it can't be run.
+sst_become() {
+	[[ $1 == /* && -f $1 && -x $1 ]] && exec -l "$1"
+}
+shopt -s execfail # a failed exec returns, so that the next shell gets its turn
+# The preference replaces any previous Startup command, not the account shell.
+# $SHELL can be out of date, such as after its shell was uninstalled.
+sst_become "${SHELL-}"
+sst_become "$(/usr/bin/id -P 2>/dev/null | /usr/bin/awk -F: '{print $NF}')"
+sst_become /bin/zsh
+printf '\nSE/SESSION/IST: No login shell can be run: not $SHELL (%s), the account shell or /bin/zsh. Close [enter] ' "${SHELL-}" >&2
+IFS= read -r _ || :
+exit 1

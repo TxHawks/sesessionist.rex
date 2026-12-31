@@ -1,10 +1,11 @@
-// Entry point of the bundle: the launcher in its pane, and its detached jobs.
+// Entry point of the bundle: the launcher in its pane, its detached jobs, and the Startup command.
 import { runApp } from "tui"
 import { USAGE, parseArgs } from "./app/args.ts"
 import type { LauncherArgs } from "./app/args.ts"
 import { createContext, toolPath } from "./app/context.ts"
 import { createController } from "./app/controller.ts"
 import { runJob } from "./jobs/registry.ts"
+import { runStartup } from "./startup/main.ts"
 import { createMessage } from "./ui/message.ts"
 import { cancelAtInputEnd } from "./ui/wait.ts"
 
@@ -22,7 +23,8 @@ async function main(argv: string[]): Promise<void> {
       process.exitCode = await runJob(command.job, command.payloadPath)
       break
     case "startup":
-      return process.exit(await refuse(["The Startup command isn't available yet."]))
+      process.exitCode = await runStartup(command.argv, process.env)
+      break
     // The pane must close now, even if an abandoned request is still open.
     case "refused":
       return process.exit(await refuse([command.message]))
