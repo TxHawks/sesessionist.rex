@@ -2709,8 +2709,8 @@ function clusterAt(text2, index, ambiguousWidth = 1) {
 function scan(text2, index, ambiguousWidth) {
   const first = text2.charCodeAt(index);
   if (first >= 32 && first < 127) {
-    const next = index + 1 < text2.length ? text2.charCodeAt(index + 1) : 0;
-    if (next < 768) {
+    const next2 = index + 1 < text2.length ? text2.charCodeAt(index + 1) : 0;
+    if (next2 < 768) {
       return (index + 1) * 4 + 1;
     }
   }
@@ -2731,42 +2731,42 @@ function scanCluster(text2, index, ambiguousWidth) {
   let width = pointWidth(base, ambiguousWidth);
   const emoji = isPictographic(base);
   if (isRegionalIndicator(base)) {
-    const next = text2.codePointAt(end) ?? 0;
-    if (isRegionalIndicator(next)) {
+    const next2 = text2.codePointAt(end) ?? 0;
+    if (isRegionalIndicator(next2)) {
       return (end + 2) * 4 + 2;
     }
     return end * 4 + width;
   }
   while (end < text2.length) {
-    const next = text2.codePointAt(end) ?? 0;
-    if (next === VS16) {
+    const next2 = text2.codePointAt(end) ?? 0;
+    if (next2 === VS16) {
       if (emoji) {
         width = 2;
       }
-    } else if (next === VS15) {
+    } else if (next2 === VS15) {
       if (emoji) {
         width = 1;
       }
-    } else if (next === KEYCAP) {
+    } else if (next2 === KEYCAP) {
       if (isKeycapBase(base)) {
         width = 2;
       }
-    } else if (next === ZWJ) {
+    } else if (next2 === ZWJ) {
       const joined2 = text2.codePointAt(end + 1) ?? 0;
       if (emoji && isPictographic(joined2)) {
         width = 2;
         end += 1 + sizeOf(joined2);
         continue;
       }
-    } else if (isSkinTone(next)) {
+    } else if (isSkinTone(next2)) {
       if (!emoji) {
         break;
       }
       width = 2;
-    } else if (pointWidth(next, 1) !== 0 || isControl(next)) {
+    } else if (pointWidth(next2, 1) !== 0 || isControl(next2)) {
       break;
     }
-    end += sizeOf(next);
+    end += sizeOf(next2);
   }
   return end * 4 + width;
 }
@@ -2965,23 +2965,23 @@ function isOpening(codePoint) {
 function isGlue(codePoint) {
   return codePoint === 160 || codePoint === 8239 || codePoint === 8288 || codePoint === 65279;
 }
-function breaksBetweenCodes(first, last, next) {
-  if (first < 128 && last < 128 && next < 128) {
+function breaksBetweenCodes(first, last, next2) {
+  if (first < 128 && last < 128 && next2 < 128) {
     return false;
   }
-  if (isGlue(first) || isGlue(last) || isGlue(next) || last === 8205 || next === 8205) {
+  if (isGlue(first) || isGlue(last) || isGlue(next2) || last === 8205 || next2 === 8205) {
     return false;
   }
-  if (!isCjkLetter(first) && !isCjkLetter(next)) {
+  if (!isCjkLetter(first) && !isCjkLetter(next2)) {
     return false;
   }
-  return !isClosing(next) && !isOpening(first);
+  return !isClosing(next2) && !isOpening(first);
 }
 function breaksBetween(before2, after2) {
   const first = before2.codePointAt(0) ?? 0;
   const last = before2.length > 0 ? before2.charCodeAt(before2.length - 1) : 0;
-  const next = after2.codePointAt(0) ?? 0;
-  return breaksBetweenCodes(first, last, next);
+  const next2 = after2.codePointAt(0) ?? 0;
+  return breaksBetweenCodes(first, last, next2);
 }
 function widthOf(text2, ambiguousWidth = 1) {
   let width = 0;
@@ -3135,8 +3135,8 @@ function write(cells2, x, y, text2, style = 0, right = cells2.columns, left = 0)
   let unit = text2.charCodeAt(0);
   while (index < length && column < edge) {
     if (unit >= 32 && unit < 127 && column >= origin) {
-      let next = index + 1 < length ? text2.charCodeAt(index + 1) : 0;
-      while (unit >= 32 && unit < 127 && next < 128 && column < edge) {
+      let next2 = index + 1 < length ? text2.charCodeAt(index + 1) : 0;
+      while (unit >= 32 && unit < 127 && next2 < 128 && column < edge) {
         const at2 = rowStart + column;
         if (widths[at2] !== 1) {
           release(cells2, at2, rowStart, rowEnd);
@@ -3149,8 +3149,8 @@ function write(cells2, x, y, text2, style = 0, right = cells2.columns, left = 0)
         if (index === length) {
           return column;
         }
-        unit = next;
-        next = index + 1 < length ? text2.charCodeAt(index + 1) : 0;
+        unit = next2;
+        next2 = index + 1 < length ? text2.charCodeAt(index + 1) : 0;
       }
       if (column >= edge) {
         break;
@@ -3613,8 +3613,8 @@ function createKeyReader(options = {}) {
       }
       const char = chunk[index];
       if (char === ESC) {
-        const next = chunk[index + 1];
-        const alt = next === ESC;
+        const next2 = chunk[index + 1];
+        const alt = next2 === ESC;
         const at = alt ? index + 1 : index;
         if (alt) {
           if (chunk.startsWith(PASTE_START, at) || chunk.startsWith(REPLY_OSC, at) || chunk.startsWith(REPLY_APC, at)) {
@@ -4078,24 +4078,24 @@ function bindTerminal(options) {
     }
   }
   function setMouse(setting) {
-    const next = inline ? "off" : mouseMode(setting);
-    if (next === mouse2) {
+    const next2 = inline ? "off" : mouseMode(setting);
+    if (next2 === mouse2) {
       return;
     }
     const previous = mouse2;
-    mouse2 = next;
+    mouse2 = next2;
     if (!bound || plain) {
       return;
     }
-    if (!options.keyEvents && previous === "off" !== (next === "off")) {
-      write2(next === "off" ? FOCUS_OFF : FOCUS_ON);
+    if (!options.keyEvents && previous === "off" !== (next2 === "off")) {
+      write2(next2 === "off" ? FOCUS_OFF : FOCUS_ON);
     }
     if (previous !== "off") {
       write2(MOUSE_OFF);
     }
-    if (next === "motion") {
+    if (next2 === "motion") {
       write2(MOUSE_ON);
-    } else if (next === "clicks") {
+    } else if (next2 === "clicks") {
       write2(MOUSE_CLICKS_ON);
     } else {
       write2(ALT_SCROLL_ON);
@@ -4201,10 +4201,10 @@ function bindTerminal(options) {
   }
   function restart() {
     enter();
-    const next = size();
-    if (next.columns !== lastSize.columns || next.rows !== lastSize.rows) {
-      lastSize = next;
-      options.onResize?.(next);
+    const next2 = size();
+    if (next2.columns !== lastSize.columns || next2.rows !== lastSize.rows) {
+      lastSize = next2;
+      options.onResize?.(next2);
     }
     options.onResume?.();
   }
@@ -4599,29 +4599,29 @@ function lengthOf(cells2, y) {
   }
   return 0;
 }
-function unchanged(next, before2, start, end) {
-  const chars = next.chars;
+function unchanged(next2, before2, start, end) {
+  const chars = next2.chars;
   const beforeChars = before2.chars;
   for (let at = start; at < end; at++) {
     if (chars[at] !== beforeChars[at]) {
       return false;
     }
   }
-  const cellStyles = next.styles;
+  const cellStyles = next2.styles;
   const beforeStyles = before2.styles;
   for (let at = start; at < end; at++) {
     if (cellStyles[at] !== beforeStyles[at]) {
       return false;
     }
   }
-  const widths = next.widths;
+  const widths = next2.widths;
   const beforeWidths = before2.widths;
   for (let at = start; at < end; at++) {
     if (widths[at] !== beforeWidths[at]) {
       return false;
     }
   }
-  const clusters = next.clusters;
+  const clusters = next2.clusters;
   const beforeClusters = before2.clusters;
   for (let at = start; at < end; at++) {
     if (chars[at] >= CLUSTER && clusters[chars[at] - CLUSTER] !== beforeClusters[beforeChars[at] - CLUSTER]) {
@@ -4764,12 +4764,12 @@ function createRenderer(styles, options = {}) {
     color(styles.foregrounds[id] ?? DEFAULT_COLOR, false);
     color(styles.backgrounds[id] ?? DEFAULT_COLOR, true);
     writeAscii(out, "m");
-    const next = styles.links[id] ?? "";
-    if (next !== link) {
+    const next2 = styles.links[id] ?? "";
+    if (next2 !== link) {
       writeAscii(out, "\x1B]8;;");
-      writeText(out, next);
+      writeText(out, next2);
       writeAscii(out, "\x1B\\");
-      link = next;
+      link = next2;
     }
   }
   function endLink() {
@@ -4812,17 +4812,17 @@ function createRenderer(styles, options = {}) {
     cursorY = line;
     placed = true;
   }
-  function row(next, y) {
-    const columns = next.columns;
+  function row(next2, y) {
+    const columns = next2.columns;
     const start = y * columns;
     const before2 = previous;
-    if (before2 !== null && unchanged(next, before2, start, start + columns)) {
+    if (before2 !== null && unchanged(next2, before2, start, start + columns)) {
       return false;
     }
-    const chars = next.chars;
-    const cellStyles = next.styles;
-    const widths = next.widths;
-    const clusters = next.clusters;
+    const chars = next2.chars;
+    const cellStyles = next2.styles;
+    const widths = next2.widths;
+    const clusters = next2.clusters;
     const beforeChars = before2 === null ? chars : before2.chars;
     const beforeStyles = before2 === null ? cellStyles : before2.styles;
     const beforeWidths = before2 === null ? widths : before2.widths;
@@ -4902,12 +4902,12 @@ function createRenderer(styles, options = {}) {
     }
     return true;
   }
-  function plainFrame(next) {
+  function plainFrame(next2) {
     out.length = 0;
-    trimmed.length = next.rows;
+    trimmed.length = next2.rows;
     let last = -1;
-    for (let y = 0; y < next.rows; y++) {
-      const line = rowText(next, y).trimEnd();
+    for (let y = 0; y < next2.rows; y++) {
+      const line = rowText(next2, y).trimEnd();
       trimmed[y] = line;
       if (line.length > 0) {
         last = y;
@@ -4919,24 +4919,24 @@ function createRenderer(styles, options = {}) {
     }
     return out.bytes.subarray(0, out.length);
   }
-  function render(next, cursor = null) {
+  function render(next2, cursor = null) {
     if (plain) {
-      return plainFrame(next);
+      return plainFrame(next2);
     }
     out.length = 0;
     writeAscii(out, "\x1B[?2026h\x1B[?25l");
-    frameColumns = next.columns;
-    frameRows = next.rows;
+    frameColumns = next2.columns;
+    frameRows = next2.rows;
     const current = styles.generation();
     if (current !== generation) {
       generation = current;
       previous = null;
     }
-    if (previous === null || previous.columns !== next.columns || previous.rows !== next.rows) {
+    if (previous === null || previous.columns !== next2.columns || previous.rows !== next2.rows) {
       previous = null;
       style = -1;
       if (inline) {
-        begin(next.rows);
+        begin(next2.rows);
       } else {
         cursorX = -1;
         placed = false;
@@ -4944,8 +4944,8 @@ function createRenderer(styles, options = {}) {
       }
     }
     let changed = previous === null;
-    for (let y = 0; y < next.rows; y++) {
-      if (row(next, y)) {
+    for (let y = 0; y < next2.rows; y++) {
+      if (row(next2, y)) {
         changed = true;
       }
     }
@@ -4957,12 +4957,12 @@ function createRenderer(styles, options = {}) {
     writeAscii(out, "\x1B[?2026l");
     if (changed) {
       if (previous === null) {
-        previous = createCells(next.columns, next.rows);
+        previous = createCells(next2.columns, next2.rows);
       }
-      previous.chars.set(next.chars);
-      previous.styles.set(next.styles);
-      previous.widths.set(next.widths);
-      const clusters = next.clusters;
+      previous.chars.set(next2.chars);
+      previous.styles.set(next2.styles);
+      previous.widths.set(next2.widths);
+      const clusters = next2.clusters;
       const kept = previous.clusters;
       const count = clusters.length;
       for (let index = 0; index < count; index++) {
@@ -5543,9 +5543,9 @@ function createSpring(value = 0, options = {}) {
       }
     },
     /** Puts it at `value` at once, at rest. */
-    set(next) {
-      spring.value = next;
-      spring.target = next;
+    set(next2) {
+      spring.value = next2;
+      spring.target = next2;
       spring.velocity = 0;
       spring.moving = false;
     },
@@ -5557,10 +5557,10 @@ function createSpring(value = 0, options = {}) {
       let left = last < 0 ? 0 : Math.min(MOST, Math.max(0, frame.time - last));
       last = frame.time;
       while (left > 0) {
-        const step = Math.min(STEP, left) / 1e3;
+        const step2 = Math.min(STEP, left) / 1e3;
         const force = -stiffness * (spring.value - spring.target) - damping * spring.velocity;
-        spring.velocity += force / mass * step;
-        spring.value += spring.velocity * step;
+        spring.velocity += force / mass * step2;
+        spring.value += spring.velocity * step2;
         left -= STEP;
       }
       if (Math.abs(spring.velocity) < precision && Math.abs(spring.value - spring.target) < precision) {
@@ -5797,22 +5797,22 @@ function createLoop(options, columns, rows, clock) {
     return focusOn(frame.focusables.find((item) => item.root === id && !item.disabled), "programmatic");
   }
   function deliverFocus(allowed) {
-    const next = frame.focusables.find((item) => item.id === frame.focused) ?? null;
-    if ((next?.id ?? "") === (focusHeard?.id ?? "")) {
-      focusHeard = next;
+    const next2 = frame.focusables.find((item) => item.id === frame.focused) ?? null;
+    if ((next2?.id ?? "") === (focusHeard?.id ?? "")) {
+      focusHeard = next2;
       return false;
     }
-    if (next && allowed && !allowed(next.root)) {
+    if (next2 && allowed && !allowed(next2.root)) {
       return false;
     }
-    const reason = next ? focusReason : "removed";
+    const reason = next2 ? focusReason : "removed";
     if (focusHeard) {
       focusHeard.onBlur?.({ id: focusHeard.root, part: focusHeard.id, reason });
     }
-    if (next) {
-      next.onFocus?.({ id: next.root, part: next.id, reason });
+    if (next2) {
+      next2.onFocus?.({ id: next2.root, part: next2.id, reason });
     }
-    focusHeard = next;
+    focusHeard = next2;
     focusReason = "auto";
     return true;
   }
@@ -5848,8 +5848,8 @@ function createLoop(options, columns, rows, clock) {
         continue;
       }
       let open = false;
-      for (let next = 0; next < layers.length; next++) {
-        if (layers[next]?.id === closed.id) {
+      for (let next2 = 0; next2 < layers.length; next2++) {
+        if (layers[next2]?.id === closed.id) {
           open = true;
           break;
         }
@@ -5900,16 +5900,16 @@ function createLoop(options, columns, rows, clock) {
     }
     let refocus = false;
     if (opened) {
-      let next = opened.initialFocus ? layerTarget(opened.initialFocus) : void 0;
-      if (next && modalOpen() && !next.trapped) {
-        next = void 0;
+      let next2 = opened.initialFocus ? layerTarget(opened.initialFocus) : void 0;
+      if (next2 && modalOpen() && !next2.trapped) {
+        next2 = void 0;
       }
-      if (!next && opened.modal) {
+      if (!next2 && opened.modal) {
         const members = eligible().filter((item) => item.trap === opened.id);
-        next = members.find((item) => item.autoFocus) ?? members[0];
+        next2 = members.find((item) => item.autoFocus) ?? members[0];
       }
-      if (next && frame.focused !== next.id) {
-        frame.focused = next.id;
+      if (next2 && frame.focused !== next2.id) {
+        frame.focused = next2.id;
         focusReason = "auto";
         refocus = true;
       }
@@ -5931,8 +5931,8 @@ function createLoop(options, columns, rows, clock) {
     const restoring = restored !== "" || finalTarget !== "";
     const order = eligible();
     if (order.length && !order.some((item) => item.id === frame.focused)) {
-      const next = restoring ? order[0] : order.find((item) => item.autoFocus) ?? order[0];
-      frame.focused = next.id;
+      const next2 = restoring ? order[0] : order.find((item) => item.autoFocus) ?? order[0];
+      frame.focused = next2.id;
       focusReason = restoring ? "restore" : "auto";
       compose();
       return;
@@ -6156,8 +6156,8 @@ function createLoop(options, columns, rows, clock) {
           frame.focused = order[item.shift ? order.length - 1 : 0].id;
           focusReason = item.shift ? "shift-tab" : "tab";
         } else {
-          const step = item.shift ? order.length - 1 : 1;
-          frame.focused = order[(at + step) % order.length].id;
+          const step2 = item.shift ? order.length - 1 : 1;
+          frame.focused = order[(at + step2) % order.length].id;
           focusReason = item.shift ? "shift-tab" : "tab";
         }
         frame.redraw();
@@ -6535,13 +6535,13 @@ function runApp(options) {
 // node_modules/.pnpm/tui@0.5.3/node_modules/tui/dist/behaviors/scroll.js
 function scrollIntoView(offset, index, rows, total) {
   const most = Math.max(0, total - rows);
-  let next = offset;
-  if (index < next) {
-    next = index;
-  } else if (index >= next + rows) {
-    next = index - rows + 1;
+  let next2 = offset;
+  if (index < next2) {
+    next2 = index;
+  } else if (index >= next2 + rows) {
+    next2 = index - rows + 1;
   }
-  return Math.max(0, Math.min(most, next));
+  return Math.max(0, Math.min(most, next2));
 }
 
 // node_modules/.pnpm/tui@0.5.3/node_modules/tui/dist/behaviors/text-editing.js
@@ -6576,13 +6576,13 @@ function wordBefore(text2, index) {
   let ended = 0;
   let word2 = false;
   while (at < index && at < text2.length) {
-    const next = isWordChar(text2[at] ?? "");
-    if (next && !word2) {
+    const next2 = isWordChar(text2[at] ?? "");
+    if (next2 && !word2) {
       start = at;
-    } else if (!next && word2) {
+    } else if (!next2 && word2) {
       ended = start;
     }
-    word2 = next;
+    word2 = next2;
     at = clusterEnd(clusterAt(text2, at));
   }
   return word2 ? start : ended;
@@ -7058,15 +7058,15 @@ function realPath(path) {
       done = dirname(done);
       continue;
     }
-    const next = join(done, part);
+    const next2 = join(done, part);
     let target;
     try {
-      target = links < 40 ? readlinkSync(next) : void 0;
+      target = links < 40 ? readlinkSync(next2) : void 0;
     } catch {
       target = void 0;
     }
     if (target === void 0) {
-      done = next;
+      done = next2;
       continue;
     }
     links++;
@@ -7681,7 +7681,7 @@ function createContext(args, env, argv0) {
 }
 
 // src/app/controller.ts
-import { basename as basename13 } from "node:path";
+import { basename as basename15 } from "node:path";
 import { setImmediate as nextTurn2 } from "node:timers/promises";
 
 // src/catalog/rows.ts
@@ -7985,14 +7985,14 @@ function realPath2(path) {
       current = parentOf(current);
       continue;
     }
-    const next = joinPath(current, name);
+    const next2 = joinPath(current, name);
     let target;
     try {
-      if (lstatSync2(next).isSymbolicLink() && ++links <= 1e3) target = readlinkSync2(next);
+      if (lstatSync2(next2).isSymbolicLink() && ++links <= 1e3) target = readlinkSync2(next2);
     } catch {
     }
     if (target === void 0) {
-      current = next;
+      current = next2;
       continue;
     }
     if (target.startsWith("/")) current = "/";
@@ -8207,10 +8207,10 @@ function comparable(term, text2) {
   return term.ignoreAccents ? withoutAccents(candidate) : candidate;
 }
 function matches2(term, text2) {
-  let next = 0;
+  let next2 = 0;
   for (const char of comparable(term, text2)) {
-    if (char === term.chars[next]) next++;
-    if (next === term.chars.length) return true;
+    if (char === term.chars[next2]) next2++;
+    if (next2 === term.chars.length) return true;
   }
   return false;
 }
@@ -8289,8 +8289,8 @@ function bestMatch(term, text2) {
         const match2 = matches3[passed];
         if (distant === void 0 || match2.score + match2.at > distant.score + distant.at) distant = match2;
       }
-      const next = matches3[passed];
-      const adjacent = next?.at === at - 1 ? next : void 0;
+      const next2 = matches3[passed];
+      const adjacent = next2?.at === at - 1 ? next2 : void 0;
       const far = distant && Math.max(0, distant.score - GAP2 - (at - distant.at - 1)) + CHAR + bonus;
       const near = adjacent && adjacent.score + CHAR + Math.max(bonus, adjacent.run, ADJACENT);
       if (near !== void 0 && near >= (far ?? 0)) {
@@ -8712,9 +8712,9 @@ function createKnown({ definitions, env, home, bases, disk, written }) {
     const inside3 = /* @__PURE__ */ new Map();
     let reported = performance.now();
     let turn = performance.now();
-    for (let next = 0; next < queue.length && entries2.length < MOST_FOLDERS; ) {
-      const some = queue.slice(next, next + AT_ONCE);
-      next += some.length;
+    for (let next2 = 0; next2 < queue.length && entries2.length < MOST_FOLDERS; ) {
+      const some = queue.slice(next2, next2 + AT_ONCE);
+      next2 += some.length;
       const listed = await Promise.all(some.map(({ path }) => inside3.get(path)?.folders ?? disk.subfolders(path, MOST_FOLDERS, signal)));
       if (signal?.aborted) return true;
       for (const [nth, { path, below }] of some.entries()) {
@@ -9400,9 +9400,9 @@ function layPath(line, width = Infinity) {
   const room2 = width - inkWidth(line) + widthOf(path);
   let from = 0;
   while (widthOf(path.slice(from)) + (from > 0 ? 1 : 0) > room2) {
-    const next = path.indexOf("/", from + 1);
-    if (next < 0) break;
-    from = next;
+    const next2 = path.indexOf("/", from + 1);
+    if (next2 < 0) break;
+    from = next2;
   }
   const leaf = Math.max(from, Math.min(path.length - 1, path.lastIndexOf("/", path.length - 2) + 1));
   return [
@@ -9855,7 +9855,7 @@ function drawTop(pen, at, rail) {
   const way = ({ keys, name, short = name, press }, named2) => pressed([{ text: keyLabel(keys), tone: "soft" }, ...named2 ? [{ text: ` ${short}`, tone: "dim" }] : []], press);
   const crumb = ({ name, value, state, press }, whole) => state === "now" || !value?.length ? pressed([{ text: name, tone: "soft", bold: true }], press) : pressed(quietly(whole ? value : lastParts(value)), press);
   const named = (all) => joined2(ways.map((entry2) => way(entry2, all)), { text: all ? "   " : "  " });
-  const crumbs = (list, whole) => joined2(list.map((step) => crumb(step, whole)), { text: " › ", tone: "faint" });
+  const crumbs = (list, whole) => joined2(list.map((step2) => crumb(step2, whole)), { text: " › ", tone: "faint" });
   const choices = steps.length === 0 ? [named(true), named(false)] : [crumbs(steps, true), ...steps.map((_, from) => crumbs(steps.slice(from), false))];
   const said = choices.find((ink) => inkWidth(ink) <= at.columns) ?? choices.at(-1);
   const width = Math.min(inkWidth(said), at.columns);
@@ -10106,15 +10106,15 @@ function canonicalPath(path) {
       resolved = resolved.slice(0, Math.max(0, resolved.lastIndexOf("/")));
       continue;
     }
-    const next = `${resolved}/${part}`;
+    const next2 = `${resolved}/${part}`;
     let link;
     try {
-      link = readlinkSync3(next);
+      link = readlinkSync3(next2);
     } catch {
-      resolved = next;
+      resolved = next2;
       continue;
     }
-    if (++links > 40) return [next, ...pending.reverse()].join("/");
+    if (++links > 40) return [next2, ...pending.reverse()].join("/");
     if (link.startsWith("/")) resolved = "";
     pending.push(...link.split("/").reverse());
   }
@@ -10375,10 +10375,10 @@ async function checkoutReason(record, common, path, duplicate, signal) {
 }
 async function mapInOrder(items, check2) {
   const results = new Array(items.length);
-  let next = 0;
+  let next2 = 0;
   const worker = async () => {
-    while (next < items.length) {
-      const index = next++;
+    while (next2 < items.length) {
+      const index = next2++;
       results[index] = await check2(items[index]);
     }
   };
@@ -10606,10 +10606,10 @@ function createList(options) {
     if (count === 0) return;
     select(wraps ? (index + by + count) % count : Math.max(0, Math.min(count - 1, index + by)));
   }
-  function setText(next, at) {
+  function setText(next2, at) {
     cursor = at;
-    if (next === query2) return;
-    query2 = next;
+    if (next2 === query2) return;
+    query2 = next2;
     rows = void 0;
     highlighted = void 0;
   }
@@ -10689,9 +10689,9 @@ function createList(options) {
     get row() {
       return current()[index];
     },
-    setQuery(next, highlight) {
-      query2 = next;
-      cursor = next.length;
+    setQuery(next2, highlight) {
+      query2 = next2;
+      cursor = next2.length;
       rows = void 0;
       highlighted = highlight;
       redraw();
@@ -10704,8 +10704,8 @@ function createList(options) {
       select(index + 1 < current().length ? index + 1 : index - 1);
       redraw();
     },
-    setBusy(next) {
-      busy = next;
+    setBusy(next2) {
+      busy = next2;
       clearTimeout(busyTimer);
       busyNote = false;
       if (busy) {
@@ -10802,18 +10802,18 @@ function createWorktreeLine(preview3, redraw) {
   }
   return {
     /** The answer, or … until it's there, or — if there's nothing to say. Without a row, nothing is asked any more. */
-    text(next) {
-      if (next?.worktree === void 0) {
+    text(next2) {
+      if (next2?.worktree === void 0) {
         stop();
         row = void 0;
         return "—";
       }
-      if (next === row) return text2;
+      if (next2 === row) return text2;
       stop();
-      row = next;
+      row = next2;
       text2 = "…";
       const mine = request = new AbortController();
-      const { source, root } = next.worktree;
+      const { source, root } = next2.worktree;
       preview3(source, root, mine.signal).catch(() => "—").then((answer) => {
         if (mine.signal.aborted) return;
         request = void 0;
@@ -10848,8 +10848,8 @@ function createHome(options) {
   const look = createCatalogLook(options);
   let group = GROUPS2[0];
   const inGroup = ({ category }) => options.rows().filter((row) => category === void 0 || row.category === category);
-  function choose(next) {
-    group = next;
+  function choose(next2) {
+    group = next2;
     list.setQuery(list.query);
   }
   const rail = ({ press }, known) => [
@@ -11127,7 +11127,7 @@ function stepsSection(heading, steps, now, press) {
   return { heading, steps: steps.map(({ id, name, value, implied }, index) => index < at ? { name, value, implied, state: "done", press: () => press(id) } : index === at ? { name, value, state: "now" } : { name, state: "next" }) };
 }
 function stepBack(steps, now, key2) {
-  return steps.find((step) => step === key2) ?? steps[steps.indexOf(now) - 1] ?? "back";
+  return steps.find((step2) => step2 === key2) ?? steps[steps.indexOf(now) - 1] ?? "back";
 }
 
 // src/ui/draft.ts
@@ -11206,8 +11206,8 @@ function viewDraft({ context, snapshot, redraw }, draft) {
         folder: path === void 0 ? [{ text: "asked next", tone: "faint" }] : [...pathInk(sanitize(folder), path, found), ...suggested ? [{ text: "  asked next", tone: "faint" }] : []]
       });
       if (repository2 === void 0) return known;
-      const clone = repository2 === "" ? [] : [{ text: "github.com/", tone: "dim" }, { text: sanitize(repository2), tone: "place", path: true }];
-      return { ...known, facts: [{ label: "Clone", ink: clone }, ...known.facts] };
+      const clone2 = repository2 === "" ? [] : [{ text: "github.com/", tone: "dim" }, { text: sanitize(repository2), tone: "place", path: true }];
+      return { ...known, facts: [{ label: "Clone", ink: clone2 }, ...known.facts] };
     },
     /** For `details`: a session that runs already, in a layout of its own. */
     runningSession: (id) => ({ session: sessionName(id), id: sanitize(id), running: true, presetId: snapshot.associations[id]?.preset_id }),
@@ -11336,7 +11336,7 @@ function createPreview(finder, home) {
     const line = joined([...branch, ...kind, ...counts]);
     return [title, ...inkWidth(line) <= columns ? [line] : [joined([...branch, ...kind]), counts], ...more];
   }
-  function contents({ path, hidden, enter }) {
+  function contents2({ path, hidden, enter }) {
     const { folders, files } = finder.glance(path);
     const isShown = (name) => hidden || !name.startsWith(".");
     const lines = [
@@ -11358,7 +11358,7 @@ function createPreview(finder, home) {
     const wrapped = (inks) => inks.filter((ink) => ink.length > 0).flatMap((ink) => wrapLine(ink, rect.columns)).map((ink) => ({ ink }));
     const about = wrapped(top(subject, rect.columns));
     const why = isNew2 ? void 0 : whyClosed(path);
-    const under = isNew2 ? [] : why ? wrapped([why]) : contents(subject);
+    const under = isNew2 ? [] : why ? wrapped([why]) : contents2(subject);
     const lines = under.length > 0 ? [...about, { ink: [] }, ...under] : about;
     const intro = why || rect.rows - about.length <= README_FROM ? [] : readme.slice(0, README_LINES2);
     const room2 = rect.rows - (intro.length > 0 ? intro.length + 2 : 0);
@@ -11412,10 +11412,10 @@ var LOOSE_FROM3 = 4;
 var LIST_LEAST = 3;
 var NARROW_REST = 9;
 var NOWHERE2 = { x: 0, y: 0, columns: 0, rows: 0 };
-function createFolders({ context, state, steps, layout: layout2, clones = false, clone }) {
+function createFolders({ context, state, steps, layout: layout2, clones = false, clone: clone2 }) {
   const { home } = context;
   const finder = createFinder(context);
-  const editing3 = createTextEditing();
+  const editing4 = createTextEditing();
   const pane = createFrame2();
   const preview3 = createPreview(finder, home);
   const [listRows, siblingRows] = [createRows(), createRows()];
@@ -11439,7 +11439,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
     const stays = (found2) => found2.path === left || chosen !== void 0 && isSame(found2, chosen) || isThere2(found2);
     const rows = search ? [...search.folders] : childrenOf(folder, stays);
     const own = !search && isOwn(folder);
-    let creation = search ? search.creation : clone && !own ? finder.search({ folder, text: clone.name }).creation : void 0;
+    let creation = search ? search.creation : clone2 && !own ? finder.search({ folder, text: clone2.name }).creation : void 0;
     if (chosen && !rows.some((row) => isSame(row, chosen))) {
       if (isNew(chosen)) creation = isTaken(pathOf(chosen)) ? creation : chosen;
       else if (isDirectory2(chosen.path)) rows.splice(endOfGroup(rows, chosen), 0, chosen);
@@ -11453,8 +11453,8 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
       if (there > 0) rows.unshift(...rows.splice(there, 1));
     }
     const [items, likely] = creation?.state === "new" ? [[creation, ...rows], !search || creation.likely] : [rows, false];
-    const none = own || clone !== void 0 && !search && creation?.state !== "new" && !rows.some(isNamed);
-    const found = search || clone || rows.length > 0 ? void 0 : resolveSource(folder, "/", home);
+    const none = own || clone2 !== void 0 && !search && creation?.state !== "new" && !rows.some(isNamed);
+    const found = search || clone2 || rows.length > 0 ? void 0 : resolveSource(folder, "/", home);
     listed = {
       search,
       rows,
@@ -11469,14 +11469,14 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
   function childrenOf(folder, stays) {
     return finder.search({ folder, text: "", hidden: true }).folders.filter((found) => state.hidden || !basename6(found.path).startsWith(".") || stays(found));
   }
-  const isNamed = ({ path }) => basename6(path).toLowerCase() === clone?.name.toLowerCase();
-  const isMade = (path) => clone?.made?.has(path) === true;
+  const isNamed = ({ path }) => basename6(path).toLowerCase() === clone2?.name.toLowerCase();
+  const isMade = (path) => clone2?.made?.has(path) === true;
   const isThere2 = (found) => isNamed(found) || isMade(found.path);
   const isOwn = (folder) => isMade(folder) || isNamed({ path: folder }) && isRepository(folder);
   const isRepository = (folder) => finder.git(folder) !== void 0 || isDirectory2(join8(folder, "objects")) && isTaken(join8(folder, "HEAD"));
   function goesTo(item) {
     const path = item ? pathOf(item) : state.folder;
-    return clone && !(item && isNew(item)) && !isUsed(item) ? join8(path, clone.name) : path;
+    return clone2 && !(item && isNew(item)) && !isUsed(item) ? join8(path, clone2.name) : path;
   }
   const isUsed = (item) => item ? !isNew(item) && isThere2(item) : list().own;
   function highlighted() {
@@ -11490,8 +11490,8 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
     const item = highlighted();
     return search && expand(search, chosen && item && isSame(item, chosen) ? item : void 0);
   }
-  function change(next) {
-    Object.assign(state, next);
+  function change(next2) {
+    Object.assign(state, next2);
     state.folder = finder.written(tidy(state.folder));
     [listed, siblings, reviewed, still] = [void 0, void 0, void 0, false];
   }
@@ -11539,7 +11539,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
   function choose(item) {
     if (item === void 0 && list().search) return;
     select(item);
-    end({ key: "enter", path: goesTo(item), ...item && isNew(item) && !clone && { create: item.row } });
+    end({ key: "enter", path: goesTo(item), ...item && isNew(item) && !clone2 && { create: item.row } });
   }
   const goesOut = (key2) => state.text === "" && ["left", "backspace"].some((name) => matchesShortcut(key2, name));
   function keys(key2) {
@@ -11578,7 +11578,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
     } else if (goesOut(key2)) out();
     else if (is("left")) type("", 0);
     else {
-      const edited = editing3.edit({ value: state.text, cursor: state.cursor ?? state.text.length }, key2);
+      const edited = editing4.edit({ value: state.text, cursor: state.cursor ?? state.text.length }, key2);
       if (edited === null) return false;
       type(edited.value, edited.cursor);
     }
@@ -11635,11 +11635,11 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
   function sentence2(item) {
     if (item === void 0 && !isMeant()) return [];
     const path = goesTo(item);
-    const verb2 = clone ? isUsed(item) ? "Use the one in" : "Clone into" : item && isNew(item) ? "Create and start in" : "Start in";
+    const verb2 = clone2 ? isUsed(item) ? "Use the one in" : "Clone into" : item && isNew(item) ? "Create and start in" : "Start in";
     return [
       { text: `${verb2} `, tone: "soft" },
       { text: finder.show(path), path: true },
-      ...clone && clone.session !== basename6(path) ? [dim(" as "), { text: sanitize(clone.session) }] : [],
+      ...clone2 && clone2.session !== basename6(path) ? [dim(" as "), { text: sanitize(clone2.session) }] : [],
       ...layout2 !== void 0 ? [dim(" with "), { text: sanitize(layout2) }] : []
     ];
   }
@@ -11686,7 +11686,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
       isNew: fresh,
       cut: cut2,
       hidden: state.hidden === true,
-      more: clone ? aboutClone(clone, item) : fresh ? [[dim("Created when you choose it")]] : [],
+      more: clone2 ? aboutClone(clone2, item) : fresh ? [[dim("Created when you choose it")]] : [],
       enter(name, nth) {
         go(path);
         select(list().rows.filter(({ shown }) => shown === name)[nth]);
@@ -11719,7 +11719,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
           text: printable(state.text),
           cursor: state.cursor ?? state.text.length,
           rest: rest(item),
-          ghost: clone ? "name its folder, or find another place: v/fe" : "find a folder: v/fe, or name a new one"
+          ghost: clone2 ? "name its folder, or find another place: v/fe" : "find a folder: v/fe, or name a new one"
         }
       },
       body: (pen, area) => drawBody(at, pen, area, item),
@@ -11765,7 +11765,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
     if (about) preview3.draw(pen, previewArea, about);
   }
   function isCut(item, bar, row) {
-    if (item && isNew(item)) return widthOf(finder.show(pathOf(item))) + (clone ? 16 : 12) > row;
+    if (item && isNew(item)) return widthOf(finder.show(pathOf(item))) + (clone2 ? 16 : 12) > row;
     if (item && list().search && widthOf(item.shown) > row) return true;
     return (item === void 0 || item.from !== void 0) && widthOf(finder.show(state.folder)) > bar - BAR_REST;
   }
@@ -11843,7 +11843,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
     const path = { text: finder.show(pathOf(creation)), path: true, bold: true };
     drawRow(pen, rect, {
       icon: { text: PLUS_ICON, tone: "hot" },
-      name: [{ text: clone ? "Clone into " : "Create ", tone: "soft" }, path],
+      name: [{ text: clone2 ? "Clone into " : "Create ", tone: "soft" }, path],
       note: [dim("⌥ N")]
     }, item === creation);
     pen.hit(rect, () => select(creation, true), { of: pathOf(creation), press: () => choose(creation) });
@@ -12322,6 +12322,10 @@ async function branchRows(opts) {
     } };
   });
 }
+function soleUsableRow(notice, rows) {
+  const usable = rows.filter((row) => row.choice.action !== "unavailable");
+  return !notice && usable.length === 1 && !usable[0].trackingNote ? usable[0] : void 0;
+}
 async function listLocalBranches(source, opts) {
   const { container, common, identity, relative } = await localRepository(source, opts.identity, opts.signal);
   const rows = await branchRows({
@@ -12444,6 +12448,7 @@ async function isAt(common, ref, commit) {
 import { basename as basename11, join as join13 } from "node:path";
 
 // src/clone/repository.ts
+import { spawnSync as spawnSync2 } from "node:child_process";
 import {
   closeSync as closeSync3,
   constants as fsConstants,
@@ -12461,7 +12466,10 @@ import {
   writeFileSync as writeFileSync2,
   writeSync as writeSync2
 } from "node:fs";
+import { rm } from "node:fs/promises";
+import { constants as constants6 } from "node:os";
 import { basename as basename9, dirname as dirname6, join as join10 } from "node:path";
+var ORIGIN_FETCH = "+refs/heads/*:refs/remotes/origin/*";
 var ORIGIN_TIMEOUT_MS = 1e4;
 var GITHUB = /^(?:https:\/\/github\.com(?::443)?\/|ssh:\/\/git@github\.com(?::22)?\/|git@github\.com:)/i;
 var NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*\/([A-Za-z0-9_.-]+)$/;
@@ -12475,6 +12483,34 @@ function checkedIdentity(value) {
 function identityOf(address) {
   return checkedIdentity(address.replace(GITHUB, "").replace(/\/$/, "").replace(/\.git$/, ""));
 }
+function sshAddress(identity) {
+  return `git@github.com:${identity}.git`;
+}
+function explain(error, path) {
+  const message2 = error instanceof Error ? error.message : String(error);
+  const reason = /^[A-Z][A-Z0-9_]*: (.+?)(?:, \w+.*)?$/s.exec(message2)?.[1] ?? message2;
+  return `${reason[0]?.toUpperCase() ?? ""}${reason.slice(1)}: ${displayPath(path)}`;
+}
+function step(path, run) {
+  try {
+    return run();
+  } catch (error) {
+    if (error instanceof Refusal) throw error;
+    throw new Refusal(explain(error, path));
+  }
+}
+function absolutePath2(input, home) {
+  if (!input) throw new Refusal("Enter a directory.");
+  let path;
+  try {
+    path = expandHome(input, home);
+  } catch (error) {
+    throw new Refusal(error.message);
+  }
+  if (path.startsWith("/")) return path;
+  if (!home.startsWith("/")) throw new Refusal("Relative paths need an absolute layout base directory or HOME.");
+  return `${home}/${path}`;
+}
 function entry(path) {
   return lstatSync6(path, { bigint: true, throwIfNoEntry: false });
 }
@@ -12484,6 +12520,17 @@ function lexists2(path) {
   } catch {
     return false;
   }
+}
+function isDirectory4(path) {
+  try {
+    return statSync5(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+function parseAddress(input, home) {
+  const identity = identityOf(input.trim());
+  return { identity, ssh: sshAddress(identity), destination: absolutePath2(`~/code/${identity.split("/")[1]}`, home) };
 }
 async function originIdentity(gitDir, signal) {
   let raw;
@@ -12522,14 +12569,328 @@ async function verifiedBare(source, identity, signal) {
   }
   return common;
 }
+async function inspectDestination(identity, destination2, home, signal) {
+  checkedIdentity(identity);
+  const path = absolutePath2(destination2, home).replace(/\/+/g, "/").replace(/\/$/, "");
+  const cut2 = path.lastIndexOf("/");
+  const parent = path.slice(0, Math.max(cut2, 0)) || "/";
+  const leaf = path.slice(cut2 + 1);
+  let ancestor = parent;
+  while (!lexists2(ancestor)) ancestor = dirname6(ancestor);
+  if (!isDirectory4(ancestor)) {
+    throw new Refusal(`Destination parent is not a directory: ${displayPath(ancestor)}`);
+  }
+  const source = leaf === "." || leaf === ".." ? realPath2(path) : join10(realPath2(parent), leaf);
+  const found = step(source, () => entry(source));
+  if (!found) return { source, action: "clone" };
+  if (!found.isDirectory()) {
+    throw new Refusal(`Destination is occupied and is not a repository directory: ${displayPath(source)}`);
+  }
+  await verifiedBare(source, identity, signal);
+  return { source, action: "open" };
+}
+var HeldDirectory2 = class _HeldDirectory {
+  shown;
+  // its path for the user and for Git
+  path;
+  // the name to check: its entry in the held parent, if it was opened through one
+  fd;
+  pinned;
+  // whether at() leads to the directory itself, wherever it's moved
+  #info;
+  /** pinnable: false acts as on a file system without paths to a held directory. */
+  constructor(path, shown = path, pinnable = true) {
+    this.path = path;
+    this.shown = shown;
+    this.fd = openSync3(path, fsConstants.O_RDONLY | fsConstants.O_DIRECTORY | fsConstants.O_NOFOLLOW);
+    this.#info = fstatSync3(this.fd, { bigint: true });
+    this.pinned = pinnable && !this.#unreachable();
+  }
+  /** Hold the directory that is the entry name of this one. */
+  child(name) {
+    return new _HeldDirectory(this.at(name), join10(this.shown, name), this.pinned);
+  }
+  get #self() {
+    return process.platform === "darwin" ? `/.vol/${this.#info.dev}/${this.#info.ino}` : `/proc/${process.pid}/fd/${this.fd}`;
+  }
+  #is(info) {
+    return info !== void 0 && info.dev === this.#info.dev && info.ino === this.#info.ino;
+  }
+  /** No path leads to the directory itself: it's deleted, or the file system has no such paths. */
+  #unreachable() {
+    try {
+      const info = statSync5(this.#self, { bigint: true });
+      return !this.#is(info) || info.nlink === 0n;
+    } catch {
+      return true;
+    }
+  }
+  isAt(path) {
+    try {
+      return this.#is(entry(path));
+    } catch {
+      return false;
+    }
+  }
+  get inPlace() {
+    return this.isAt(this.path);
+  }
+  get deleted() {
+    return this.pinned && this.#unreachable();
+  }
+  /** Refuse a directory that can't be the one mkdtemp has just made. */
+  requireNew() {
+    const { uid, mode } = this.#info;
+    if (uid !== BigInt(process.geteuid())) throw new Refusal("It belongs to another user.");
+    if ((mode & 0o5777n) !== 0o700n) throw new Refusal("Its permissions aren't 0700.");
+    if (readdirSync2(this.at()).length > 0) throw new Refusal("It isn't empty.");
+  }
+  /** A path to entry name in this directory: through the directory itself, or else by its name, checked just now. */
+  at(name = ".") {
+    if (this.pinned) return `${this.#self}/${name}`;
+    if (!this.inPlace) throw new Refusal(`Selected directory changed: ${displayPath(this.shown)}`);
+    return join10(this.path, name);
+  }
+  /** Options that run Git in the directory itself. By its name, Git refuses to run once that is another directory's. */
+  get inside() {
+    return this.pinned ? { cwd: this.#self } : { cwd: this.path, cwdIdentity: `${this.#info.dev}:${this.#info.ino}` };
+  }
+  /** Where it is now, as far as can be told. */
+  get location() {
+    if (this.pinned) {
+      const { status, stdout } = spawnSync2("/bin/pwd", ["-P"], { cwd: this.#self, env: {}, encoding: "utf8" });
+      if (status === 0) return stdout.replace(/\n$/, "");
+    }
+    return this.shown;
+  }
+  close() {
+    closeSync3(this.fd);
+  }
+};
+function requireUnchanged(parent) {
+  const result = unchangedDirectory(parent.shown);
+  if (!result.ok) throw new Refusal(result.reason);
+  if (!parent.inPlace) throw new Refusal(`Selected directory changed: ${displayPath(parent.shown)}`);
+}
+var PERL = "/usr/bin/perl";
+var RENAME_EXCL = 'print syscall(488, 3, $ARGV[0], 4, $ARGV[1], 4) == 0 ? 0 : ($! + 0) . " $!"';
+function appeared(destination2) {
+  return new Refusal(`Destination appeared while cloning and was left as it is: ${displayPath(destination2)}`);
+}
+function notMoved(reason) {
+  return new Refusal(`Couldn't move the finished clone into place. ${reason}`);
+}
+function renameExclusive({ stage, name, parent, leaf, perl }) {
+  if (process.platform !== "darwin") return false;
+  const destination2 = join10(parent.shown, leaf);
+  const { stdout } = spawnSync2(
+    perl,
+    ["-e", RENAME_EXCL, "--", name, leaf],
+    { cwd: "/", env: {}, encoding: "utf8", stdio: ["ignore", "pipe", "ignore", stage.fd, parent.fd] }
+  );
+  const answer = /^(\d+)(?: (.+))?$/.exec(stdout ?? "");
+  if (!answer) return false;
+  const errno = Number(answer[1]);
+  if (errno === 0) return true;
+  if (errno === constants6.errno.ENOTSUP) return false;
+  if (errno === constants6.errno.EEXIST) throw appeared(destination2);
+  throw notMoved(`${answer[2]}: ${displayPath(destination2)}`);
+}
+function publish2(move) {
+  if (renameExclusive(move)) return;
+  const { stage, name, parent, leaf } = move;
+  const destination2 = join10(parent.shown, leaf);
+  const [from, to] = [stage.at(name), parent.at(leaf)];
+  try {
+    mkdirSync3(to, { mode: 448 });
+  } catch (error) {
+    if (error.code === "EEXIST") throw appeared(destination2);
+    throw notMoved(explain(error, destination2));
+  }
+  let claim;
+  try {
+    claim = entry(to);
+    renameSync2(from, to);
+  } catch (error) {
+    try {
+      const now = entry(to);
+      if (claim && now && now.dev === claim.dev && now.ino === claim.ino) rmdirSync2(to);
+    } catch {
+    }
+    throw notMoved(explain(error, destination2));
+  }
+}
+var REMOVAL = { recursive: true, force: true, maxRetries: 5, retryDelay: 50 };
+function requireOwnStage(stage) {
+  if (!stage.inPlace) throw new Refusal("It was moved or replaced");
+}
+function contents(stage) {
+  requireOwnStage(stage);
+  const paths = readdirSync2(stage.at()).map((name) => stage.at(name));
+  if (stage.pinned) return paths;
+  for (const path of paths) rmdirSync2(path);
+  return [];
+}
+function removeEmptied(stage) {
+  requireOwnStage(stage);
+  rmdirSync2(stage.path);
+}
+function leftBehind(stage, error) {
+  const { location } = stage;
+  const reason = error instanceof Refusal ? `${error.message}: ${displayPath(location)}` : explain(error, location);
+  return `Couldn't remove the temporary clone. ${reason}`;
+}
+function createStage(parent) {
+  const created = step(parent.shown, () => mkdtempSync(parent.at(".rex-clone-")));
+  const name = basename9(created);
+  let stage;
+  try {
+    stage = parent.child(name);
+    stage.requireNew();
+    return stage;
+  } catch (error) {
+    stage?.close();
+    const path = join10(parent.location, name);
+    const reason = error instanceof Refusal ? error.message : explain(error, path);
+    throw new Refusal(`Couldn't verify the new temporary directory. ${reason}` + (lexists2(created) ? `
+It was left at ${displayPath(path)}` : ""));
+  }
+}
+async function withoutHooks(container, ssh, list) {
+  const bare = join10(container.shown, ".bare");
+  const directories = [".bare", ".bare/objects", ".bare/refs"];
+  const files = {
+    ".bare/HEAD": "ref: refs/heads/main\n",
+    ".bare/config": `[core]
+	bare = true
+[remote "origin"]
+	url = ${ssh}
+`
+  };
+  step(bare, () => {
+    for (const name of directories) mkdirSync3(container.at(name));
+    for (const [name, text2] of Object.entries(files)) writeFileSync2(container.at(name), text2, { flag: "wx" });
+  });
+  const options = await list("--git-dir=" + bare);
+  step(bare, () => {
+    for (const name of Object.keys(files)) unlinkSync2(container.at(name));
+    for (const name of directories.toReversed()) rmdirSync2(container.at(name));
+  });
+  return options;
+}
+function requireInPlace(stage) {
+  if (!stage.inPlace) throw new Refusal("The temporary clone was moved or replaced while cloning.");
+}
+async function fill2(container, stage, identity, running, signal) {
+  const ssh = sshAddress(identity);
+  try {
+    const options = await withoutHooks(container, ssh, (gitDir) => running(noHooks(gitDir, { signal })));
+    requireInPlace(stage);
+    await running(gitChecked([
+      ...options,
+      "-c",
+      "clone.defaultRemoteName=origin",
+      "clone",
+      "--bare",
+      "--template=",
+      "--",
+      ssh,
+      ".bare"
+    ], { ...container.inside, allowTransport: true, signal }));
+  } catch (error) {
+    if (!(error instanceof Refusal)) throw error;
+    throw new Refusal(`Couldn't clone ${identity} from github.com: ${error.message}`);
+  }
+  step(join10(container.shown, ".git"), () => writeFileSync2(container.at(".git"), "gitdir: ./.bare\n", { flag: "wx" }));
+  await running(gitChecked(
+    ["--git-dir=.bare", "config", "--local", "--replace-all", "remote.origin.fetch", ORIGIN_FETCH],
+    { ...container.inside, signal }
+  ));
+}
+async function cloneThrough(stage, parent, leaf, identity, perl, signal) {
+  const destination2 = join10(parent.shown, leaf);
+  const discardOnExit = () => {
+    if (stage.deleted) return;
+    try {
+      for (const path of contents(stage)) rmSync2(path, REMOVAL);
+      removeEmptied(stage);
+    } catch (error) {
+      try {
+        writeSync2(2, leftBehind(stage, error) + "\n");
+      } catch {
+      }
+    }
+  };
+  const discard = async (outcome2) => {
+    if (stage.deleted) return;
+    try {
+      for (const path of contents(stage)) await rm(path, REMOVAL);
+      removeEmptied(stage);
+    } catch (error) {
+      throw new Refusal(`${outcome2}
+${leftBehind(stage, error)}`);
+    }
+  };
+  const running = (git2) => {
+    process.off("exit", discardOnExit);
+    process.on("exit", discardOnExit);
+    return git2;
+  };
+  let container;
+  try {
+    container = step(join10(stage.shown, "container"), () => {
+      mkdirSync3(stage.at("container"), { mode: 448 });
+      return stage.child("container");
+    });
+    await fill2(container, stage, identity, running, signal);
+    signal?.throwIfAborted();
+    requireUnchanged(parent);
+    requireInPlace(stage);
+    publish2({ stage, name: "container", parent, leaf, perl });
+    if (!container.isAt(destination2)) {
+      throw new Refusal(`Destination changed as the finished clone was moved into place: ${displayPath(destination2)}
+The clone is at ${displayPath(container.location)}`);
+    }
+  } catch (error) {
+    await discard(signal?.aborted ? "The clone was cancelled." : error.message);
+    throw error;
+  } finally {
+    process.off("exit", discardOnExit);
+    container?.close();
+  }
+  await discard(`Cloned to ${displayPath(destination2)}.`);
+}
+async function prepareClone(identity, source, signal, { perl = PERL, pinnable = true } = {}) {
+  signal?.throwIfAborted();
+  const found = await inspectDestination(identity, source, "/", signal);
+  if (found.source !== source || found.action !== "clone") {
+    throw new Refusal("Destination changed; inspect it again before continuing.");
+  }
+  const directory = dirname6(source);
+  const parent = step(directory, () => {
+    mkdirSync3(directory, { recursive: true });
+    return new HeldDirectory2(directory, directory, pinnable);
+  });
+  try {
+    requireUnchanged(parent);
+    const stage = createStage(parent);
+    try {
+      await cloneThrough(stage, parent, basename9(source), identity, perl, signal);
+    } finally {
+      stage.close();
+    }
+  } finally {
+    parent.close();
+  }
+}
 
 // src/git/origin.ts
 import { mkdtempSync as mkdtempSync2, readFileSync as readFileSync3, readdirSync as readdirSync3, rmSync as rmSync3, writeFileSync as writeFileSync3 } from "node:fs";
 import { basename as basename10, join as join12 } from "node:path";
 
 // src/git/worktree-create.ts
-import { spawnSync as spawnSync2 } from "node:child_process";
-import { closeSync as closeSync4, constants as constants6, fstatSync as fstatSync4, lstatSync as lstatSync7, mkdirSync as mkdirSync4, openSync as openSync4, rmdirSync as rmdirSync3, statSync as statSync6 } from "node:fs";
+import { spawnSync as spawnSync3 } from "node:child_process";
+import { closeSync as closeSync4, constants as constants7, fstatSync as fstatSync4, lstatSync as lstatSync7, mkdirSync as mkdirSync4, openSync as openSync4, rmdirSync as rmdirSync3, statSync as statSync6 } from "node:fs";
 import { join as join11 } from "node:path";
 var Reservation = class {
   path;
@@ -12545,7 +12906,7 @@ var Reservation = class {
       throw new Refusal(`Couldn't create ${path}: ${error.message}`);
     }
     try {
-      this.#fd = openSync4(path, constants6.O_RDONLY | constants6.O_DIRECTORY | constants6.O_NOFOLLOW);
+      this.#fd = openSync4(path, constants7.O_RDONLY | constants7.O_DIRECTORY | constants7.O_NOFOLLOW);
     } catch (error) {
       throw new Refusal(`Couldn't open ${path}: ${error.message}`);
     }
@@ -12588,7 +12949,7 @@ var Reservation = class {
   checkoutLeft() {
     if (!this.isCheckout) return void 0;
     const cwd = this.handle ?? this.path;
-    const { status, stdout } = spawnSync2("/bin/pwd", ["-P"], { cwd, encoding: "utf8" });
+    const { status, stdout } = spawnSync3("/bin/pwd", ["-P"], { cwd, encoding: "utf8" });
     return status === 0 ? stdout.replace(/\n$/, "") : this.path;
   }
   /** Remove the directory if it's still ours and empty. */
@@ -12753,6 +13114,40 @@ var FETCH = [
   "--no-auto-maintenance",
   "--refmap="
 ];
+async function listClonedBranches(source, identity, opts) {
+  const { timeoutMs = ORIGIN_TIMEOUT_MS2, signal } = opts;
+  const common = await verifiedBare(source, identity, signal);
+  const fresh = /* @__PURE__ */ new Set();
+  let notice = "";
+  try {
+    const gitDir = "--git-dir=" + common;
+    const { stdout } = await gitChecked([
+      ...await noHooks(gitDir, { signal }),
+      gitDir,
+      ...FETCH,
+      "--porcelain",
+      "--verbose",
+      "origin",
+      ORIGIN_FETCH
+    ], { timeoutMs, allowTransport: true, signal });
+    for (const line of stdout.split("\n")) if (line) fresh.add(line.slice(line.lastIndexOf(" ") + 1));
+  } catch (error) {
+    if (!(error instanceof Refusal)) throw error;
+    notice = `Fetch from origin failed: ${error.message.replace(/\.$/, "")}. Showing local branches and last known (cached) origin refs.`;
+  }
+  const rows = await branchRows({
+    container: source,
+    common,
+    scope: "clone",
+    identity,
+    fresh,
+    baseName: opts.baseName,
+    roots: opts.roots,
+    signal
+  });
+  if (rows.every((row) => row.choice.action === "unavailable")) notice = `${notice} No usable branch refs.`.trim();
+  return { container: source, relative: ".", identity, notice, rows };
+}
 function fetchedCommits(gitDir, name, source) {
   const label = Buffer.from(`branch '${name}' of `).toString("latin1");
   const commits = [];
@@ -13103,10 +13498,10 @@ function aboutRow(view, row) {
 }
 var targetOf = ({ listing: { container, relative } }, child) => join13(`${container}/${child}`, relative);
 function aboutName(view, repository, name = "") {
-  const next = { label: "Commit", ink: [{ text: "looked up next", tone: "faint" }] };
+  const next2 = { label: "Commit", ink: [{ text: "looked up next", tone: "faint" }] };
   if (name === "") {
     return {
-      details: view.details({ session: "", facts: [{ label: "Branch", ink: [{ text: "Choose a branch by exact name", tone: "dim" }] }, next] }),
+      details: view.details({ session: "", facts: [{ label: "Branch", ink: [{ text: "Choose a branch by exact name", tone: "dim" }] }, next2] }),
       enter: [verb("Enter a branch's exact name")]
     };
   }
@@ -13116,7 +13511,7 @@ function aboutName(view, repository, name = "") {
       session: finalSessionName(repository.baseName, child),
       folder: targetOf(repository, child),
       branch: name,
-      facts: [branchFact(name, "new branch"), next]
+      facts: [branchFact(name, "new branch"), next2]
     }),
     enter: [verb("Review the new branch "), branchInk(name)]
   };
@@ -13187,12 +13582,12 @@ async function preview2(app, { source, baseName, listing: { identity } }, name) 
       await app.explain(found.message);
       return void 0;
     }
-    const next = await app.show(createConfirm(
+    const next2 = await app.show(createConfirm(
       [found.message, `Failed attempt: ${attempt2}`],
       [{ value: "retry", label: "Retry" }, { value: "offline", label: "Continue offline" }]
     ));
-    if (next === void 0) return void 0;
-    offline = next === "offline";
+    if (next2 === void 0) return void 0;
+    offline = next2 === "offline";
   }
 }
 async function createCheckout(app, repository, at, create4) {
@@ -13339,19 +13734,394 @@ async function createWorktree(app, draft) {
 }
 
 // src/app/hooks/clone.ts
-async function startClone(app, _presetId) {
-  await app.explain("Cloning isn't available yet.");
-  return "back";
+import { basename as basename13, dirname as dirname7 } from "node:path";
+
+// src/ui/clone-form.ts
+import { basename as basename12 } from "node:path";
+var FIELDS = ["repository", "layout", "name"];
+var HOST = "github.com/";
+var HOSTS = /^\s*(?:(?:(?:https?:\/\/)?(?:www\.)?github\.com(?::443)?|ssh:\/\/git@github\.com(?::22)?)\/|git@github\.com:)?/i;
+var editing2 = createTextEditing();
+var MOVES = { tab: 1, down: 1, "ctrl+n": 1, "shift+tab": -1, up: -1, "ctrl+p": -1 };
+var startsWith = (name, typed) => [name, name.replace(/^[^\p{L}\p{N}]+/u, "")].some((text2) => (literalFit(nameOf(text2), partOf(typed))?.close ?? LOOSE) <= START);
+var LABELS = { repository: "Repository", layout: "Layout", name: "Session name" };
+var SPACINGS = [[1, 1], [1, 0], [0, 1]];
+var next = (all, now, by) => all[(all.indexOf(now) + by + all.length) % all.length];
+var NO_LAYOUTS = "No layouts are defined. Clone from GitHub needs a layout to launch.";
+var textOf = (value) => ({ value, cursor: value.length });
+function createCloneForm(app, presetId) {
+  const { context: { definitions: { presets }, home }, snapshot: { labels } } = app;
+  const layouts = presetRows2(presets);
+  const view = viewDraft(app, {});
+  const pane = createFrame2();
+  let now = "repository";
+  let repository = textOf("");
+  let address = addressOf("");
+  const called = (id) => layouts.find((row) => row.id === id);
+  let layout2 = called(presetId) ?? called("code") ?? layouts[0];
+  let name = textOf("");
+  let named = false;
+  let letters = "";
+  let told = false;
+  let hidden = 0;
+  let above = 0;
+  let wheeled2 = false;
+  let done;
+  function addressOf(text2) {
+    try {
+      return parseAddress(text2, home);
+    } catch (error) {
+      if (error instanceof Refusal) return error;
+      throw error;
+    }
+  }
+  const known = () => address instanceof Refusal ? void 0 : address;
+  const repositoryName = () => basename12(known()?.destination ?? "");
+  const sessionName = () => name.value || repositoryName();
+  function check2(field) {
+    switch (field) {
+      case "repository": {
+        if (!(address instanceof Refusal)) return {};
+        const text2 = repository.value.trim() !== "" ? "Not a GitHub address" : told ? "Which repository?" : void 0;
+        return { problem: address.message, ...text2 !== void 0 && { note: { text: text2, tone: "hot", matters: true } } };
+      }
+      case "layout":
+        return layout2 ? { note: { text: layoutSize(presets[layout2.id].tabs), tone: "dim" } } : { problem: NO_LAYOUTS };
+      case "name": {
+        if (sessionName() === "") return {};
+        const { invalid, taken } = checkName(sessionName(), labels);
+        if (invalid !== void 0) return { problem: invalid, note: { text: invalid, tone: "hot", matters: true } };
+        return { note: taken === void 0 ? { text: "✓ free", tone: "live" } : { text: taken, tone: "dim", matters: true } };
+      }
+    }
+  }
+  function follow() {
+    if (!named) name = textOf(repositoryName());
+  }
+  function goOn() {
+    const wrong = FIELDS.find((field) => check2(field).problem !== void 0);
+    if (wrong === void 0) {
+      return done?.({ address: known(), presetId: layout2.id, baseName: checkName(sessionName(), labels).name });
+    }
+    focus(wrong);
+    told = true;
+  }
+  function edit(text2) {
+    const before2 = now === "repository" ? repository : name;
+    if (text2.value === before2.value) return void (before2.cursor = text2.cursor);
+    told = false;
+    if (now === "repository") {
+      const [{ length }] = HOSTS.exec(text2.value);
+      repository = { value: text2.value.slice(length), cursor: Math.max(0, text2.cursor - length) };
+      address = addressOf(repository.value);
+      follow();
+    } else {
+      name = text2;
+      named = text2.value !== "" && text2.value !== repositoryName();
+    }
+  }
+  function focus(field) {
+    now = field;
+    wheeled2 = false;
+    letters = "";
+    follow();
+  }
+  function choose(row) {
+    layout2 = row;
+    focus("layout");
+  }
+  function chooseBy(letter) {
+    for (const typed2 of [letters + letter, letter]) {
+      const found = typed2.trim() === "" ? void 0 : layouts.find((row) => startsWith(row.name, typed2)) ?? layouts.find((row) => startsWith(row.id, typed2));
+      if (found === void 0) continue;
+      layout2 = found;
+      letters = typed2;
+      return;
+    }
+  }
+  function scroll(action) {
+    const by = action === "scroll-down" ? 1 : action === "scroll-up" ? -1 : 0;
+    above += by;
+    wheeled2 ||= by !== 0;
+    return by !== 0;
+  }
+  function keys(key2) {
+    if (matchesShortcut(key2, "ctrl+c")) return false;
+    if (pane.keys(key2)) return true;
+    if (key2.mouse) return scroll(key2.mouse.action);
+    wheeled2 = false;
+    const by = Object.entries(MOVES).find(([shortcut]) => matchesShortcut(key2, shortcut))?.[1];
+    if (by !== void 0) return focus(next(FIELDS, now, by)), true;
+    if (matchesShortcut(key2, "escape")) return done?.(void 0), true;
+    if (key2.name === "enter") return goOn(), true;
+    if (now === "layout") {
+      const by2 = matchesShortcut(key2, "right") ? 1 : matchesShortcut(key2, "left") ? -1 : 0;
+      if (by2 !== 0 && layout2) choose(next(layouts, layout2, by2));
+      else if (key2.name === "char" && !key2.ctrl && !key2.alt) chooseBy(key2.text);
+      else return false;
+      return true;
+    }
+    const edited = editing2.edit(now === "repository" ? repository : name, key2);
+    if (edited === null) return false;
+    edit(edited);
+    return true;
+  }
+  function sentence2() {
+    if (!known() || !layout2) return [];
+    if (check2("name").problem !== void 0) return [verb("Explain"), word("why this can't be a name")];
+    return [verb("Choose where"), word("to clone"), { text: repositoryName(), bold: true }];
+  }
+  function rail() {
+    const has = { repository: known() !== void 0, layout: layout2 !== void 0, name: sessionName() !== "" };
+    const fields = FIELDS.map((id) => ({ name: STEP_NAMES[id], state: id === now ? "now" : has[id] ? "done" : "next", press: () => focus(id) }));
+    const later = ["folder", "worktree"].map((id) => ({ name: STEP_NAMES[id], state: "next" }));
+    return [{ heading: "New clone", steps: [...fields, ...later] }];
+  }
+  function why(columns) {
+    const [problem] = (told ? FIELDS : ["name"]).flatMap((field) => check2(field).problem ?? []);
+    if (problem !== void 0) return [{ text: problem, tone: "hot" }];
+    const { note } = check2("name");
+    return columns < DETAILS_FROM && note?.matters ? [note] : void 0;
+  }
+  function draw(frame) {
+    const cloned = known();
+    const { columns } = frame.rect;
+    pane.draw(frame, {
+      rail: columns >= RAIL_FROM ? rail() : [],
+      // else the form says it all
+      bar: { lead: [{ text: "Clone from GitHub", bold: true }] },
+      body: (pen, area) => drawForm(frame, pen, area),
+      details: view.details({
+        repository: cloned?.identity ?? "",
+        folder: cloned?.destination,
+        suggested: true,
+        presetId: layout2?.id,
+        session: printable(sessionName()),
+        typed: true,
+        facts: [{ label: "Worktree", ink: [{ text: "a branch, once it's cloned", tone: "dim" }] }],
+        why: why(columns)
+      }),
+      enter: sentence2(),
+      hints: [
+        { keys: "tab", does: "next field", keep: 2 },
+        ...now === "layout" && layouts.length > 1 ? [{ keys: "← →", does: "choose", keep: 3 }] : [],
+        ...BACK
+      ]
+    });
+  }
+  function drawForm(frame, whole, area) {
+    const at = { x: area.x + 1, columns: area.columns - 2 };
+    const contents2 = {
+      repository: typed(frame, area, repository, HOST, "owner/repo"),
+      layout: layout2 ? chips(at.columns - 2, layout2) : words([{ text: NO_LAYOUTS, tone: "hot" }], at.columns - 4),
+      name: typed(frame, area, name, "", repositoryName() || "the repository's")
+    };
+    const least = FIELDS.reduce((rows, field) => rows + 1 + contents2[field].rows, 0);
+    const rowsWith = ([edge2, gap2]) => least + 2 * edge2 * FIELDS.length + gap2 * (FIELDS.length - 1);
+    const spacing = SPACINGS.find((spacing2) => rowsWith(spacing2) <= area.rows) ?? [0, 0];
+    const [edge, gap] = spacing;
+    const heights = FIELDS.map((field) => 1 + contents2[field].rows + 2 * edge);
+    const tops = heights.map((_, index) => heights.slice(0, index).reduce((rows, height) => rows + height + gap, 0));
+    const top = tops[FIELDS.indexOf(now)];
+    const all = rowsWith(spacing);
+    above = Math.max(0, Math.min(above, all - area.rows));
+    if (!wheeled2) {
+      const row = top + 1 + edge + (contents2[now].row ?? 0);
+      if (row - top < area.rows) above = scrollIntoView(above, top, area.rows, all);
+      above = scrollIntoView(above, row, area.rows, all);
+    }
+    const pen = whole.within(area);
+    FIELDS.forEach((field, index) => {
+      drawField(pen, { ...at, y: area.y + tops[index] - above, rows: heights[index] }, field, contents2[field], edge);
+    });
+  }
+  function drawField(pen, at, field, { rows, draw: draw2 }, edge) {
+    const { x, y, columns } = at;
+    const on = field === now;
+    pen.hit(at, () => focus(field));
+    const { note } = check2(field);
+    const beside = note !== void 0 && widthOf(LABELS[field]) + 2 + widthOf(note.text) <= columns;
+    if (beside) pen.put(x + columns - widthOf(note.text), y, [note]);
+    const label = !beside && note?.matters ? note : { text: LABELS[field], tone: on ? "text" : "dim", bold: true };
+    pen.put(x, y, [label], { width: columns });
+    const bg = pen.look.grey(on ? 0.13 : 0.06);
+    const box = { x, y: y + 1, columns, rows: rows + 2 * edge };
+    if (edge > 0) pen.boxes(box, pen.look.ground, [{ x: 0, y: 1, width: columns, height: 2 * box.rows - 2 }], bg);
+    pen.fill({ ...box, y: box.y + edge, rows }, bg);
+    if (on) for (let row = 0; row < rows; row++) pen.put(x, box.y + edge + row, [{ text: "▎", tone: "hot" }], { bg });
+    draw2(pen, { x: x + 2, y: box.y + edge, columns: columns - 4, rows }, bg, on);
+  }
+  function typed(frame, area, { value, cursor }, before2, ghost) {
+    return { rows: 1, draw(pen, { x, y, columns }, bg, on) {
+      const text2 = printable(value);
+      const from = widthOf(before2 + text2) < columns ? pen.put(x, y, [{ text: before2, tone: "dim" }], { bg }) : x;
+      const width = x + columns - from;
+      if (text2 === "") pen.put(from, y, [{ text: ghost, tone: "faint" }], { bg, width });
+      if (!on) return void pen.put(from, y, [{ text: text2 }], { bg, width });
+      const start = scrollField(text2, cursor, width, hidden);
+      hidden = start.hidden;
+      pen.put(from, y, [{ text: text2.slice(start.from), tone: "strong", bold: true }], { bg, width, cut: true });
+      if (inside2(area, { x, y })) frame.cursor = { x: from + widthOf(text2.slice(0, cursor)) - hidden, y, shape: "bar" };
+    } };
+  }
+  function words(ink, columns) {
+    const lines = wrapLine(ink, columns);
+    return { rows: lines.length, draw: (pen, { x, y }, bg) => lines.forEach((line, row) => pen.put(x, y + row, line, { bg })) };
+  }
+  function chips(columns, chosen) {
+    const lines = [[]];
+    let x = 0;
+    for (const row of layouts) {
+      const width = Math.min(columns, widthOf(row.name) + 2);
+      if (x + width > columns) {
+        lines.push([]);
+        x = 0;
+      }
+      lines.at(-1).push({ row, x, width });
+      x += width + 1;
+    }
+    return {
+      rows: lines.length,
+      row: lines.findIndex((line) => line.some(({ row }) => row === chosen)),
+      draw: (pen, room2, ground, on) => lines.forEach((line, index) => line.forEach(({ row, x: x2, width }) => {
+        const chip = { x: room2.x - 1 + x2, y: room2.y + index, columns: width, rows: 1 };
+        const bg = row !== chosen ? ground : on ? pen.look.pick : pen.look.grey(0.2);
+        const name2 = { text: ` ${row.name} `, tone: row === chosen ? "strong" : "soft", bold: row === chosen };
+        pen.put(chip.x, chip.y, [name2], { bg, width });
+        pen.hit(chip, () => choose(row));
+      }))
+    };
+  }
+  return {
+    keys,
+    view: draw,
+    open: (resolve3) => void (done = resolve3),
+    close: () => void (done = void 0),
+    focus
+  };
+}
+
+// src/ui/clone.ts
+var SSH_HINT = "For access or host verification errors, check your GitHub SSH setup outside the launcher.";
+async function openDestination(app, address, destination2) {
+  const found = await gitWork(
+    app,
+    `Checking ${displayPath(destination2)}…`,
+    (signal) => inspectDestination(address.identity, destination2, app.context.home, signal)
+  );
+  if (found instanceof Refusal) {
+    await app.explain(found.message, "Choose another destination.");
+    return "back";
+  }
+  const { source, action } = found;
+  if (action === "clone") {
+    await clone(app, address, source);
+    return { source, cloned: true };
+  }
+  const choice = await app.show(createConfirm(
+    ["Repository already exists", displayPath(source)],
+    [{ value: "use", label: "Use this folder" }, { value: "back", label: "Go back" }]
+  ));
+  return choice === "use" ? { source, cloned: false } : "back";
+}
+async function clone(app, { identity, ssh }, source) {
+  const refusals = [];
+  const waited = await app.wait({
+    hint: `Cloning ${ssh}`,
+    delayMs: 0,
+    unwinds: true,
+    task: (signal) => prepareClone(identity, source, signal).catch((error) => {
+      if (!(error instanceof Refusal)) throw error;
+      refusals.push(error);
+    })
+  });
+  const [refusal3] = refusals;
+  if (refusal3 !== void 0) {
+    const finished = refusal3.message.startsWith(`Cloned to ${displayPath(source)}.`);
+    return app.fail(finished || waited.dismissed ? [refusal3.message] : [`Couldn't clone ${ssh}.`, refusal3.message, SSH_HINT]);
+  }
+  if (waited.dismissed) return app.dismiss();
+}
+async function chooseCheckout(app, draft) {
+  const { source, repository: identity, baseName } = draft;
+  const roots = sessionRoots(app.snapshot.associations, app.snapshot.running);
+  let last;
+  for (; ; ) {
+    const listing = await gitWork(
+      app,
+      `Fetching ${identity} from origin… (up to 10 seconds)`,
+      (signal) => listClonedBranches(source, identity, { baseName, roots, signal }),
+      { announced: true }
+    );
+    if (listing instanceof Refusal) return app.fail([`Couldn't list branches of ${source}.`, listing.message]);
+    const sole = soleUsableRow(listing.notice, listing.rows);
+    const repository = { ...draft, scope: "clone", listing };
+    const row = sole ?? await app.show(createBranchList(app, repository, { last }));
+    if (typeof row === "string") return row;
+    const taken = await takeBranch(app, repository, row);
+    if (taken !== "back" && taken !== "chooser") return taken;
+    if (sole) return "back";
+    last = row;
+  }
+}
+
+// src/app/hooks/clone.ts
+var STEPS = [...FIELDS, "folder"];
+async function startClone(app, presetId) {
+  const form = createCloneForm(app, presetId);
+  let place;
+  for (; ; ) {
+    const request = await app.show(form);
+    if (request === void 0) return "back";
+    const { identity, destination: destination2 } = request.address;
+    if (place?.identity !== identity) place = { identity, state: { folder: dirname7(destination2), text: "" }, made: /* @__PURE__ */ new Set() };
+    const to = await chooseFolder2(app, request, place);
+    const field = FIELDS.find((id) => id === to);
+    if (field !== void 0) form.focus(field);
+  }
+}
+async function chooseFolder2(app, { address, presetId, baseName }, { state, made }) {
+  const { identity: repository } = address;
+  const decided = { repository, presetId, baseName, asked: STEPS };
+  const view = viewDraft(app, decided);
+  const folders = createFolders({
+    context: app.context,
+    state,
+    steps: (press) => view.rail("folder", press),
+    layout: app.context.definitions.presets[presetId].label ?? presetId,
+    clone: { repository, name: basename13(address.destination), session: baseName, made }
+  });
+  try {
+    for (; ; ) {
+      const chosen = await app.show(folders);
+      if (chosen.path === void 0) return wayBack(chosen.key);
+      const opened = await openDestination(app, address, chosen.path);
+      if (opened === "back") continue;
+      made.add(chosen.path);
+      const { source, cloned } = opened;
+      const heading = `Couldn't launch from ${displayPath(source)} with layout ${presetId}.`;
+      const launch2 = { kind: "adhoc", heading, presetId, sourceDir: source, baseName };
+      if (!cloned) {
+        await app.hooks.launch(app, { ...launch2, repository });
+        continue;
+      }
+      const destination2 = await chooseCheckout(app, { ...decided, source });
+      if (typeof destination2 !== "string") await app.hooks.launch(app, { ...launch2, destination: destination2 });
+      else if (destination2 !== "back" && destination2 !== "folder") return destination2;
+    }
+  } finally {
+    folders.leave();
+  }
 }
 
 // src/launch/flow.ts
-import { basename as basename12 } from "node:path";
+import { basename as basename14 } from "node:path";
 
 // src/jobs/detached.ts
 import { spawn as spawn3 } from "node:child_process";
 import {
   closeSync as closeSync5,
-  constants as constants7,
+  constants as constants8,
   existsSync,
   fstatSync as fstatSync5,
   mkdtempSync as mkdtempSync3,
@@ -13364,7 +14134,7 @@ import {
   unlinkSync as unlinkSync3,
   writeFileSync as writeFileSync4
 } from "node:fs";
-import { dirname as dirname7, join as join14 } from "node:path";
+import { dirname as dirname8, join as join14 } from "node:path";
 import { setTimeout as sleep2 } from "node:timers/promises";
 var POLL_MS = 25;
 var PAYLOAD = "payload.json";
@@ -13381,7 +14151,7 @@ var LostDirectory = class extends Error {
 };
 var reasonOf = (error) => error instanceof LostDirectory ? "it was moved, replaced or removed" : systemReason(error);
 var jobs = /* @__PURE__ */ new Map();
-var HeldDirectory2 = class {
+var HeldDirectory3 = class {
   path;
   #fd;
   #info;
@@ -13391,7 +14161,7 @@ var HeldDirectory2 = class {
   constructor(path) {
     this.path = path;
     try {
-      this.#fd = openSync5(path, constants7.O_RDONLY | constants7.O_DIRECTORY | constants7.O_NOFOLLOW);
+      this.#fd = openSync5(path, constants8.O_RDONLY | constants8.O_DIRECTORY | constants8.O_NOFOLLOW);
     } catch (error) {
       const { code: code2 } = error;
       if (code2 === "ELOOP" || code2 === "ENOTDIR") throw new Error(unsafeDirectory(path, "job"));
@@ -13471,7 +14241,7 @@ function startJob(kind, payload, opts) {
   const text2 = encode(payload);
   const unsafe = preparePrivateDirectory(opts.dir, "job");
   if (unsafe !== void 0) throw new Error(unsafe);
-  const directory = new HeldDirectory2(mkdtempSync3(join14(opts.dir, "job-")));
+  const directory = new HeldDirectory3(mkdtempSync3(join14(opts.dir, "job-")));
   let made = false;
   let stderr;
   try {
@@ -13506,7 +14276,7 @@ ${left}`);
 function openJob(payloadPath) {
   const expected = process.env[DIRECTORY_ID];
   delete process.env[DIRECTORY_ID];
-  const directory = new HeldDirectory2(dirname7(payloadPath));
+  const directory = new HeldDirectory3(dirname8(payloadPath));
   try {
     if (expected !== void 0 && expected !== directory.id) {
       throw new Error(`The job directory was replaced before the job began, so nothing was requested: ${directory.path}`);
@@ -13533,7 +14303,7 @@ function writeJobResult(resultPath, value) {
   }
 }
 async function waitJob(resultPath, signal, onLeftover) {
-  const job = jobs.get(resultPath) ?? { directory: new HeldDirectory2(dirname7(resultPath)), made: false };
+  const job = jobs.get(resultPath) ?? { directory: new HeldDirectory3(dirname8(resultPath)), made: false };
   const { directory, made } = job;
   try {
     while (true) {
@@ -13701,8 +14471,8 @@ var TABLE = {
     otherwise: "reopen"
   }
 };
-function decide(step, status) {
-  const { on, otherwise } = TABLE[step];
+function decide(step2, status) {
+  const { on, otherwise } = TABLE[step2];
   return on[status] ?? otherwise;
 }
 
@@ -13953,7 +14723,7 @@ async function launchTarget({ source, baseName }, request, chosen, signal) {
     const { choice } = chosen;
     if (choice.kind === "checkout") {
       const { path, target } = await verifySelectedCheckout(source, choice.snapshot, { verifyBare: verifiedBare, signal });
-      const name = validateName(finalSessionName(baseName, basename12(path)), "Final session name");
+      const name = validateName(finalSessionName(baseName, basename14(path)), "Final session name");
       if (!name.ok) throw new Refusal(name.reason);
       return { root: target, name: name.value };
     }
@@ -14028,19 +14798,19 @@ async function handOff(app, { draft: { presetId, origin }, root, session, leftov
   if (warning.length > saidBefore) retain = true;
   return completeHandoff(app, id, retain ? [...warning, `Focus and app-switch requests accepted for ${id} at ${at}.`] : []);
 }
-var STEPS = {
+var STEPS2 = {
   focus: { waiting: "Waiting for first-pane focus.", failed: "couldn't focus its first pane." },
   switch: { waiting: "Waiting for app switch.", failed: "couldn't switch to it." }
 };
-async function handOffStep(app, { step, args, id, created, warning }) {
-  const failure = `${created}; ${STEPS[step].failed}`;
+async function handOffStep(app, { step: step2, args, id, created, warning }) {
+  const failure = `${created}; ${STEPS2[step2].failed}`;
   for (; ; ) {
     const reply = await app.wait({
-      hint: [`${created}.`, STEPS[step].waiting, ...warning, RETRY_BLOCKED],
+      hint: [`${created}.`, STEPS2[step2].waiting, ...warning, RETRY_BLOCKED],
       task: (signal) => sendHandoff(app.context, args, signal, warning)
     });
     const { status, diagnostic } = reply.dismissed ? { status: "dismissed" } : { status: handoffStatus(reply.value), diagnostic: reply.value.stderr };
-    switch (decide(step, status)) {
+    switch (decide(step2, status)) {
       case "proceed":
         return;
       case "stop":
@@ -14053,7 +14823,7 @@ async function handOffStep(app, { step, args, id, created, warning }) {
       case "reopen":
         return app.fail([`${created}; switch request not confirmed.`, diagnostic, SWITCH_GUIDANCE, ...warning]);
       default:
-        return app.fail([`${created}; ${step} request acceptance unconfirmed.`, diagnostic, RETRY_BLOCKED, ...warning]);
+        return app.fail([`${created}; ${step2} request acceptance unconfirmed.`, diagnostic, RETRY_BLOCKED, ...warning]);
     }
     await requireRunning(app, id, failure, warning);
   }
@@ -14128,38 +14898,38 @@ function createController(context, options = {}) {
   let waited;
   let frame;
   const redraw = () => frame?.redraw();
-  function show(next) {
+  function show(next2) {
     if (ending) return new Promise(() => {
     });
-    draw(next);
-    const result = open(next);
-    replay(next);
+    draw(next2);
+    const result = open(next2);
+    replay(next2);
     return result;
   }
-  function draw(next) {
-    drawn = next;
-    if (!isSheet(next)) under = drawn;
+  function draw(next2) {
+    drawn = next2;
+    if (!isSheet(next2)) under = drawn;
     redraw();
   }
-  function open(next) {
+  function open(next2) {
     closeScreen();
-    screen = next;
+    screen = next2;
     live2 = true;
     return new Promise((resolve3) => {
-      next.open((result) => {
-        if (!live2 || screen !== next) return;
+      next2.open((result) => {
+        if (!live2 || screen !== next2) return;
         closeScreen();
         resolve3(result);
       });
     });
   }
-  function replay(next) {
+  function replay(next2) {
     const [ahead, afterWait] = [[...waited ?? [], ...typed], waited !== void 0];
     typed = [];
     waited = void 0;
-    if (next.ignoresTypeAhead || afterWait && isSheet(next)) return;
+    if (next2.ignoresTypeAhead || afterWait && isSheet(next2)) return;
     for (const key2 of ahead) {
-      if (afterWait && (isCommand(key2) || next.decides?.(key2))) return;
+      if (afterWait && (isCommand(key2) || next2.decides?.(key2))) return;
       if (!afterWait || isTyping(key2)) keys(key2);
     }
   }
@@ -14396,13 +15166,13 @@ function createController(context, options = {}) {
   };
 }
 var errorText3 = (error) => error instanceof Error ? error.message : String(error);
-var MOVES = ["up", "down", "pageup", "pagedown", "ctrl+p", "ctrl+n"];
-var editing2 = createTextEditing();
-var isTyping = (key2) => MOVES.some((name) => matchesShortcut(key2, name)) || editing2.edit({ value: "a b", cursor: 1 }, key2) !== null;
+var MOVES2 = ["up", "down", "pageup", "pagedown", "ctrl+p", "ctrl+n"];
+var editing3 = createTextEditing();
+var isTyping = (key2) => MOVES2.some((name) => matchesShortcut(key2, name)) || editing3.edit({ value: "a b", cursor: 1 }, key2) !== null;
 var isCommand = (key2) => !isTyping(key2) && (key2.ctrl || key2.alt || ["enter", "newline", "escape", "tab"].includes(key2.name));
 function stateWarning({ status, path }) {
   if (status === "damaged") {
-    return [DAMAGED, displayPath(path), `Before replacement, a backup is saved beside it as ${basename13(path)}.damaged.*.`];
+    return [DAMAGED, displayPath(path), `Before replacement, a backup is saved beside it as ${basename15(path)}.damaged.*.`];
   }
   return status === "unreadable" ? [UNREADABLE, displayPath(path)] : [];
 }

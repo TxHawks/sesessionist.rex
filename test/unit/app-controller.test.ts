@@ -12,6 +12,7 @@ import { createController } from "../../src/app/controller.ts"
 import type { Hooks } from "../../src/app/hooks/index.ts"
 import { createFinder } from "../../src/folders/finder.ts"
 import type { Definitions, Origin, StateDoc } from "../../src/types.ts"
+import { createCloneForm } from "../../src/ui/clone-form.ts"
 import { createConfirm } from "../../src/ui/confirm.ts"
 import { createFolders } from "../../src/ui/folders.ts"
 import { createList } from "../../src/ui/list.ts"
@@ -954,6 +955,17 @@ test("on the folder screen, text typed during a wait may enter a folder, but no 
   assert.equal(await after(({ type, press }) => (press("down", "right"), type("x"))), "~/")
   assert.equal(await after(({ type, press }) => (type("new"), press("alt+n"), type("x"))), "~/new")
   assert.equal(existsSync(at("new")), false)
+})
+
+test("the clone form's field takes what was typed during a wait", async (t) => {
+  const { app, go, press, results, screen } = await behindWaits(t, [{}], (api) => [createCloneForm(api)])
+  await go()
+  app.type("acme/widget")
+  press("enter")
+  await go()
+  await go()
+  assert.match(screen(), /github\.com\/acme\/widget/)
+  assert.deepEqual(results, ["answered"])
 })
 
 test("without a wait, a confirmation still takes all keys typed ahead, as any screen but a message", async (t) => {
