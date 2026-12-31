@@ -1,4 +1,5 @@
-// Create a session and hand the app over to it (B1–B14, B20, B21).
+// Create a session and hand the app over to it (B1–B14, B20, B21). src/launch/flow.ts does it.
+import { launchSession } from "../../launch/flow.ts"
 import type { DirIdentity } from "../../launch/paths.ts"
 import type { Back, Step } from "../../ui/draft.ts"
 import type { AppApi } from "../api.ts"
@@ -41,5 +42,5 @@ export type LaunchRequest = {
  * Otherwise it never returns: a created session ends in app.exit() or app.fail(), a dismissal in app.dismiss().
  */
 export async function launch(app: AppApi, request: LaunchRequest): Promise<Back> {
-  return app.error([request.heading, "Launching isn't available yet."], ["back"])
+  return launchSession(app, request)
 }

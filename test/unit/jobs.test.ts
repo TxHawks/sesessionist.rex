@@ -2,7 +2,7 @@
 // outlives the launcher, and dismissal stops only the waiting. And of A33: a
 // job's files are where nobody else can reach them, and only its own are read,
 // written or removed, whatever takes the name of its directory. What can't be
-// removed is said (review-round3, Core #3).
+// removed is said, by the switch and launch flows too (review-round3, Core #3).
 import assert from "node:assert/strict"
 import childProcess, { spawn, spawnSync } from "node:child_process"
 import { once } from "node:events"
@@ -12,7 +12,13 @@ import { dirname, join } from "node:path"
 import { test } from "node:test"
 import type { TestContext } from "node:test"
 import { setTimeout as sleep } from "node:timers/promises"
+import { fileURLToPath } from "node:url"
+import type { AppApi, AppContext, MessageLines } from "../../src/app/api.ts"
 import { JobLostError, openJob, startJob, waitJob, writeJobResult } from "../../src/jobs/detached.ts"
+import { launchSession } from "../../src/launch/flow.ts"
+import { SWITCH_GUIDANCE, switchToRunning } from "../../src/switch/flow.ts"
+import type { SwitchResult } from "../../src/switch/job.ts"
+import { CLIENT, HOST_SESSION, createFixture } from "../support/fixture.ts"
 
 const JOBS_MODULE = new URL("../../src/jobs/detached.ts", import.meta.url).href
 const HANG = { timeout: 30_000 } // a hang detector, never a speed check
@@ -470,6 +476,106 @@ test("a clean finish has nothing to say, and neither has a dismissed wait", HANG
   writeFileSync(join(dirname(resultPath), "theirs"), "")
   await assert.rejects(waitJob(resultPath, AbortSignal.abort(new Error("dismissed")), onLeftover), { message: "dismissed" })
   assert.deepEqual(left, [])
+})
+
+/**
+ * The real flows and jobs against the stand-in rex, which leaves a file in the directory of each job that runs it, so
+ * that no job can be cleaned up. The app keeps what the user is told instead of showing it.
+ */
+function flows(t: TestContext) {
+  const fx = createFixture(t)
+  const bin = (name: string) => fileURLToPath(new URL(`../fixtures/bin/${name}`, import.meta.url))
+  fx.writeTool("untidy-rex", `#!/bin/sh
+for job in '${fx.path("jobs")}'/job-*; do [ ! -d "$job" ] || : >"$job/theirs"; done
+FIXTURE_DIR='${fx.env.FIXTURE_DIR}' REX_SERVER='${fx.env.REX_SERVER}' exec '${process.execPath}' '${bin("rex")}' "$@"
+`)
+  const work = fx.path("work")
+  mkdirSync(work)
+  const context: AppContext = {
+    env: fx.env, home: fx.env.HOME!, rex: { server: fx.env.REX_SERVER!, client: CLIENT, bin: fx.path("bin/untidy-rex") },
+    definitions: { version: 1, presets: { dev: { base_dir: work, tabs: [{ label: "Main", layout: {} }] } }, projects: {} },
+    state: { path: fx.path("state/mru.json") },
+    jobs: { dir: fx.path("jobs"), argv0: [process.execPath, fileURLToPath(new URL("../../src/main.ts", import.meta.url))] },
+    hostSession: HOST_SESSION, returnBlock: "block:work", launcherBlock: "block:fixture-launcher",
+  }
+  /** What the user is told at last, or was asked about; "" if the launcher just ends. */
+  async function told(feature: (app: AppApi) => Promise<unknown>): Promise<string> {
+    const end = Symbol("the end")
+    let text = ""
+    const stop = async (lines: MessageLines = []) => {
+      text = lines.filter(Boolean).join("\n")
+      throw end
+    }
+    const app = {
+      context, snapshot: { associations: {} }, hooks: {}, releaseFocus() {}, notifyDamage: () => true,
+      wait: async ({ task }: { task: (signal: AbortSignal) => Promise<unknown> }) =>
+        ({ dismissed: false, value: await task(new AbortController().signal) }),
+      error: stop, fail: stop, exit: () => stop(), dismiss: () => stop(),
+    } as unknown as AppApi
+    await feature(app).catch((error: unknown) => {
+      if (error !== end) throw error
+    })
+    return text
+  }
+  /** These lines are the warnings about the job directories that are there now, which have only the stand-in's file. */
+  const assertLeft = (lines: string[], count: number) => {
+    const dirs = readdirSync(context.jobs.dir).map((name) => fx.path("jobs", name))
+    assert.deepEqual([...lines].sort(), dirs.map((dir) => `Couldn't clean up the job directory ${dir}: directory not empty`).sort())
+    assert.equal(lines.length, count)
+    for (const dir of dirs) {
+      assert.deepEqual(readdirSync(dir), ["theirs"])
+      rmSync(dir, { recursive: true })
+    }
+  }
+  return { fx, work, context, told, assertLeft }
+}
+
+test("a switch says what its job left behind, whether it was accepted or not", HANG, async (t) => {
+  const { fx, told, assertLeft } = flows(t)
+  const sessionId = "session:0000dddd"
+  const [accepted, ...left] = (await told((app) => switchToRunning(app, { sessionId }))).split("\n")
+  assert.equal(accepted, `Switch request accepted for ${sessionId}.`)
+  assertLeft(left, 1)
+  assert.equal(fx.selected(), sessionId)
+
+  fx.setFlag("switch-error", "no such luck")
+  const refused = (await told((app) => switchToRunning(app, { sessionId }))).split("\n")
+  assert.deepEqual(refused.slice(0, -1), [`Couldn't switch to session ${sessionId}.`, "no such luck",
+    "rex exit 1; the switch was not retried.", SWITCH_GUIDANCE])
+  assertLeft(refused.slice(-1), 1)
+})
+
+test("a switch whose history isn't saved says both", HANG, async (t) => {
+  const { context, told, assertLeft } = flows(t)
+  const sessionId = "session:0000dddd"
+  const result: SwitchResult = { status: "history-unsaved", error: "No room for it." }
+  // The payload file is $2.
+  context.jobs.argv0 = ["/bin/sh", "-c", `
+cd "\${2%/*}" && : >theirs && echo '${JSON.stringify(result)}' >result.partial && /bin/mv result.partial result.json`]
+  const [first, second, ...left] = (await told((app) => switchToRunning(app, { sessionId }))).split("\n")
+  assert.deepEqual([first, second], [`Switch request accepted for ${sessionId}; history could not be saved.`, "No room for it."])
+  assertLeft(left, 1)
+})
+
+test("a launch says what each of its jobs left behind, and still goes through", HANG, async (t) => {
+  const { fx, work, context, told, assertLeft } = flows(t)
+  const launch = (baseName: string) => told((app) =>
+    launchSession(app, { kind: "adhoc", presetId: "dev", sourceDir: work, baseName, heading: `Couldn't launch ${baseName}.` }))
+  const done = (await launch("One off")).split("\n")
+  assert.equal(done.pop(), `Focus and app-switch requests accepted for session:created-1 at ${work}.`)
+  assertLeft(done, 3) // the creation, the focus and the switch
+  assert.equal(fx.selected(), "session:created-1")
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(context.state.path, "utf8")).sessions), ["session:created-1"])
+
+  fx.setFlag("switch-error", "no such luck")
+  const unconfirmed = (await launch("Another")).split("\n")
+  assert.deepEqual(unconfirmed.slice(0, 2), [`Session created (session:created-2 at ${work}); switch request not confirmed.`, "no such luck"])
+  assertLeft(unconfirmed.slice(-3), 3)
+
+  fx.setFlag("create-error", "Error: too many sessions (status=409 code=conflict)")
+  const refused = (await launch("A third")).split("\n")
+  assert.ok(refused.some((line) => line.includes("too many sessions")), refused.join("\n"))
+  assertLeft(refused.slice(-1), 1)
 })
 
 test("without paths to held directories, jobs work and clean up", HANG, async (t) => {

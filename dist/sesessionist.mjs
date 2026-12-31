@@ -4858,9 +4858,9 @@ function createRenderer(styles, options = {}) {
             setStyle(id);
           }
           if (char >= CLUSTER) {
-            const entry = clusters[char - CLUSTER];
-            if (entry !== void 0) {
-              writeText(out, entry);
+            const entry2 = clusters[char - CLUSTER];
+            if (entry2 !== void 0) {
+              writeText(out, entry2);
             } else {
               writeCodePoint(out, 65533);
             }
@@ -6338,7 +6338,7 @@ function runApp(options) {
       animator = null;
     }
   }
-  function release3() {
+  function release4() {
     if (ticker) {
       clearTimeout(ticker);
       ticker = null;
@@ -6353,16 +6353,16 @@ function runApp(options) {
     terminal = null;
   }
   function stop() {
-    release3();
+    release4();
     finish(0);
   }
   function exit(code2 = 0) {
-    release3();
+    release4();
     finish(code2);
     process.exit(code2);
   }
   function interrupt(code2) {
-    release3();
+    release4();
     finish(code2);
     if (awaiting) {
       process.exitCode = code2;
@@ -6717,10 +6717,10 @@ function preset(value, where) {
   fields.tabs.forEach((item, index) => {
     const path = `${where}.tabs[${index + 1}]`;
     const tab = object(item, path, ["label", "layout"]);
-    const entry = { layout: layout(tab.layout, `${path}.layout`) };
+    const entry2 = { layout: layout(tab.layout, `${path}.layout`) };
     const tabLabel = optionalString(tab.label, `${path}.label`);
-    if (tabLabel !== void 0) entry.label = tabLabel;
-    result.tabs.push(entry);
+    if (tabLabel !== void 0) entry2.label = tabLabel;
+    result.tabs.push(entry2);
   });
   return result;
 }
@@ -6736,9 +6736,9 @@ function keyed(value, where, noun, item) {
   const result = /* @__PURE__ */ Object.create(null);
   if (isEmptyList(value)) return result;
   if (!isPlainObject(value)) fail(where, "expected an object");
-  for (const [id, entry] of Object.entries(value)) {
+  for (const [id, entry2] of Object.entries(value)) {
     string(id, `${noun} ID`);
-    result[id] = item(entry, `${where}.${id}`);
+    result[id] = item(entry2, `${where}.${id}`);
   }
   return result;
 }
@@ -6779,6 +6779,8 @@ function parseDefinitionsJson(text2) {
 }
 
 // src/launch/lock.ts
+import { spawnSync } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
 import {
   lstatSync,
   mkdirSync,
@@ -6793,6 +6795,7 @@ import {
   writeFileSync
 } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
 // src/rex/client.ts
 import { spawn } from "node:child_process";
@@ -6939,9 +6942,13 @@ ${diagnostic}` : message2;
 }
 
 // src/launch/lock.ts
+var BUSY = "Another launch is creating a session. Try again shortly.";
 var DIRECTORY = `rex-sesessionist-${process.getuid()}`;
 function privateDirectory(env = process.env) {
   return join(env.TMPDIR?.startsWith("/") ? env.TMPDIR : "/tmp", DIRECTORY);
+}
+function lockDirectory() {
+  return join("/tmp", DIRECTORY);
 }
 function privateDirectoryId(dir) {
   const info = lstatSync(resolve(dir), { bigint: true, throwIfNoEntry: false });
@@ -6959,6 +6966,182 @@ function preparePrivateDirectory(dir, use) {
   return privateDirectoryId(dir) === void 0 ? unsafeDirectory(dir, use) : void 0;
 }
 var unsafeDirectory = (dir, use) => `Unsafe ${use} directory ${dir} (needs a private directory owned by you).`;
+function lockKey(server) {
+  const path = realPath(socketPath(server));
+  const directory = dirname(path);
+  let folder;
+  try {
+    folder = statSync(directory, { bigint: true });
+  } catch {
+    return path;
+  }
+  return `${folder.dev}:${folder.ino}/${storedName(path) ?? basename(path)}`;
+}
+function socketPath(server) {
+  const url = server.replace(/[\t\r\n]/g, "");
+  const encoded = url.replace(/^unix:(\/\/)?/, "").replace(/[?#].*$/s, "");
+  const bytes = encoded.replace(/(?:%[0-9a-fA-F]{2})+/g, (run) => Buffer.from(run.replaceAll("%", ""), "hex").toString("utf8"));
+  if (bytes.includes("\0")) throw new Error("The socket path contains a NUL byte.");
+  return bytes;
+}
+function realPath(path) {
+  const pending = (path.startsWith("/") ? path : `${process.cwd()}/${path}`).split("/").reverse();
+  let links = 0;
+  let done = "/";
+  while (pending.length > 0) {
+    const part = pending.pop();
+    if (!part || part === ".") continue;
+    if (part === "..") {
+      done = dirname(done);
+      continue;
+    }
+    const next = join(done, part);
+    let target;
+    try {
+      target = links < 40 ? readlinkSync(next) : void 0;
+    } catch {
+      target = void 0;
+    }
+    if (target === void 0) {
+      done = next;
+      continue;
+    }
+    links++;
+    if (target.startsWith("/")) done = "/";
+    pending.push(...target.split("/").reverse());
+  }
+  return done;
+}
+function storedName(path) {
+  try {
+    const socket = statSync(path, { bigint: true });
+    const directory = dirname(path);
+    return readdirSync(directory).sort().find((name) => {
+      const entry2 = lstatSync(join(directory, name), { bigint: true, throwIfNoEntry: false });
+      return entry2?.ino === socket.ino && entry2.dev === socket.dev;
+    });
+  } catch {
+    return void 0;
+  }
+}
+async function withCreationLock(server, fn, opts = {}) {
+  const { dir = lockDirectory(), signal, timeoutMs = 5e3, retryMs = 100 } = opts;
+  const checked = checkServer(server);
+  if (!checked.ok) return checked;
+  let key2;
+  try {
+    key2 = lockKey(server);
+  } catch {
+    return { ok: false, message: `REX_SERVER must name the local unix server (got: '${server}').` };
+  }
+  const aborted = { ok: false, message: "Stopped waiting for the launch lock.", aborted: true };
+  if (signal?.aborted) return aborted;
+  const unsafe = preparePrivateDirectory(dir, "launch lock");
+  if (unsafe !== void 0) return { ok: false, message: unsafe };
+  const lock = join(dir, `create-${createHash("sha256").update(key2).digest("hex").slice(0, 16)}.lock`);
+  const owner = `owner-${randomUUID()}`;
+  const prepared = `${lock}.${owner}`;
+  try {
+    mkdirSync(prepared, { mode: 448 });
+    writeFileSync(join(prepared, owner), JSON.stringify({ pid: process.pid, started: ownStart() }), { mode: 384 });
+    const deadline = performance.now() + timeoutMs;
+    let expired = false;
+    while (!publish(prepared, lock)) {
+      const { freed, problem } = removeDeadOwners(lock);
+      if (expired) {
+        rmSync(prepared, { recursive: true, force: true });
+        return { ok: false, message: problem ?? BUSY };
+      }
+      expired = performance.now() >= deadline;
+      if (!freed && !expired) await sleep(retryMs, void 0, { signal });
+    }
+  } catch (error) {
+    rmSync(prepared, { recursive: true, force: true });
+    return signal?.aborted ? aborted : { ok: false, message: `Couldn't open the launch lock: ${systemReason(error)}` };
+  }
+  try {
+    return { ok: true, value: await fn() };
+  } finally {
+    release2(lock, owner);
+  }
+}
+function publish(prepared, lock) {
+  try {
+    renameSync(prepared, lock);
+    return true;
+  } catch (error) {
+    const { code: code2 } = error;
+    if (code2 === "ENOTEMPTY" || code2 === "EEXIST") return false;
+    throw error;
+  }
+}
+function release2(lock, owner) {
+  try {
+    unlinkSync(join(lock, owner));
+    rmdirSync(lock);
+  } catch {
+  }
+}
+function removeDeadOwners(lock) {
+  let freed = false;
+  for (const name of entries(lock)) {
+    const file = join(lock, name);
+    let text2;
+    try {
+      text2 = readFileSync(file, "utf8");
+    } catch (error) {
+      if (!lstatSync(file, { throwIfNoEntry: false })) return { freed: true };
+      return { freed: false, problem: `Couldn't read the launch lock ${file}: ${systemReason(error)}` };
+    }
+    if (isAlive(parseOwner(text2))) return { freed: false };
+    rmSync(file, { force: true });
+    freed = true;
+  }
+  return { freed };
+}
+function entries(lock) {
+  try {
+    return readdirSync(lock);
+  } catch (error) {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  }
+}
+function parseOwner(text2) {
+  try {
+    const { pid, started } = JSON.parse(text2);
+    return Number.isInteger(pid) && pid > 0 ? { pid, started } : void 0;
+  } catch {
+    return void 0;
+  }
+}
+function isAlive(owner) {
+  if (!owner) return false;
+  try {
+    process.kill(owner.pid, 0);
+  } catch {
+    return false;
+  }
+  const started = owner.started === null ? null : processStart(owner.pid);
+  return started === null || started === owner.started;
+}
+var ownStarted;
+function ownStart() {
+  return ownStarted ??= processStart(process.pid);
+}
+function processStart(pid) {
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, "latin1");
+    return stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19] ?? null;
+  } catch {
+    const ps = spawnSync("ps", ["-o", "lstart=", "-p", String(pid)], {
+      encoding: "utf8",
+      env: { PATH: "/bin:/usr/bin", LC_ALL: "C", TZ: "UTC" },
+      stdio: ["ignore", "pipe", "ignore"]
+    });
+    return ps.status === 0 && ps.stdout.trim() || null;
+  }
+}
 
 // src/state/document.ts
 import { randomBytes } from "node:crypto";
@@ -7113,15 +7296,15 @@ function validateDocument(value) {
   if (!hasExactKeys(value, ["version", "entries", "sessions"])) {
     throw new Error("expected an object with exactly version, entries and sessions");
   }
-  const { version, entries, sessions } = value;
+  const { version, entries: entries2, sessions } = value;
   if (version !== 1) throw new Error("version: expected the integer 1");
-  if (!Array.isArray(entries)) throw new Error("entries: expected a list");
-  if (entries.length > CAPACITY) throw new Error(`entries: more than ${CAPACITY} launch origins`);
+  if (!Array.isArray(entries2)) throw new Error("entries: expected a list");
+  if (entries2.length > CAPACITY) throw new Error(`entries: more than ${CAPACITY} launch origins`);
   const origins = [];
-  for (const [index, entry] of entries.entries()) {
-    if (!isOrigin(entry)) throw new Error(`entries[${index}]: not a valid launch origin`);
-    if (origins.some((origin) => originsEqual(origin, entry))) throw new Error(`entries[${index}]: duplicate launch origin`);
-    origins.push(entry);
+  for (const [index, entry2] of entries2.entries()) {
+    if (!isOrigin(entry2)) throw new Error(`entries[${index}]: not a valid launch origin`);
+    if (origins.some((origin) => originsEqual(origin, entry2))) throw new Error(`entries[${index}]: duplicate launch origin`);
+    origins.push(entry2);
   }
   if (typeof sessions !== "object" || sessions === null || Array.isArray(sessions)) {
     throw new Error("sessions: expected an object");
@@ -7253,7 +7436,7 @@ function readState(path) {
 function applyOp(doc, op) {
   const sessions = copySessions(doc.sessions);
   if (op.op === "clear") return { version: 1, entries: [], sessions };
-  const others = doc.entries.filter((entry) => !originsEqual(entry, op.origin));
+  const others = doc.entries.filter((entry2) => !originsEqual(entry2, op.origin));
   if (op.op === "remove") return { version: 1, entries: others, sessions };
   if (op.op === "launch") {
     sessions[op.session_id] = { origin: { ...op.origin }, preset_id: op.preset_id, root: op.root };
@@ -7435,7 +7618,7 @@ function createContext(args, env, argv0) {
 }
 
 // src/app/controller.ts
-import { basename as basename5 } from "node:path";
+import { basename as basename7 } from "node:path";
 import { setImmediate as nextTurn2 } from "node:timers/promises";
 
 // src/catalog/rows.ts
@@ -7497,17 +7680,17 @@ function catalogRows(input) {
   }
   home.push(...presetRows(input));
   const history = [];
-  for (const entry of state.entries) {
-    if (entry.kind === "project") {
-      history.push(projectHistoryRow(entry, projects.get(entry.project_id)));
+  for (const entry2 of state.entries) {
+    if (entry2.kind === "project") {
+      history.push(projectHistoryRow(entry2, projects.get(entry2.project_id)));
       continue;
     }
-    const row = adhocRow(entry, input);
+    const row = adhocRow(entry2, input);
     let hidden;
-    if (collides(row, entry.source_dir)) hidden = "source matches a running session root";
-    else if (projectRoots.has(entry.source_dir)) hidden = "source matches a project root";
+    if (collides(row, entry2.source_dir)) hidden = "source matches a running session root";
+    else if (projectRoots.has(entry2.source_dir)) hidden = "source matches a project root";
     else home.push(row);
-    history.push({ ...row, origin: entry, ...hidden !== void 0 && { hidden } });
+    history.push({ ...row, origin: entry2, ...hidden !== void 0 && { hidden } });
   }
   return { home, history };
 }
@@ -7728,7 +7911,7 @@ function isDirectory(path) {
     return false;
   }
 }
-function realPath(path) {
+function realPath2(path) {
   const pending = path.split("/").reverse();
   let current = "/";
   let links = 0;
@@ -7764,7 +7947,7 @@ function existingDirectory(path) {
   } catch {
     throw new Error(`Directory not accessible: ${displayPath(path)}`);
   }
-  return realPath(path);
+  return realPath2(path);
 }
 function projectRoot(project2, preset2, home) {
   let path = project2.root;
@@ -7797,7 +7980,7 @@ function createDestination(literal) {
   } catch (error) {
     throw new Error(describeError(error, parent));
   }
-  return { path: joinPath(realPath(parent), name), dev: info.dev, ino: info.ino };
+  return { path: joinPath(realPath2(parent), name), dev: info.dev, ino: info.ino };
 }
 function withoutTrailingSlashes(path) {
   return path.replace(/\/+$/, "");
@@ -7805,6 +7988,50 @@ function withoutTrailingSlashes(path) {
 function splitPath(path) {
   const cut2 = path.lastIndexOf("/") + 1;
   return { directory: withoutTrailingSlashes(path.slice(0, cut2)) || "/", name: path.slice(cut2) };
+}
+function matches(info, { dev, ino, birthtimeMs }) {
+  return info.dev === dev && info.ino === ino && (birthtimeMs === void 0 || info.birthtimeMs === birthtimeMs);
+}
+function checkCreated(path, isSame) {
+  const shown = displayPath(path);
+  let same;
+  try {
+    same = isSame();
+  } catch (error) {
+    const code2 = error.code;
+    if (code2 === "ENOENT" || code2 === "ENOTDIR") {
+      return { ok: false, reason: `Created directory is no longer at this path: ${shown}` };
+    }
+    return { ok: false, reason: `Cannot verify the created directory: ${shown}
+${describeError(error, path)}` };
+  }
+  if (same) return { ok: true };
+  return {
+    ok: false,
+    reason: `Created directory was replaced: ${shown}
+No session creation was requested this time.`
+  };
+}
+function pinCreatedDirectory(path, identity) {
+  let fd;
+  const opened = checkCreated(path, () => {
+    if (!matches(lstatSync2(path), identity)) return false;
+    fd = openSync(path, constants2.O_RDONLY | constants2.O_DIRECTORY | constants2.O_NOFOLLOW);
+    return matches(fstatSync(fd), identity);
+  });
+  const close = () => {
+    if (fd !== void 0) closeSync(fd);
+    fd = void 0;
+  };
+  if (!opened.ok) {
+    close();
+    return opened;
+  }
+  const verify = () => checkCreated(path, () => {
+    const [pinned, found] = [fstatSync(fd, { bigint: true }), lstatSync2(path, { bigint: true })];
+    return pinned.dev === found.dev && pinned.ino === found.ino;
+  });
+  return { ok: true, pin: { verify, close } };
 }
 var ZOXIDE_MISSING = "zoxide not found on PATH.";
 function queryZoxide(opts = {}) {
@@ -7854,10 +8081,10 @@ function rankRows(rows, query2, opts) {
   const named = [];
   const others = [];
   rows.forEach((row, index) => {
-    if (terms.every((term) => matches(term, row.name))) {
+    if (terms.every((term) => matches2(term, row.name))) {
       const { tier, boundary } = literalMatch(row.name, query2);
       named.push({ row, rank: [tier, opts.grouped ? GROUPS.indexOf(row.category) : 0, boundary, index] });
-    } else if (terms.every((term) => matches(term, `${row.glyph} ${row.name}`) || matches(term, row.path ?? ""))) {
+    } else if (terms.every((term) => matches2(term, `${row.glyph} ${row.name}`) || matches2(term, row.path ?? ""))) {
       others.push(row);
     }
   });
@@ -7882,7 +8109,7 @@ function comparable(term, text2) {
   const candidate = term.caseSensitive ? text2 : lowerCase(text2);
   return term.ignoreAccents ? withoutAccents(candidate) : candidate;
 }
-function matches(term, text2) {
+function matches2(term, text2) {
   let next = 0;
   for (const char of comparable(term, text2)) {
     if (char === term.chars[next]) next++;
@@ -7933,7 +8160,7 @@ function withoutAccents(text2) {
 function matchPositions(fields, query2) {
   const positions = fields.map(() => /* @__PURE__ */ new Set());
   for (const term of parseTerms(query2)) {
-    const at = fields.findIndex((field) => matches(term, field));
+    const at = fields.findIndex((field) => matches2(term, field));
     if (at < 0) return void 0;
     for (const offset of bestMatch(term, fields[at])) positions[at].add(offset);
   }
@@ -7953,7 +8180,7 @@ function bestMatch(term, text2) {
     offset += original.length;
     previous = original;
   }
-  let matches2 = [];
+  let matches3 = [];
   term.chars.forEach((wanted, nth) => {
     const longer = [];
     let passed = 0;
@@ -7961,11 +8188,11 @@ function bestMatch(term, text2) {
     chars.forEach(({ char, bonus }, at) => {
       if (char !== wanted) return;
       if (nth === 0) return void longer.push({ at, score: CHAR + 2 * bonus, run: bonus });
-      for (; passed < matches2.length && matches2[passed].at < at - 1; passed++) {
-        const match2 = matches2[passed];
+      for (; passed < matches3.length && matches3[passed].at < at - 1; passed++) {
+        const match2 = matches3[passed];
         if (distant === void 0 || match2.score + match2.at > distant.score + distant.at) distant = match2;
       }
-      const next = matches2[passed];
+      const next = matches3[passed];
       const adjacent = next?.at === at - 1 ? next : void 0;
       const far = distant && Math.max(0, distant.score - GAP2 - (at - distant.at - 1)) + CHAR + bonus;
       const near = adjacent && adjacent.score + CHAR + Math.max(bonus, adjacent.run, ADJACENT);
@@ -7975,10 +8202,10 @@ function bestMatch(term, text2) {
         longer.push({ at, score: far, run: bonus, before: distant });
       }
     });
-    matches2 = longer;
+    matches3 = longer;
   });
   const offsets = [];
-  let match = matches2.reduce((best, other) => best && best.score >= other.score ? best : other, void 0);
+  let match = matches3.reduce((best, other) => best && best.score >= other.score ? best : other, void 0);
   for (; match !== void 0; match = match.before) offsets.push(chars[match.at].offset);
   return offsets;
 }
@@ -8069,11 +8296,11 @@ var EMPTY2 = { folders: [], files: [], unsorted: [], more: false };
 function createDisk(home) {
   const listings = /* @__PURE__ */ new Map();
   const opened = /* @__PURE__ */ new Set();
-  const guards = [.../* @__PURE__ */ new Set([home, realPath(home)])].flatMap((at) => GUARDED.map((name) => ({ name, within: `${join4(at, name)}/`.toLowerCase() })));
+  const guards = [.../* @__PURE__ */ new Set([home, realPath2(home)])].flatMap((at) => GUARDED.map((name) => ({ name, within: `${join4(at, name)}/`.toLowerCase() })));
   function guardsOf(path) {
     const guarding = (at) => guards.filter(({ within }) => `${at}/`.toLowerCase().startsWith(within)).map(({ name }) => name);
     const named = guarding(path);
-    return named.some((name) => !opened.has(name)) ? named : [...named, ...guarding(realPath(path))];
+    return named.some((name) => !opened.has(name)) ? named : [...named, ...guarding(realPath2(path))];
   }
   const closed = (path) => guardsOf(path).some((name) => !opened.has(name));
   function list(path, most) {
@@ -8108,8 +8335,8 @@ function createDisk(home) {
       const names = [];
       if (closed(path)) return names;
       try {
-        for await (const entry of await fs3.opendir(path, { bufferSize: 1024 })) {
-          if (entry.isDirectory() && !entry.name.startsWith(".") && !SKIPPED.has(entry.name)) names.push(entry.name);
+        for await (const entry2 of await fs3.opendir(path, { bufferSize: 1024 })) {
+          if (entry2.isDirectory() && !entry2.name.startsWith(".") && !SKIPPED.has(entry2.name)) names.push(entry2.name);
           if (names.length === most || signal?.aborted) break;
         }
       } catch {
@@ -8153,16 +8380,16 @@ function readFolder(path, most) {
     const directory = opendirSync(path, { bufferSize: 1024 });
     try {
       for (let count = 0; ; count++) {
-        const entry = directory.readSync();
-        if (entry === null) break;
+        const entry2 = directory.readSync();
+        if (entry2 === null) break;
         if (count === most) {
           more = true;
           break;
         }
-        const { name } = entry;
+        const { name } = entry2;
         const at = within + name;
-        const link = entry.isSymbolicLink();
-        const kind = link ? statOf(at) : entry;
+        const link = entry2.isSymbolicLink();
+        const kind = link ? statOf(at) : entry2;
         if (kind?.isDirectory()) {
           folders.push({ path: at, real: link ? canonical(at) : reallyWithin + name, name: nameOf(name), hidden: name.startsWith(".") });
         } else if (kind && name !== ".DS_Store") files.push(safe(name));
@@ -8198,7 +8425,7 @@ function canonical(path) {
   try {
     return realpathSync.native(path);
   } catch {
-    return realPath(path);
+    return realPath2(path);
   }
 }
 var isThere = (path) => statOf(path) !== void 0;
@@ -8328,13 +8555,13 @@ var PROGRESS_MS = 100;
 var TURN_MS = 6;
 var ZOXIDE_MS = 2e3;
 function createKnown({ definitions, env, home, bases, disk, written }) {
-  const entries = [];
+  const entries2 = [];
   const seen = /* @__PURE__ */ new Set();
   const ranks = /* @__PURE__ */ new Map();
   const state = { done: false };
   const realHome = canonical(home);
   function add(real) {
-    if (seen.has(real) || entries.length >= MOST_FOLDERS) return;
+    if (seen.has(real) || entries2.length >= MOST_FOLDERS) return;
     seen.add(real);
     const path = written.path(real);
     const whole = nameOf(written.show(path));
@@ -8345,7 +8572,7 @@ function createKnown({ definitions, env, home, bases, disk, written }) {
       const cut2 = (text2) => text2.slice(at, at + shown.length);
       return { name: { shown, lower: cut2(whole.lower), plain: cut2(whole.plain) }, offset: at };
     });
-    entries.push({ path, whole, names });
+    entries2.push({ path, whole, names });
   }
   async function used(signal) {
     const limit = AbortSignal.timeout(ZOXIDE_MS);
@@ -8388,7 +8615,7 @@ function createKnown({ definitions, env, home, bases, disk, written }) {
     const inside3 = /* @__PURE__ */ new Map();
     let reported = performance.now();
     let turn = performance.now();
-    for (let next = 0; next < queue.length && entries.length < MOST_FOLDERS; ) {
+    for (let next = 0; next < queue.length && entries2.length < MOST_FOLDERS; ) {
       const some = queue.slice(next, next + AT_ONCE);
       next += some.length;
       const listed = await Promise.all(some.map(({ path }) => inside3.get(path)?.folders ?? disk.subfolders(path, MOST_FOLDERS, signal)));
@@ -8413,7 +8640,7 @@ function createKnown({ definitions, env, home, bases, disk, written }) {
     }
     return false;
   }
-  return { entries, get used() {
+  return { entries: entries2, get used() {
     return ranks.size;
   }, rank: (real) => ranks.get(real), state, look };
 }
@@ -8509,10 +8736,10 @@ function createSearch({ home, disk, known, written }) {
     const own = parts.length - 1;
     const found = [];
     const rank = ({ path, whole }, at) => (at < known.used ? Math.max(0, 40 - at * 0.5) : 0) + (path !== under && isWithin(path, under) ? 12 : 0) - whole.shown.length * 0.4;
-    known.entries.forEach((entry, at) => {
-      const { path, whole, names } = entry;
+    known.entries.forEach((entry2, at) => {
+      const { path, whole, names } = entry2;
       if (!parts.every((part) => whole[part.in].includes(part.text))) return;
-      const candidate = { path, shown: whole.shown, close: WHOLE, score: rank(entry, at), marks: [] };
+      const candidate = { path, shown: whole.shown, close: WHOLE, score: rank(entry2, at), marks: [] };
       let level2 = names.length - 1;
       for (let nth = own; nth >= 0; nth--) {
         const part = parts[nth];
@@ -8534,11 +8761,11 @@ function createSearch({ home, disk, known, written }) {
     });
     if (found.length === 0 && text2.length > 2) {
       const part = partOf(text2);
-      known.entries.forEach((entry, at) => {
-        const { path, whole } = entry;
+      known.entries.forEach((entry2, at) => {
+        const { path, whole } = entry2;
         if (!inOrder(whole, part)) return;
         const marks = [{ offset: 0, name: whole, part, fit: { close: LETTERS } }];
-        found.push({ path, shown: whole.shown, close: LETTERS, score: rank(entry, at), marks });
+        found.push({ path, shown: whole.shown, close: LETTERS, score: rank(entry2, at), marks });
       });
     }
     return found.sort(byScore);
@@ -8738,17 +8965,17 @@ function signalGroup(child, signal) {
 }
 function afterGroup(child, done) {
   const deadline = performance.now() + TERM_MS;
-  const check = () => {
+  const check2 = () => {
     try {
       process.kill(-child.pid, 0);
     } catch {
       return done();
     }
-    if (performance.now() < deadline) return void setTimeout(check, 10);
+    if (performance.now() < deadline) return void setTimeout(check2, 10);
     signalGroup(child, "SIGKILL");
     done();
   };
-  check();
+  check2();
 }
 function track(child, atExit) {
   if (live.size === 0) process.on("exit", endLive);
@@ -8874,6 +9101,20 @@ function git(args, opts = {}) {
 }
 function display(text2) {
   return text2.replace(/[\x00-\x1f\x7f-\x9f]/g, " ").toWellFormed();
+}
+function gitDetail(stderr) {
+  return stderr.trim().split(/\r\n|\n|\r/).map(display).join("\n");
+}
+async function gitChecked(args, opts = {}) {
+  const result = await git(args, opts);
+  if (result.aborted) throw opts.signal?.reason;
+  if (result.spawnError !== void 0) throw new Refusal(result.spawnError);
+  const detail = gitDetail(result.stderr);
+  if (result.timedOut) {
+    throw new Refusal(`Git timed out after ${(opts.timeoutMs ?? 0) / 1e3} seconds.` + (detail ? "\n" + detail : ""));
+  }
+  if (result.code !== 0) throw new Refusal(detail || `Git exited with status ${result.code}.`);
+  return result;
 }
 
 // src/ui/draw.ts
@@ -9401,7 +9642,7 @@ function drawRail(pen, rect, brandY, y, rail) {
   pen.fill(rect, ground);
   const [x, width] = [rect.x + 2, rect.columns - 4];
   pen.put(x, brandY, BRAND, { bg: ground });
-  const entry = (icon, name, right, chosen, press) => (y2) => {
+  const entry2 = (icon, name, right, chosen, press) => (y2) => {
     const bg = chosen ? look.grey(0.14) : ground;
     const row = { x: rect.x + 1, y: y2, columns: rect.columns - 2, rows: 1 };
     pen.fill(row, bg);
@@ -9412,8 +9653,8 @@ function drawRail(pen, rect, brandY, y, rail) {
   };
   const sections = rail.map((section) => ({
     heading: (y2) => void pen.put(x, y2, [{ text: section.heading, tone: "faint", bold: true }], { bg: ground, width }),
-    rows: "entries" in section ? section.entries.map(({ icon, name, count, keys, chosen = false, press }) => entry(icon, name, keys ? keyLabel(keys) : count?.toString() ?? "", chosen, press)) : section.steps.flatMap(({ name, value, state, press }) => [
-      entry(STEP[state], name, "", state === "now", press),
+    rows: "entries" in section ? section.entries.map(({ icon, name, count, keys, chosen = false, press }) => entry2(icon, name, keys ? keyLabel(keys) : count?.toString() ?? "", chosen, press)) : section.steps.flatMap(({ name, value, state, press }) => [
+      entry2(STEP[state], name, "", state === "now", press),
       ...value && value.length > 0 ? [(y2) => {
         pen.put(x + 3, y2, quietly(value), { bg: ground, width: width - 3 });
         if (press) pen.hit({ x: rect.x + 1, y: y2, columns: rect.columns - 2, rows: 1 }, press);
@@ -9434,7 +9675,7 @@ function drawTop(pen, at, rail) {
   const pressed = (ink, press) => press ? ink.map((span) => ({ ...span, press })) : ink;
   const way = ({ keys, name, short = name, press }, named2) => pressed([{ text: keyLabel(keys), tone: "soft" }, ...named2 ? [{ text: ` ${short}`, tone: "dim" }] : []], press);
   const crumb = ({ name, value, state, press }, whole) => state === "now" || !value?.length ? pressed([{ text: name, tone: "soft", bold: true }], press) : pressed(quietly(whole ? value : lastParts(value)), press);
-  const named = (all) => joined(ways.map((entry) => way(entry, all)), { text: all ? "   " : "  " });
+  const named = (all) => joined(ways.map((entry2) => way(entry2, all)), { text: all ? "   " : "  " });
   const crumbs = (list, whole) => joined(list.map((step) => crumb(step, whole)), { text: " › ", tone: "faint" });
   const choices = steps.length === 0 ? [named(true), named(false)] : [crumbs(steps, true), ...steps.map((_, from) => crumbs(steps.slice(from), false))];
   const said = choices.find((ink) => inkWidth(ink) <= at.columns) ?? choices.at(-1);
@@ -9830,6 +10071,12 @@ async function worktreeSource(source, signal) {
     throw error;
   }
 }
+async function checkoutContainer(context, signal) {
+  const container = context.selectedCheckout ? context.common : context.source;
+  const parent = dirname4(context.common);
+  if (container === context.common && lexists(join7(parent, ".git")) && await bareCommonDir(parent, signal) === context.common) return parent;
+  return container;
+}
 var FLAGS = /* @__PURE__ */ new Set(["bare", "detached", "locked"]);
 var VALUED2 = /* @__PURE__ */ new Set(["worktree", "HEAD", "branch", "locked", "prunable"]);
 function parseRecords(raw) {
@@ -9947,13 +10194,13 @@ async function checkoutReason(record, common, path, duplicate, signal) {
   }
   return void 0;
 }
-async function mapInOrder(items, check) {
+async function mapInOrder(items, check2) {
   const results = new Array(items.length);
   let next = 0;
   const worker = async () => {
     while (next < items.length) {
       const index = next++;
-      results[index] = await check(items[index]);
+      results[index] = await check2(items[index]);
     }
   };
   await Promise.all(Array.from({ length: Math.min(CONCURRENT_CHECKS, items.length) }, worker));
@@ -10006,6 +10253,38 @@ async function discover(source, signal) {
   const listing = [...destinations.values()];
   if (listing.length === 0) emptySources.set(listing, identity);
   return listing;
+}
+function readSnapshot(value) {
+  if (value === void 0) return void 0;
+  const { path, target, identity, branch } = value ?? {};
+  if (typeof path !== "string" || typeof target !== "string" || typeof identity !== "string" || branch !== void 0 && typeof branch !== "string") {
+    throw new Refusal("Couldn't verify the selected worktree: its saved destination is invalid.");
+  }
+  return { path, target, identity, ...branch === void 0 ? {} : { branch } };
+}
+async function revalidateCheckout(source, path, expectedBranch, snapshot, signal) {
+  const bound = readSnapshot(snapshot);
+  const branch = expectedBranch || bound?.branch;
+  const context = await worktreeSource(source, signal);
+  const records = context === null ? [] : (await linkedRecords(context.common, signal)).filter((record) => recordPath(record) === path);
+  if (context === null || records.length === 0) throw new Refusal(`Checkout no longer registered: ${path}`);
+  const checkouts = await checkoutsOf(records, context.common, signal);
+  const usable = checkouts.filter((checkout2) => checkout2.usable);
+  if (usable.length === 0) throw new Refusal(`Checkout unavailable: ${path}: ${checkouts[0].reason}`);
+  const chosen = branch ? usable.find((checkout2) => checkout2.branch === branch) : usable[0];
+  if (!chosen) throw new Refusal(`Checkout is no longer on the selected branch ${branch}: ${path}`);
+  const dest = destination(chosen, context.relative, path === context.selectedCheckout);
+  if (dest.reason !== void 0) throw new Refusal(dest.reason);
+  if (bound && (bound.target !== dest.target || bound.identity !== dest.identity)) {
+    throw new Refusal(`Selected directory was replaced: ${bound.target}`);
+  }
+  return dest;
+}
+async function revalidateEmptySource(source, identity, signal) {
+  if ((await discover(source, signal))?.length !== 0) {
+    throw new Refusal(`The source is no longer a bare repository with no checkouts: ${source}`);
+  }
+  if (directoryIdentity(source) !== identity) throw new Refusal(`Selected directory was replaced: ${source}`);
 }
 async function describe(source, sessionRoot, signal, show = display) {
   if (source === sessionRoot) return null;
@@ -10384,12 +10663,12 @@ function createHome(options) {
     list.setQuery(list.query);
   }
   const rail = ({ press }, known) => [
-    { heading: "Sessions", entries: GROUPS2.map((entry) => ({
-      icon: { text: entry.icon, tone: entry.category === "running" ? "live" : entry === group ? "hot" : "dim" },
-      name: entry.name,
-      count: known ? inGroup(entry).length : void 0,
-      chosen: entry === group,
-      press: () => choose(entry)
+    { heading: "Sessions", entries: GROUPS2.map((entry2) => ({
+      icon: { text: entry2.icon, tone: entry2.category === "running" ? "live" : entry2 === group ? "hot" : "dim" },
+      name: entry2.name,
+      count: known ? inGroup(entry2).length : void 0,
+      chosen: entry2 === group,
+      press: () => choose(entry2)
     })) },
     { heading: "Start from", entries: WAYS.map((way) => ({
       ...way,
@@ -10418,7 +10697,7 @@ function createHome(options) {
     frame: {
       row: look.row,
       // A single group needs none.
-      heading: ({ category }) => group.category ? void 0 : GROUPS2.find((entry) => entry.category === category).name,
+      heading: ({ category }) => group.category ? void 0 : GROUPS2.find((entry2) => entry2.category === category).name,
       around(view) {
         const known = options.rows().length > 0 || !view.busy;
         return {
@@ -10639,30 +10918,171 @@ async function startClone(app, _presetId) {
   return "back";
 }
 
-// src/app/hooks/launch.ts
-async function launch(app, request) {
-  return app.error([request.heading, "Launching isn't available yet."], ["back"]);
+// src/launch/flow.ts
+import { basename as basename6 } from "node:path";
+
+// src/clone/repository.ts
+import {
+  closeSync as closeSync3,
+  constants as fsConstants,
+  fstatSync as fstatSync3,
+  lstatSync as lstatSync5,
+  mkdirSync as mkdirSync3,
+  mkdtempSync,
+  openSync as openSync3,
+  readdirSync as readdirSync2,
+  renameSync as renameSync2,
+  rmSync as rmSync2,
+  rmdirSync as rmdirSync2,
+  statSync as statSync5,
+  unlinkSync as unlinkSync2,
+  writeFileSync as writeFileSync2,
+  writeSync as writeSync2
+} from "node:fs";
+import { basename as basename5, dirname as dirname5, join as join8 } from "node:path";
+
+// src/launch/fields.ts
+var NAME_LIMIT = 128;
+var CONTROLS2 = /[\u0000-\u001f\u007f-\u009f]/;
+var SPACE3 = "[ \\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]+";
+var OUTER_SPACE = new RegExp(`^${SPACE3}|${SPACE3}$`, "g");
+function validateName(name, what = "Session base name") {
+  if (CONTROLS2.test(name)) return { ok: false, reason: `${what} contains controls.` };
+  const value = name.replace(OUTER_SPACE, "");
+  if (!value || [...value].length > NAME_LIMIT) {
+    return { ok: false, reason: `${what} must be 1 to ${NAME_LIMIT} characters after trimming.` };
+  }
+  return { ok: true, value };
+}
+function finalSessionName(base, worktreeLeaf) {
+  return worktreeLeaf === void 0 ? base : `${base} · ${worktreeLeaf}`;
+}
+function foldCase(text2) {
+  let folded2 = "";
+  for (const char of text2) folded2 += char === "ı" ? char : char.toLowerCase().toUpperCase().toLowerCase();
+  return folded2;
+}
+var STRIPPED = "[\\t-\\r\\x1c-\\x20\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]+";
+var OUTER_STRIPPED = new RegExp(`^${STRIPPED}|${STRIPPED}$`, "g");
+var nameKey = (name) => foldCase(name.replace(OUTER_STRIPPED, ""));
+
+// src/git/branches.ts
+var GIT_CHILDREN = new Set(`
+  branches common commondir config config.worktree description gitdir HEAD hooks index info
+  logs modules objects packed-refs packed-refs.new refs reftable remotes shallow worktrees
+  fsmonitor--daemon fsmonitor--daemon.ipc gc.log gc.pid git-daemon-export-ok lost-found rr-cache svn
+  rebase-apply rebase-merge sequencer AUTO_MERGE CHECKOUT_AUTOSTASH_HEAD
+  BISECT_ANCESTORS_OK BISECT_EXPECTED_REV BISECT_FIRST_PARENT BISECT_HEAD BISECT_LOG BISECT_NAMES
+  BISECT_RESET_WHEN_FOUND BISECT_RUN BISECT_START BISECT_TERMS
+  CHERRY_PICK_HEAD FETCH_HEAD MERGE_AUTOSTASH MERGE_HEAD ORIG_HEAD REBASE_HEAD REVERT_HEAD
+  ADD_EDIT.patch COMMIT_EDITMSG EDIT_DESCRIPTION MERGE_MODE MERGE_MSG MERGE_RR NOTES_EDITMSG
+  NOTES_MERGE_PARTIAL NOTES_MERGE_REF NOTES_MERGE_WORKTREE SQUASH_MSG TAG_EDITMSG
+`.toLowerCase().trim().split(/\s+/));
+async function localRepository(source, expected, signal) {
+  const context = await worktreeSource(source, signal);
+  if (context === null) throw new Refusal(`Source no longer identifies a bare repository: ${source}`);
+  const { common, relative, selectedCheckout } = context;
+  const container = await checkoutContainer(context, signal);
+  const bound = [container, common, ...selectedCheckout === void 0 ? [] : [selectedCheckout, source]];
+  const identity = bound.map(directoryIdentity).join("/");
+  if (expected !== void 0 && identity !== expected) {
+    throw new Refusal(`Repository changed since branch selection: ${source}`);
+  }
+  return { container, common, identity, relative, ...selectedCheckout === void 0 ? {} : { selectedCheckout } };
+}
+
+// src/clone/repository.ts
+var ORIGIN_TIMEOUT_MS = 1e4;
+var GITHUB = /^(?:https:\/\/github\.com(?::443)?\/|ssh:\/\/git@github\.com(?::22)?\/|git@github\.com:)/i;
+var NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*\/([A-Za-z0-9_.-]+)$/;
+function checkedIdentity(value) {
+  const repository = NAME.exec(value)?.[1]?.toLowerCase();
+  if (repository === void 0 || [".", "..", ".git"].includes(repository)) {
+    throw new Refusal("Enter a GitHub.com HTTPS or SSH clone address, or owner/repo.");
+  }
+  return value;
+}
+function identityOf(address) {
+  return checkedIdentity(address.replace(GITHUB, "").replace(/\/$/, "").replace(/\.git$/, ""));
+}
+function entry(path) {
+  return lstatSync5(path, { bigint: true, throwIfNoEntry: false });
+}
+function lexists2(path) {
+  try {
+    return entry(path) !== void 0;
+  } catch {
+    return false;
+  }
+}
+async function originIdentity(gitDir, signal) {
+  let raw;
+  try {
+    raw = (await gitChecked(
+      ["--git-dir=" + gitDir, "config", "--null", "--get-all", "remote.origin.url"],
+      { timeoutMs: ORIGIN_TIMEOUT_MS, signal }
+    )).stdout;
+  } catch (error) {
+    if (!(error instanceof Refusal)) throw error;
+    throw new Refusal(`Couldn't verify the GitHub origin (missing or unreadable): ${error.message}`);
+  }
+  const [url, ...rest] = raw.split("\0");
+  if (url === void 0 || rest.length !== 1 || rest[0] !== "") {
+    throw new Refusal("Couldn't verify a single GitHub origin URL.");
+  }
+  try {
+    if (GITHUB.test(url)) return identityOf(url);
+  } catch {
+  }
+  throw new Refusal("Couldn't verify origin as a GitHub.com HTTPS or SSH address.");
+}
+async function verifiedBare(source, identity, signal) {
+  checkedIdentity(identity);
+  const common = await bareCommonDir(source, signal);
+  const checkout2 = join8(source, ".git");
+  if (common === null && !lexists2(checkout2)) {
+    throw new Refusal(`Destination is occupied and is not a bare repository: ${displayPath(source)}`);
+  }
+  const detected = await originIdentity(common ?? checkout2, signal);
+  if (identity.toLowerCase() !== detected.toLowerCase()) {
+    throw new Refusal(`Requested ${identity}, but the destination origin identifies ${detected}.`);
+  }
+  if (common === null) {
+    throw new Refusal("Clone from GitHub needs a bare repository and won't convert this checkout. Open the checkout from the folder screen instead.");
+  }
+  return common;
+}
+
+// src/git/worktree-create.ts
+async function verifySelectedCheckout(source, snapshot, opts = {}) {
+  if (snapshot.localRepository !== void 0) {
+    await localRepository(source, snapshot.localRepository, opts.signal);
+  } else if (snapshot.cloneRepository !== void 0) {
+    if (!opts.verifyBare) throw new Error("verifyBare is needed to recheck a cloned repository");
+    await opts.verifyBare(source, snapshot.cloneRepository, opts.signal);
+  }
+  return revalidateCheckout(source, snapshot.path, snapshot.branch, snapshot, opts.signal);
 }
 
 // src/jobs/detached.ts
 import { spawn as spawn3 } from "node:child_process";
 import {
-  closeSync as closeSync3,
+  closeSync as closeSync4,
   constants as constants6,
   existsSync,
-  fstatSync as fstatSync3,
-  mkdtempSync,
-  openSync as openSync3,
+  fstatSync as fstatSync4,
+  mkdtempSync as mkdtempSync2,
+  openSync as openSync4,
   readFileSync as readFileSync3,
-  readdirSync as readdirSync2,
-  renameSync as renameSync2,
-  rmdirSync as rmdirSync2,
-  statSync as statSync5,
-  unlinkSync as unlinkSync2,
-  writeFileSync as writeFileSync2
+  readdirSync as readdirSync3,
+  renameSync as renameSync3,
+  rmdirSync as rmdirSync3,
+  statSync as statSync6,
+  unlinkSync as unlinkSync3,
+  writeFileSync as writeFileSync3
 } from "node:fs";
-import { dirname as dirname5, join as join8 } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
+import { dirname as dirname6, join as join9 } from "node:path";
+import { setTimeout as sleep2 } from "node:timers/promises";
 var POLL_MS = 25;
 var PAYLOAD = "payload.json";
 var RESULT = "result.json";
@@ -10688,13 +11108,13 @@ var HeldDirectory2 = class {
   constructor(path) {
     this.path = path;
     try {
-      this.#fd = openSync3(path, constants6.O_RDONLY | constants6.O_DIRECTORY | constants6.O_NOFOLLOW);
+      this.#fd = openSync4(path, constants6.O_RDONLY | constants6.O_DIRECTORY | constants6.O_NOFOLLOW);
     } catch (error) {
       const { code: code2 } = error;
       if (code2 === "ELOOP" || code2 === "ENOTDIR") throw new Error(unsafeDirectory(path, "job"));
       throw new Error(`Couldn't open the job directory ${path}: ${systemReason(error)}`);
     }
-    this.#info = fstatSync3(this.#fd, { bigint: true });
+    this.#info = fstatSync4(this.#fd, { bigint: true });
     if (this.#info.uid !== BigInt(process.getuid()) || (this.#info.mode & 0o077n) !== 0n) {
       this.close();
       throw new Error(unsafeDirectory(path, "job"));
@@ -10707,7 +11127,7 @@ var HeldDirectory2 = class {
   }
   #isAt(path) {
     try {
-      const info = statSync5(path, { bigint: true });
+      const info = statSync6(path, { bigint: true });
       return info.dev === this.#info.dev && info.ino === this.#info.ino && info.nlink > 0n;
     } catch {
       return false;
@@ -10715,7 +11135,7 @@ var HeldDirectory2 = class {
   }
   /** The path to use for a file in this directory, right now. Throws a LostDirectory if there's none. */
   at(name) {
-    if (this.#isAt(this.#handle)) return join8(this.#handle, name);
+    if (this.#isAt(this.#handle)) return join9(this.#handle, name);
     throw new LostDirectory(`The job directory was removed or replaced: ${this.path}`);
   }
   /** The text of a file in this directory, or undefined if there's none. */
@@ -10737,14 +11157,14 @@ var HeldDirectory2 = class {
     }
   }
   isEmpty() {
-    return readdirSync2(this.at(".")).length === 0;
+    return readdirSync3(this.at(".")).length === 0;
   }
   /** Remove the job's files, and the directory unless there's more in it. Returns what to say if something is left, or may be. */
   remove() {
     const failures = [];
     for (const name of FILES) {
       try {
-        unlinkSync2(this.at(name));
+        unlinkSync3(this.at(name));
       } catch (error) {
         if (error.code !== "ENOENT") failures.push(error);
       }
@@ -10752,14 +11172,14 @@ var HeldDirectory2 = class {
     try {
       const path = this.#handle.startsWith("/proc/") ? this.path : this.#handle;
       if (!this.#isAt(path)) throw new LostDirectory();
-      rmdirSync2(path);
+      rmdirSync3(path);
       return void 0;
     } catch (error) {
       return `Couldn't clean up the job directory ${this.path}: ${reasonOf(failures[0] ?? error)}`;
     }
   }
   close() {
-    closeSync3(this.#fd);
+    closeSync4(this.#fd);
   }
 };
 function startJob(kind, payload, opts) {
@@ -10768,15 +11188,15 @@ function startJob(kind, payload, opts) {
   const text2 = encode(payload);
   const unsafe = preparePrivateDirectory(opts.dir, "job");
   if (unsafe !== void 0) throw new Error(unsafe);
-  const directory = new HeldDirectory2(mkdtempSync(join8(opts.dir, "job-")));
+  const directory = new HeldDirectory2(mkdtempSync2(join9(opts.dir, "job-")));
   let made = false;
   let stderr;
   try {
     if (!directory.isEmpty()) throw new Error(`The new job directory was replaced, and nothing in it was touched: ${directory.path}`);
     made = true;
-    writeFileSync2(directory.at(PAYLOAD), text2, { flag: "wx", mode: 384 });
-    stderr = openSync3(directory.at(STDERR), "ax", 384);
-    const child = spawn3(file, [...args, "job", kind, join8(directory.path, PAYLOAD)], {
+    writeFileSync3(directory.at(PAYLOAD), text2, { flag: "wx", mode: 384 });
+    stderr = openSync4(directory.at(STDERR), "ax", 384);
+    const child = spawn3(file, [...args, "job", kind, join9(directory.path, PAYLOAD)], {
       detached: true,
       stdio: ["ignore", "ignore", stderr],
       env: { ...process.env, [DIRECTORY_ID]: directory.id }
@@ -10787,7 +11207,7 @@ function startJob(kind, payload, opts) {
     const job = { directory, made };
     child.once("exit", (code2, signal) => job.ended = signal ? `signal ${signal}` : `exit ${code2}`);
     child.unref();
-    const resultPath = join8(directory.path, RESULT);
+    const resultPath = join9(directory.path, RESULT);
     jobs.set(resultPath, job);
     return { resultPath, pid: child.pid };
   } catch (error) {
@@ -10797,19 +11217,19 @@ function startJob(kind, payload, opts) {
     throw new Error(`${error instanceof Error ? error.message : String(error)}
 ${left}`);
   } finally {
-    if (stderr !== void 0) closeSync3(stderr);
+    if (stderr !== void 0) closeSync4(stderr);
   }
 }
 function openJob(payloadPath) {
   const expected = process.env[DIRECTORY_ID];
   delete process.env[DIRECTORY_ID];
-  const directory = new HeldDirectory2(dirname5(payloadPath));
+  const directory = new HeldDirectory2(dirname6(payloadPath));
   try {
     if (expected !== void 0 && expected !== directory.id) {
       throw new Error(`The job directory was replaced before the job began, so nothing was requested: ${directory.path}`);
     }
     const payload = JSON.parse(readFileSync3(directory.at(PAYLOAD), "utf8"));
-    const resultPath = join8(directory.path, RESULT);
+    const resultPath = join9(directory.path, RESULT);
     jobs.set(resultPath, { directory, made: expected !== void 0 });
     return { payload, resultPath };
   } catch (error) {
@@ -10822,15 +11242,15 @@ function writeJobResult(resultPath, value) {
   if (job === void 0) throw new Error(`Not an open job's result: ${resultPath}`);
   const { directory, made } = job;
   try {
-    writeFileSync2(directory.at(PARTIAL), encode(value), { mode: 384 });
-    renameSync2(directory.at(PARTIAL), directory.at(RESULT));
+    writeFileSync3(directory.at(PARTIAL), encode(value), { mode: 384 });
+    renameSync3(directory.at(PARTIAL), directory.at(RESULT));
     if (made && directory.has(ABANDONED)) directory.remove();
   } finally {
-    release2(resultPath, job);
+    release3(resultPath, job);
   }
 }
 async function waitJob(resultPath, signal, onLeftover) {
-  const job = jobs.get(resultPath) ?? { directory: new HeldDirectory2(dirname5(resultPath)), made: false };
+  const job = jobs.get(resultPath) ?? { directory: new HeldDirectory2(dirname6(resultPath)), made: false };
   const { directory, made } = job;
   try {
     while (true) {
@@ -10838,7 +11258,7 @@ async function waitJob(resultPath, signal, onLeftover) {
       const ended = job.ended;
       const result = directory.read(RESULT);
       if (result === void 0 && ended === void 0) {
-        await sleep(POLL_MS, void 0, { signal });
+        await sleep2(POLL_MS, void 0, { signal });
         continue;
       }
       const lost = result === void 0 ? lostMessage(directory, ended) : void 0;
@@ -10857,18 +11277,18 @@ ${left}`);
 The request may or may not have been carried out.`);
     throw error;
   } finally {
-    release2(resultPath, job);
+    release3(resultPath, job);
   }
 }
 function abandon({ directory, made, ended }) {
   if (!made) return;
   try {
-    writeFileSync2(directory.at(ABANDONED), "", { mode: 384 });
+    writeFileSync3(directory.at(ABANDONED), "", { mode: 384 });
     if (ended !== void 0 || directory.has(RESULT)) directory.remove();
   } catch {
   }
 }
-function release2(resultPath, { directory }) {
+function release3(resultPath, { directory }) {
   jobs.delete(resultPath);
   directory.close();
 }
@@ -10883,6 +11303,89 @@ ${stderr}` : ""}`;
 }
 function encode(value) {
   return JSON.stringify(value ?? null);
+}
+
+// src/rex/create.ts
+var TERMINAL = "com.superlogical.terminal.shell";
+var DIRECTION = { columns: "horizontal", rows: "vertical" };
+function sessionCreateRequest(name, preset2, root, idempotencyKey) {
+  const request = {
+    label: name,
+    initial_windows: preset2.tabs.map((tab, index) => ({
+      window_label: tab.label ?? `Tab ${index + 1}`,
+      layout: rexLayout(tab.layout, root)
+    }))
+  };
+  if (idempotencyKey !== void 0) request.idempotency_key = idempotencyKey;
+  return request;
+}
+function rexLayout(node, root) {
+  if ("split" in node) {
+    return {
+      split: {
+        direction: DIRECTION[node.split],
+        ratio: node.ratio ?? 0.5,
+        before: rexLayout(node.first, root),
+        after: rexLayout(node.second, root)
+      }
+    };
+  }
+  const block = { flavor: TERMINAL, options: { cwd: root } };
+  return { block: node.label === void 0 ? block : { ...block, label: node.label } };
+}
+var createArgs = (request) => ["api", "call", "session.create", JSON.stringify(request)];
+var focusArgs = (session, block) => ["focus", "-s", session, block];
+var switchArgs = (session) => ["do", "session.select", `session_id=${session}`];
+var CREATE_STATUS = {
+  created: "accepted",
+  rejected: "refused",
+  unknown: "unconfirmed",
+  "not-sent": "not-sent"
+};
+var REJECTION = /^Error: [^\r\n]+ \(status=(?:400 code=(?:bad_request|revision_too_low)|404 code=(?:not_found|method_not_found)|409 code=conflict)\)\n?$/;
+function classifyCreateReply(r, launch2) {
+  if (r.spawnError !== void 0) return { kind: "not-sent", message: r.stderr };
+  if (r.undecodable) return { kind: "unknown", message: "Couldn't read the session creation response: it isn't valid UTF-8." };
+  const diagnostic = r.stderr.trim();
+  if (r.code > 0 && r.stdout.trim() === "" && REJECTION.test(r.stderr) && !r.stderr.includes("�")) {
+    return {
+      kind: "rejected",
+      message: launch2 ? `Session creation rejected for "${launch2.name}" at ${launch2.root}.
+${diagnostic}` : diagnostic
+    };
+  }
+  const reply = r.code === 0 ? parseObject(r.stdout) : void 0;
+  if (!reply || !usableId(reply.session_id)) {
+    const status = launch2 ? `Session ${launch2.name} at ${launch2.root} (rex exit ${r.code}).` : `rex exit ${r.code}.`;
+    return { kind: "unknown", message: `${status}
+${diagnostic}`.trimEnd() };
+  }
+  const block = firstBlock(reply.initial_windows);
+  return { kind: "created", session_id: reply.session_id, ...block === void 0 ? {} : { first_block: block } };
+}
+function parseObject(text2) {
+  try {
+    const value = JSON.parse(text2);
+    return typeof value === "object" && value !== null && !Array.isArray(value) ? { ...value } : void 0;
+  } catch {
+    return void 0;
+  }
+}
+function firstBlock(windows) {
+  const blocks = Array.isArray(windows) ? windows[0]?.block_ids : void 0;
+  const first = Array.isArray(blocks) ? blocks[0] : void 0;
+  return usableId(first) ? first : void 0;
+}
+function classifyHandoffError(stderr) {
+  const code2 = /^Error: [^\r\n]+ \(status=[45][0-9]{2} code=([a-z_]+)\)\n?$/.exec(stderr)?.[1];
+  if (code2 === void 0 || stderr.includes("�")) return "unconfirmed";
+  if (code2 === "session_not_found") return "gone";
+  return code2 === "bad_request" || code2 === "not_found" ? "refused" : "unconfirmed";
+}
+function handoffStatus(r) {
+  if (r.code === 0) return "accepted";
+  if (r.code < 0 || r.stdout.trim() !== "") return "unconfirmed";
+  return classifyHandoffError(r.stderr);
 }
 
 // src/rex/policy.ts
@@ -11011,6 +11514,293 @@ async function completeHandoff(app, target, retained = []) {
   return app.exit();
 }
 var errorText = (error) => error instanceof Error ? error.message : String(error);
+
+// src/launch/flow.ts
+var RETRY_BLOCKED = "Retry unavailable: the earlier request may still be running.";
+var UNKNOWN_CREATION = ["New session state unknown; Retry if needed.", RETRY_BLOCKED];
+async function launchSession(app, request) {
+  if (request.kind === "project" || !request.created) return (await untilSettled(app, request))();
+  const notice = `Directory created: ${displayPath(request.sourceDir)}`;
+  const opened = pinCreatedDirectory(request.sourceDir, request.created);
+  if (!opened.ok) return app.fail([request.heading, notice, opened.reason]);
+  let end;
+  try {
+    end = await untilSettled(app, request, { notice, pin: opened.pin });
+  } finally {
+    opened.pin.close();
+  }
+  return end();
+}
+async function untilSettled(app, request, created) {
+  const { heading } = request;
+  const directory = created?.notice;
+  const back = async () => "back";
+  let chosen = request.destination && { choice: request.destination };
+  for (; ; ) {
+    const outcome2 = await attempt(app, request, chosen, created);
+    if (outcome2.status === "accepted") return () => handOff(app, outcome2, directory);
+    if (outcome2.status === "worktree-choice") {
+      const { draft: { source, baseName, presetId }, destinations } = outcome2;
+      const asked = request.kind === "adhoc" ? request.asked : void 0;
+      const choice = await app.hooks.chooseWorktree(app, { source, baseName, presetId, asked, destinations });
+      if (typeof choice === "string") return async () => choice;
+      chosen = { choice, source };
+      continue;
+    }
+    const { status, reason } = outcome2;
+    switch (decide("create", status)) {
+      case "revalidate":
+        if (await app.error([heading, directory, reason], ["back", "retry"]) === "back") return back;
+        break;
+      case "retry-create":
+        await app.error([directory, reason], ["retry"]);
+        break;
+      case "blocked":
+        return () => app.fail([...UNKNOWN_CREATION, directory, reason]);
+      case "stop":
+        return () => app.dismiss();
+      default:
+        return () => app.fail([heading, directory, reason]);
+    }
+  }
+}
+async function attempt(app, request, chosen, created) {
+  const { context } = app;
+  const checked = await app.wait({
+    hint: "Checking the directory and the running sessions. No session has been requested yet.",
+    task: (signal) => check(context, request, chosen, created?.pin, signal)
+  });
+  if (checked.dismissed) return { status: "dismissed" };
+  if (checked.value.status !== "ready") return checked.value;
+  const { draft, root, name, release: release4 } = checked.value;
+  try {
+    const payload = {
+      kind: "create",
+      rex: context.rex,
+      state: context.state,
+      root,
+      origin: draft.origin,
+      presetId: draft.presetId,
+      request: sessionCreateRequest(name, context.definitions.presets[draft.presetId], root)
+    };
+    const leftovers = [];
+    const reply = await app.wait({
+      hint: [...created ? [created.notice] : [], ...UNKNOWN_CREATION],
+      task: (signal) => create(context, payload, signal, leftovers)
+    });
+    if (reply.dismissed) return { status: "dismissed" };
+    if (reply.value.kind === "created") return { status: "accepted", draft, root, session: reply.value, leftovers };
+    return { status: CREATE_STATUS[reply.value.kind], reason: [reply.value.message, ...leftovers].join("\n") };
+  } finally {
+    await release4();
+  }
+}
+async function create({ jobs: jobs2 }, payload, signal, leftovers) {
+  let job;
+  try {
+    job = startJob("launch", payload, jobs2);
+  } catch (error) {
+    return { kind: "not-sent", message: errorText2(error) };
+  }
+  try {
+    return await waitJob(job.resultPath, signal, (warning) => void leftovers.push(warning));
+  } catch (error) {
+    return { kind: "unknown", message: errorText2(error) };
+  }
+}
+var LostDirectory2 = class extends Refusal {
+};
+async function check(context, request, chosen, pin, signal) {
+  let release4;
+  try {
+    const draft = resolveDraft(context, request, pin);
+    release4 = await takeCreationLock(context, signal);
+    signal.throwIfAborted();
+    const listed = await unlessAborted(listSessions(context.rex, { requireLabels: true }), signal);
+    if (!listed.ok) throw new Refusal(listed.message);
+    if (resolveDraft(context, request, pin).source !== draft.source) {
+      throw new Refusal(`Directory changed during launch: ${displayPath(draft.source)}`);
+    }
+    const target = await launchTarget(draft, request, chosen, signal);
+    signal.throwIfAborted();
+    if ("destinations" in target) {
+      await release4();
+      return { status: "worktree-choice", draft, ...target };
+    }
+    refuseTakenName(target.name, listed.sessions, draft.origin);
+    return { status: "ready", draft, ...target, release: release4 };
+  } catch (error) {
+    await release4?.();
+    return { status: error instanceof LostDirectory2 ? "failed" : "not-sent", reason: errorText2(error) };
+  }
+}
+function resolveDraft({ definitions: { presets, projects }, home }, request, pin) {
+  if (request.kind === "project") {
+    const { projectId } = request;
+    if (!Object.hasOwn(projects, projectId)) throw new Refusal(`Unknown project: ${projectId}`);
+    const project2 = projects[projectId];
+    const { preset: presetId2, name: baseName } = project2;
+    if (!Object.hasOwn(presets, presetId2)) throw new Refusal(`Project ${projectId} uses a missing layout: ${presetId2}`);
+    const root = projectRoot(project2, presets[presetId2], home);
+    if (!root.ok) throw new Refusal(root.reason);
+    return { presetId: presetId2, baseName, source: root.path, origin: { kind: "project", project_id: projectId } };
+  }
+  const { presetId, sourceDir } = request;
+  const name = validateName(request.baseName);
+  if (!name.ok) throw new Refusal(name.reason);
+  if (!Object.hasOwn(presets, presetId)) throw new Refusal(`Unknown layout: ${presetId}`);
+  const same = pin?.verify();
+  if (same?.ok === false) throw new LostDirectory2(same.reason);
+  const source = unchangedDirectory(sourceDir);
+  if (!source.ok) throw new Refusal(source.reason);
+  return {
+    presetId,
+    baseName: name.value,
+    source: source.path,
+    origin: { kind: "adhoc", preset_id: presetId, source_dir: sourceDir, base_name: name.value }
+  };
+}
+async function launchTarget({ source, baseName }, request, chosen, signal) {
+  const repository = request.kind === "adhoc" ? request.repository : void 0;
+  if (repository !== void 0) await verifiedBare(source, repository, signal);
+  if (chosen) {
+    if (chosen.source !== void 0 && chosen.source !== source) {
+      throw new Refusal(`Source changed since worktree selection: ${displayPath(chosen.source)}`);
+    }
+    const { choice } = chosen;
+    if (choice.kind === "checkout") {
+      const { path, target } = await verifySelectedCheckout(source, choice.snapshot, { verifyBare: verifiedBare, signal });
+      const name = validateName(finalSessionName(baseName, basename6(path)), "Final session name");
+      if (!name.ok) throw new Refusal(name.reason);
+      return { root: target, name: name.value };
+    }
+    await revalidateEmptySource(source, choice.snapshot.identity, signal);
+  } else if (repository === void 0) {
+    const destinations = await discover(source, signal);
+    if (destinations) return { destinations };
+  }
+  return { root: source, name: baseName };
+}
+function refuseTakenName(name, sessions, origin) {
+  const key2 = nameKey(name);
+  if (!sessions.some(({ label }) => nameKey(label) === key2)) return;
+  const correction = origin.kind === "project" ? `change project ${origin.project_id}'s name` : "enter a different session base name";
+  throw new Refusal(`A session named "${name}" is already running; no session was created.
+To switch, use the native session picker. To launch, rename that session or ${correction}.`);
+}
+function takeCreationLock({ rex }, signal) {
+  return new Promise((resolve3, reject) => {
+    const held = withCreationLock(rex.server, () => new Promise((free) => {
+      resolve3(async () => {
+        free();
+        await held;
+      });
+    }), { signal });
+    held.then((lock) => {
+      if (!lock.ok) reject(new Refusal(lock.message));
+    }, reject);
+  });
+}
+async function unlessAborted(work, signal) {
+  let stop = () => {
+  };
+  const aborted = new Promise((_resolve, reject) => {
+    stop = () => reject(signal.reason);
+    signal.addEventListener("abort", stop);
+  });
+  try {
+    return await Promise.race([work, aborted]);
+  } finally {
+    signal.removeEventListener("abort", stop);
+  }
+}
+var errorText2 = (error) => error instanceof Error ? error.message : String(error);
+async function handOff(app, { draft: { presetId, origin }, root, session, leftovers }, directory) {
+  const { session_id: id, first_block: block, saved } = session;
+  const at = displayPath(root);
+  const created = `Session created (${id} at ${at})`;
+  const warning = directory === void 0 ? [] : [directory];
+  if (saved.error !== void 0) {
+    const launched = origin.kind === "project" ? `Project: ${origin.project_id}` : `Ad-hoc launch: ${origin.base_name} from ${displayPath(origin.source_dir)}`;
+    warning.push(
+      "Session created; history could not be saved.",
+      "Its session metadata could not be saved either.",
+      launched,
+      `Layout: ${presetId}`,
+      saved.error
+    );
+  }
+  let retain = saved.error !== void 0;
+  if (saved.notice !== void 0) {
+    const told = saved.damaged === true && app.notifyDamage();
+    if (told || saved.damaged !== true || saved.otherNotice === true) retain = true;
+    warning.push(saved.notice);
+  }
+  const saidBefore = warning.length;
+  warning.push(...leftovers);
+  if (block === void 0) return app.fail([`${created}; no first pane ID returned for focus.`, ...warning]);
+  app.releaseFocus();
+  await handOffStep(app, { step: "focus", args: focusArgs(id, block), id, created, warning });
+  await handOffStep(app, { step: "switch", args: switchArgs(id), id, created, warning });
+  if (warning.length > saidBefore) retain = true;
+  return completeHandoff(app, id, retain ? [...warning, `Focus and app-switch requests accepted for ${id} at ${at}.`] : []);
+}
+var STEPS = {
+  focus: { waiting: "Waiting for first-pane focus.", failed: "couldn't focus its first pane." },
+  switch: { waiting: "Waiting for app switch.", failed: "couldn't switch to it." }
+};
+async function handOffStep(app, { step, args, id, created, warning }) {
+  const failure = `${created}; ${STEPS[step].failed}`;
+  for (; ; ) {
+    const reply = await app.wait({
+      hint: [`${created}.`, STEPS[step].waiting, ...warning, RETRY_BLOCKED],
+      task: (signal) => sendHandoff(app.context, args, signal, warning)
+    });
+    const { status, diagnostic } = reply.dismissed ? { status: "dismissed" } : { status: handoffStatus(reply.value), diagnostic: reply.value.stderr };
+    switch (decide(step, status)) {
+      case "proceed":
+        return;
+      case "stop":
+        return app.exit();
+      case "gone":
+        return app.fail([failure, `That session is no longer running (${id}). Nothing was recreated or substituted.`, ...warning]);
+      case "retry-focus":
+        await app.error([failure, diagnostic, ...warning], ["retry"]);
+        break;
+      case "reopen":
+        return app.fail([`${created}; switch request not confirmed.`, diagnostic, SWITCH_GUIDANCE, ...warning]);
+      default:
+        return app.fail([`${created}; ${step} request acceptance unconfirmed.`, diagnostic, RETRY_BLOCKED, ...warning]);
+    }
+    await requireRunning(app, id, failure, warning);
+  }
+}
+async function sendHandoff({ rex, jobs: jobs2 }, args, signal, leftovers) {
+  try {
+    const payload = { kind: "handoff", rex, args };
+    const { resultPath } = startJob("launch", payload, jobs2);
+    return await waitJob(resultPath, signal, (warning) => void leftovers.push(warning));
+  } catch (error) {
+    return { code: -1, stdout: "", stderr: errorText2(error) };
+  }
+}
+async function requireRunning(app, id, failure, warning) {
+  const reply = await app.wait({ hint: `Checking running session ${id}.`, task: () => lookUp(app.context.rex, id) });
+  const { status, lines } = reply.dismissed ? { status: "dismissed", lines: [] } : reply.value;
+  switch (decide("lookup", status)) {
+    case "proceed":
+      return;
+    case "stop":
+      return app.exit();
+    default:
+      return app.fail([failure, ...lines, ...warning]);
+  }
+}
+
+// src/app/hooks/launch.ts
+async function launch(app, request) {
+  return launchSession(app, request);
+}
 
 // src/app/hooks/worktree.ts
 async function chooseWorktree(app, _request) {
@@ -11172,7 +11962,7 @@ function createController(context, options = {}) {
         list.refresh();
         list.setBusy(false);
       }
-    }).catch((error) => fail2(["Couldn't prepare Home.", errorText2(error)]));
+    }).catch((error) => fail2(["Couldn't prepare Home.", errorText3(error)]));
   }
   const refresh = () => reload(async () => {
     const listed = await listSessions(context.rex);
@@ -11293,7 +12083,7 @@ function createController(context, options = {}) {
     },
     keys,
     run() {
-      mainLoop().catch((error) => fail2(["The launcher failed.", errorText2(error)]));
+      mainLoop().catch((error) => fail2(["The launcher failed.", errorText3(error)]));
       return finished;
     },
     async hangUp() {
@@ -11303,14 +12093,14 @@ function createController(context, options = {}) {
     }
   };
 }
-var errorText2 = (error) => error instanceof Error ? error.message : String(error);
+var errorText3 = (error) => error instanceof Error ? error.message : String(error);
 var MOVES = ["up", "down", "pageup", "pagedown", "ctrl+p", "ctrl+n"];
 var editing2 = createTextEditing();
 var isTyping = (key2) => MOVES.some((name) => matchesShortcut(key2, name)) || editing2.edit({ value: "a b", cursor: 1 }, key2) !== null;
 var isCommand = (key2) => !isTyping(key2) && (key2.ctrl || key2.alt || ["enter", "newline", "escape", "tab"].includes(key2.name));
 function stateWarning({ status, path }) {
   if (status === "damaged") {
-    return [DAMAGED, displayPath(path), `Before replacement, a backup is saved beside it as ${basename5(path)}.damaged.*.`];
+    return [DAMAGED, displayPath(path), `Before replacement, a backup is saved beside it as ${basename7(path)}.damaged.*.`];
   }
   return status === "unreadable" ? [UNREADABLE, displayPath(path)] : [];
 }
@@ -11365,18 +12155,17 @@ function markUnavailable(row, reason) {
   delete row.folder;
 }
 
-// src/rex/create.ts
-var switchArgs = (session) => ["do", "session.select", `session_id=${session}`];
-function classifyHandoffError(stderr) {
-  const code2 = /^Error: [^\r\n]+ \(status=[45][0-9]{2} code=([a-z_]+)\)\n?$/.exec(stderr)?.[1];
-  if (code2 === void 0 || stderr.includes("�")) return "unconfirmed";
-  if (code2 === "session_not_found") return "gone";
-  return code2 === "bad_request" || code2 === "not_found" ? "refused" : "unconfirmed";
+// src/launch/job.ts
+async function runLaunchJob(payload) {
+  const job = payload;
+  return job.kind === "create" ? create2(job) : runRex(job.rex, job.args);
 }
-function handoffStatus(r) {
-  if (r.code === 0) return "accepted";
-  if (r.code < 0 || r.stdout.trim() !== "") return "unconfirmed";
-  return classifyHandoffError(r.stderr);
+async function create2({ rex, request, origin, presetId, root, state }) {
+  const reply = classifyCreateReply(await runRex(rex, createArgs(request)), { name: request.label, root });
+  if (reply.kind !== "created") return reply;
+  const launch2 = { op: "launch", session_id: reply.session_id, origin, preset_id: presetId, root };
+  const { error, notice, damaged, otherNotice } = saveOp(state.path, launch2);
+  return { ...reply, saved: { error, notice, damaged, otherNotice } };
 }
 
 // src/switch/job.ts
@@ -11395,7 +12184,7 @@ rex ${ended}; the switch was not retried.`.trim() };
 }
 
 // src/jobs/registry.ts
-var JOBS = { switch: runSwitchJob };
+var JOBS = { launch: runLaunchJob, switch: runSwitchJob };
 async function runJob(kind, payloadPath, jobs2 = JOBS) {
   try {
     if (!Object.hasOwn(jobs2, kind)) throw new Error(`Unknown job: ${kind}`);
