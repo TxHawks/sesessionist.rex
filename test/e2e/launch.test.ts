@@ -50,6 +50,20 @@ function launcher(t: Parameters<typeof createFixture>[0]) {
       await app.waitFor(`${definitions.projects.atlas!.name}  atlas`)
       return app
     },
+    /** Open the launcher, create this directory on the layout's folder screen, and go on to the name. */
+    async createSource(source: string) {
+      const app = open()
+      await app.waitFor(READY)
+      app.write("dev")
+      await app.waitFor("Choose a folder for Dev")
+      app.press("enter")
+      await app.waitFor("Folder")
+      app.write(source)
+      await app.waitFor("Create and start in")
+      app.press("enter")
+      await app.waitFor(`Start ${path.basename(source)} in `)
+      return app
+    },
     writeState(doc: Partial<StateDoc> | string) {
       fs.mkdirSync(path.dirname(stateFile), { recursive: true })
       fs.writeFileSync(stateFile, typeof doc === "string" ? doc : JSON.stringify({ version: 1, entries: [], sessions: {}, ...doc }))
@@ -179,6 +193,49 @@ test("two launchers competing for one name create one session, whatever temporar
   assert.deepEqual(requests().slice(0, 4), [LIST, LIST, LIST, "create"])
   assert.deepEqual(creations(), [0])
   assert.deepEqual(readState().entries, [atlas])
+})
+
+// ---- A directory made on the folder screen --------------------------------------------------
+
+test("a refused launch keeps the directory made for it, and Retry takes no other one at its path", async (t) => {
+  const { fx, stateFile, createSource, creations } = launcher(t)
+  const source = fx.path("home/new project")
+  const app = await createSource(source)
+  fx.setFlag("create-error", "Error: session limit reached (status=409 code=conflict)\n")
+  app.press("enter")
+  const refusal = flat(await app.waitFor("r retry | ↵ esc dismiss"))
+  assert.ok(refusal.includes(`Directory created: ${source} Session creation rejected for "new project" at ${source}.`), refusal)
+  fx.clearFlag("create-error")
+  fs.rmdirSync(source)
+  fs.mkdirSync(source)
+  fs.writeFileSync(path.join(source, "theirs"), "untouched")
+  app.press("r")
+  const replaced = flat(await app.waitFor(says("No session creation was requested this time.")))
+  assert.ok(replaced.includes(`Directory created: ${source} Created directory was replaced: ${source}`), replaced)
+  assert.ok(!replaced.includes("r retry") && !replaced.includes("b back"), replaced)
+  app.write("rb")
+  await dismissed(app)
+  assert.deepEqual(creations(), [1])
+  assert.deepEqual(fs.readdirSync(source), ["theirs"])
+  assert.equal(fs.existsSync(stateFile), false)
+})
+
+test("a directory made for a launch is still named when the handoff is refused", async (t) => {
+  const { fx, createSource, requests, readState, target } = launcher(t)
+  const source = fx.path("home/new project")
+  const app = await createSource(source)
+  fx.setFlag("deny-focus")
+  app.press("enter")
+  const refusal = flat(await app.waitFor("r retry | ↵ esc dismiss"))
+  assert.ok(refusal.includes(`Session created (${CREATED} at ${source}); couldn't focus its first pane.`), refusal)
+  assert.ok(refusal.includes(`Directory created: ${source}`), refusal)
+  fx.clearFlag("deny-focus")
+  app.press("r")
+  assert.equal(await app.waitExit(), 0)
+  assert.deepEqual(requests(), [LIST, LIST, "create", FOCUS, LIST, FOCUS, SWITCH])
+  const [{ layout }] = target().request!.initial_windows as [{ layout: { split: { before: { block: { options: object } } } } }]
+  assert.deepEqual([target().label, layout.split.before.block.options], ["new project", { cwd: source }])
+  assert.deepEqual(readState().entries, [{ kind: "adhoc", preset_id: "dev", source_dir: source, base_name: "new project" }])
 })
 
 // ---- The pending or failed request --------------------------------------------------

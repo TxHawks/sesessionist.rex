@@ -2752,10 +2752,10 @@ function scanCluster(text2, index, ambiguousWidth) {
         width = 2;
       }
     } else if (next === ZWJ) {
-      const joined = text2.codePointAt(end + 1) ?? 0;
-      if (emoji && isPictographic(joined)) {
+      const joined2 = text2.codePointAt(end + 1) ?? 0;
+      if (emoji && isPictographic(joined2)) {
         width = 2;
-        end += 1 + sizeOf(joined);
+        end += 1 + sizeOf(joined2);
         continue;
       }
     } else if (isSkinTone(next)) {
@@ -5513,6 +5513,69 @@ function text(frame, x, y, value, style = 0, clip = frame.rect) {
   return write(frame.cells, x, y, value, id, clip.x + clip.columns, clip.x);
 }
 
+// node_modules/.pnpm/tui@0.5.3/node_modules/tui/dist/motion/motion.js
+var STEP = 4;
+var MOST = 64;
+function createSpring(value = 0, options = {}) {
+  const stiffness = options.stiffness ?? 170;
+  const damping = options.damping ?? 26;
+  const mass = Math.max(1e-4, options.mass ?? 1);
+  const precision = options.precision ?? 0.01;
+  let last = -1;
+  const spring = {
+    /** Where it is, as of the last `update`. */
+    value,
+    /** Where it's going. */
+    target: value,
+    /** How fast it moves, in units a second. */
+    velocity: 0,
+    /** Whether it's on its way, rather than at rest at its target. */
+    moving: false,
+    /** Sends it toward `target`, from where it is, at the speed it has. */
+    to(target) {
+      if (target === spring.target) {
+        return;
+      }
+      spring.target = target;
+      if (!spring.moving) {
+        spring.moving = true;
+        last = -1;
+      }
+    },
+    /** Puts it at `value` at once, at rest. */
+    set(next) {
+      spring.value = next;
+      spring.target = next;
+      spring.velocity = 0;
+      spring.moving = false;
+    },
+    /** Moves it to `frame`'s time, and returns where it is. */
+    update(frame) {
+      if (!spring.moving) {
+        return spring.value;
+      }
+      let left = last < 0 ? 0 : Math.min(MOST, Math.max(0, frame.time - last));
+      last = frame.time;
+      while (left > 0) {
+        const step = Math.min(STEP, left) / 1e3;
+        const force = -stiffness * (spring.value - spring.target) - damping * spring.velocity;
+        spring.velocity += force / mass * step;
+        spring.value += spring.velocity * step;
+        left -= STEP;
+      }
+      if (Math.abs(spring.velocity) < precision && Math.abs(spring.value - spring.target) < precision) {
+        spring.value = spring.target;
+        spring.velocity = 0;
+        spring.moving = false;
+        return spring.value;
+      }
+      frame.animate();
+      return spring.value;
+    }
+  };
+  return spring;
+}
+
 // node_modules/.pnpm/tui@0.5.3/node_modules/tui/dist/primitive/primitive.js
 var controlledChanged = false;
 function takeControlledChange() {
@@ -7568,11 +7631,11 @@ Made for this save, and left without any files: ${made.join(", ")}` : "";
       }
       damageLines = notices.length;
     }
-    const isNew = read.status === "absent";
+    const isNew2 = read.status === "absent";
     try {
-      (isNew ? createFile : replaceFile)(directory, name, data);
+      (isNew2 ? createFile : replaceFile)(directory, name, data);
     } catch (error) {
-      if (!isNew) return failed("Couldn't write the session state, so it was left untouched.", error);
+      if (!isNew2) return failed("Couldn't write the session state, so it was left untouched.", error);
       const rival = exists(directory.at(name)) ? " Another launcher may have just created it." : "";
       return failed(`Couldn't create the session state file.${rival}`, error);
     }
@@ -7618,7 +7681,7 @@ function createContext(args, env, argv0) {
 }
 
 // src/app/controller.ts
-import { basename as basename7 } from "node:path";
+import { basename as basename9 } from "node:path";
 import { setImmediate as nextTurn2 } from "node:timers/promises";
 
 // src/catalog/rows.ts
@@ -7949,6 +8012,13 @@ function existingDirectory(path) {
   }
   return realPath2(path);
 }
+function resolveSource(input, base, home) {
+  try {
+    return { ok: true, path: existingDirectory(absolutePath(input, base, home)) };
+  } catch (error) {
+    return refusal2(error);
+  }
+}
 function projectRoot(project2, preset2, home) {
   let path = project2.root;
   try {
@@ -7989,14 +8059,41 @@ function splitPath(path) {
   const cut2 = path.lastIndexOf("/") + 1;
   return { directory: withoutTrailingSlashes(path.slice(0, cut2)) || "/", name: path.slice(cut2) };
 }
+function createDirectory({ path, parent, literal }) {
+  let current;
+  try {
+    current = createDestination(literal);
+  } catch (error) {
+    return refusal2(error);
+  }
+  if (current.path !== path || current.dev !== parent?.dev || current.ino !== parent.ino) {
+    return {
+      ok: false,
+      reason: `Parent directory changed; review the path before creating: ${displayPath(path)}`
+    };
+  }
+  try {
+    mkdirSync2(current.path);
+  } catch (error) {
+    return { ok: false, reason: describeError(error, current.path) };
+  }
+  try {
+    const { dev, ino, birthtimeMs } = lstatSync2(current.path);
+    return { ok: true, path: current.path, identity: { dev, ino, birthtimeMs } };
+  } catch (error) {
+    const reason = `Directory created: ${displayPath(current.path)}
+Cannot verify it: ${describeError(error, current.path)}`;
+    return { ok: false, reason };
+  }
+}
 function matches(info, { dev, ino, birthtimeMs }) {
   return info.dev === dev && info.ino === ino && (birthtimeMs === void 0 || info.birthtimeMs === birthtimeMs);
 }
-function checkCreated(path, isSame) {
+function checkCreated(path, isSame2) {
   const shown = displayPath(path);
   let same;
   try {
-    same = isSame();
+    same = isSame2();
   } catch (error) {
     const code2 = error.code;
     if (code2 === "ENOENT" || code2 === "ENOTDIR") {
@@ -8652,6 +8749,7 @@ import { basename as basename3, dirname as dirname3, join as join6 } from "node:
 var isWithin = (path, folder) => path === folder || path.startsWith(folder.endsWith("/") ? folder : `${folder}/`);
 var tidy = (path) => /\/\.\.?(\/|$)/.test(path) ? canonical(path) : path.replace(/(.)\/+$/, "$1");
 var basesOf = ({ home, definitions }) => [...new Set(Object.values(definitions.presets).map(({ base_dir }) => tidy(base_dir ?? home)))].sort();
+var shortPaths = (context) => createWritten(context.home, basesOf(context)).show;
 function createWritten(home, bases) {
   const aliases = [home, ...bases.filter(isDirectory2)].map((path) => ({ real: canonical(path), path })).filter(({ real }) => real !== "/").sort((a, b) => b.real.length - a.real.length || a.path.length - b.path.length);
   const written = (path) => {
@@ -8861,6 +8959,14 @@ function rowFor(literal) {
   } catch {
     return { path: literal, literal };
   }
+}
+function expand({ spot, folders, creation }, chosen) {
+  if (spot.text === "") return void 0;
+  const likely = creation?.state === "new" && creation.likely;
+  const meant = chosen ?? (likely ? folders.find(({ from }) => from !== void 0) : folders[0]);
+  if (meant && "path" in meant) return { folder: meant.path, text: "" };
+  if (!spot.text.includes("/") || !creation || creation.state === "nowhere") return void 0;
+  return { folder: creation.folder, text: creation.name };
 }
 
 // src/folders/finder.ts
@@ -9131,8 +9237,8 @@ function oklch(lightness, chroma, hue) {
   const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;
   const m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3;
   const s = (lightness - 0.0894841775 * a - 1.291485548 * b) ** 3;
-  const channel2 = (linear) => {
-    const value = linear <= 31308e-7 ? 12.92 * linear : 1.055 * linear ** (1 / 2.4) - 0.055;
+  const channel2 = (linear2) => {
+    const value = linear2 <= 31308e-7 ? 12.92 * linear2 : 1.055 * linear2 ** (1 / 2.4) - 0.055;
     return Math.round(Math.max(0, Math.min(1, value)) * 255);
   };
   return channel2(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s) << 16 | channel2(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s) << 8 | channel2(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s);
@@ -9630,7 +9736,7 @@ function factLines({ label, ink = [] }, width) {
   const under = { text: " ".repeat(LABEL_COLUMNS) };
   return wrapLine(value, width - LABEL_COLUMNS).map((line, row) => [row === 0 ? name : under, ...line]);
 }
-var STEP = {
+var STEP2 = {
   done: { text: "✓", tone: "live" },
   now: { text: "●", tone: "hot" },
   next: { text: "○", tone: "faint" }
@@ -9654,7 +9760,7 @@ function drawRail(pen, rect, brandY, y, rail) {
   const sections = rail.map((section) => ({
     heading: (y2) => void pen.put(x, y2, [{ text: section.heading, tone: "faint", bold: true }], { bg: ground, width }),
     rows: "entries" in section ? section.entries.map(({ icon, name, count, keys, chosen = false, press }) => entry2(icon, name, keys ? keyLabel(keys) : count?.toString() ?? "", chosen, press)) : section.steps.flatMap(({ name, value, state, press }) => [
-      entry2(STEP[state], name, "", state === "now", press),
+      entry2(STEP2[state], name, "", state === "now", press),
       ...value && value.length > 0 ? [(y2) => {
         pen.put(x + 3, y2, quietly(value), { bg: ground, width: width - 3 });
         if (press) pen.hit({ x: rect.x + 1, y: y2, columns: rect.columns - 2, rows: 1 }, press);
@@ -9671,12 +9777,12 @@ function drawRail(pen, rect, brandY, y, rail) {
 function drawTop(pen, at, rail) {
   const ways = rail.flatMap((section) => "entries" in section ? section.entries.filter(({ keys }) => keys !== void 0) : []);
   const steps = rail.flatMap((section) => "steps" in section ? section.steps : []).filter(({ state, implied }) => state !== "next" && !implied);
-  const joined = (parts, between) => parts.flatMap((part, index) => index > 0 ? [between, ...part] : part);
+  const joined2 = (parts, between) => parts.flatMap((part, index) => index > 0 ? [between, ...part] : part);
   const pressed = (ink, press) => press ? ink.map((span) => ({ ...span, press })) : ink;
   const way = ({ keys, name, short = name, press }, named2) => pressed([{ text: keyLabel(keys), tone: "soft" }, ...named2 ? [{ text: ` ${short}`, tone: "dim" }] : []], press);
   const crumb = ({ name, value, state, press }, whole) => state === "now" || !value?.length ? pressed([{ text: name, tone: "soft", bold: true }], press) : pressed(quietly(whole ? value : lastParts(value)), press);
-  const named = (all) => joined(ways.map((entry2) => way(entry2, all)), { text: all ? "   " : "  " });
-  const crumbs = (list, whole) => joined(list.map((step) => crumb(step, whole)), { text: " › ", tone: "faint" });
+  const named = (all) => joined2(ways.map((entry2) => way(entry2, all)), { text: all ? "   " : "  " });
+  const crumbs = (list, whole) => joined2(list.map((step) => crumb(step, whole)), { text: " › ", tone: "faint" });
   const choices = steps.length === 0 ? [named(true), named(false)] : [crumbs(steps, true), ...steps.map((_, from) => crumbs(steps.slice(from), false))];
   const said = choices.find((ink) => inkWidth(ink) <= at.columns) ?? choices.at(-1);
   const width = Math.min(inkWidth(said), at.columns);
@@ -10900,52 +11006,14 @@ function cancelAtInputEnd(input, keys) {
   };
 }
 
-// src/app/hooks/adhoc.ts
-async function startAdhoc(app, _request) {
-  await app.explain("Starting a session in another folder isn't available yet.");
-  return "back";
-}
-
-// src/app/hooks/branches.ts
-async function createWorktree(app, _draft) {
-  await app.explain("Creating a worktree isn't available yet.");
-  return "back";
-}
-
-// src/app/hooks/clone.ts
-async function startClone(app, _presetId) {
-  await app.explain("Cloning isn't available yet.");
-  return "back";
-}
-
-// src/launch/flow.ts
-import { basename as basename6 } from "node:path";
-
-// src/clone/repository.ts
-import {
-  closeSync as closeSync3,
-  constants as fsConstants,
-  fstatSync as fstatSync3,
-  lstatSync as lstatSync5,
-  mkdirSync as mkdirSync3,
-  mkdtempSync,
-  openSync as openSync3,
-  readdirSync as readdirSync2,
-  renameSync as renameSync2,
-  rmSync as rmSync2,
-  rmdirSync as rmdirSync2,
-  statSync as statSync5,
-  unlinkSync as unlinkSync2,
-  writeFileSync as writeFileSync2,
-  writeSync as writeSync2
-} from "node:fs";
-import { basename as basename5, dirname as dirname5, join as join8 } from "node:path";
-
 // src/launch/fields.ts
 var NAME_LIMIT = 128;
 var CONTROLS2 = /[\u0000-\u001f\u007f-\u009f]/;
 var SPACE3 = "[ \\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]+";
 var OUTER_SPACE = new RegExp(`^${SPACE3}|${SPACE3}$`, "g");
+function defaultBaseName(path) {
+  return path.slice(path.lastIndexOf("/") + 1);
+}
 function validateName(name, what = "Session base name") {
   if (CONTROLS2.test(name)) return { ok: false, reason: `${what} contains controls.` };
   const value = name.replace(OUTER_SPACE, "");
@@ -10965,6 +11033,898 @@ function foldCase(text2) {
 var STRIPPED = "[\\t-\\r\\x1c-\\x20\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]+";
 var OUTER_STRIPPED = new RegExp(`^${STRIPPED}|${STRIPPED}$`, "g");
 var nameKey = (name) => foldCase(name.replace(OUTER_STRIPPED, ""));
+
+// src/ui/draft.ts
+import { basename as basename5 } from "node:path";
+
+// src/app/steps.ts
+function stepsSection(heading, steps, now, press) {
+  const at = steps.findIndex(({ id }) => id === now);
+  return { heading, steps: steps.map(({ id, name, value, implied }, index) => index < at ? { name, value, implied, state: "done", press: () => press(id) } : index === at ? { name, value, state: "now" } : { name, state: "next" }) };
+}
+function stepBack(steps, now, key2) {
+  return steps.find((step) => step === key2) ?? steps[steps.indexOf(now) - 1] ?? "back";
+}
+
+// src/ui/draft.ts
+var STEP_NAMES = {
+  repository: "Repository",
+  folder: "Folder",
+  layout: "Layout",
+  name: "Name",
+  worktree: "Worktree"
+};
+var BACK = [{ keys: "escape", does: "back", keep: 1 }];
+function viewDraft({ context, snapshot, redraw }, draft) {
+  const { source, repository, asked } = draft;
+  const { presets } = context.definitions;
+  const shortPath = shortPaths(context);
+  const presetOf2 = (id) => Object.hasOwn(presets, id) ? presets[id] : void 0;
+  const layoutName = draft.presetId === void 0 ? "" : sanitize(presetOf2(draft.presetId)?.label ?? draft.presetId);
+  const sessionName = (id) => sanitize(snapshot.running.find(({ session_id }) => session_id === id)?.label ?? "") || sanitize(id);
+  const worktrees = createWorktreeLine(preview, redraw);
+  const asking = source === void 0 ? void 0 : { worktree: { source } };
+  function ahead() {
+    const text2 = worktrees.text(asking);
+    const means = enterMeans(text2);
+    return { means, ...means === "refused" && { refusal: text2 } };
+  }
+  const values = {
+    ...repository !== void 0 && { repository: [{ text: sanitize(repository), path: true }] },
+    ...source !== void 0 && { folder: [{ text: shortPath(source), path: true }] },
+    ...draft.presetId !== void 0 && { layout: [{ text: layoutName }] },
+    ...draft.baseName !== void 0 && { name: [{ text: sanitize(draft.baseName) }] }
+  };
+  return {
+    shortPath,
+    ahead,
+    baseName: sanitize(draft.baseName ?? ""),
+    /** Give these to the list that uses `ahead`. */
+    open: worktrees.resume,
+    close: worktrees.stop,
+    /** `value` is what's highlighted or typed at the step that's asked `now`. */
+    rail(now, press, value) {
+      const before2 = asked ?? ["folder", "layout", "name"];
+      const hasWorktree = now === "worktree" || repository !== void 0 || ahead().means === "choice";
+      const steps = [...before2, ...hasWorktree ? ["worktree"] : []].map((id) => ({
+        id,
+        name: STEP_NAMES[id],
+        value: id === now ? value : values[id],
+        implied: id === "name" && repository !== void 0 && basename5(repository) === draft.baseName
+      }));
+      return [stepsSection(repository === void 0 ? "New session" : "New clone", steps, now, asked ? press : () => {
+      })];
+    },
+    /**
+     * What it comes to. What's cloned, the folder, the layout and the session's name are the draft's own by default; an
+     * empty repository or name isn't known yet, and a folder that's only `suggested` is still asked for. `found` is what
+     * the filter matched in the folder's path. All of it is literal, except the facts.
+     */
+    details({
+      repository: repository2 = draft.repository,
+      folder = source,
+      suggested = false,
+      found,
+      presetId = draft.presetId,
+      session = draft.baseName ?? "",
+      branch,
+      ...more
+    }) {
+      const path = folder === void 0 ? void 0 : shortPath(folder);
+      const known = outcome({
+        ...more,
+        session: session.trim() === "" ? void 0 : sanitize(session),
+        presetId,
+        preset: presetId === void 0 ? void 0 : presetOf2(presetId),
+        path,
+        branch: branch && sanitize(branch),
+        folder: path === void 0 ? [{ text: "asked next", tone: "faint" }] : [...pathInk(sanitize(folder), path, found), ...suggested ? [{ text: "  asked next", tone: "faint" }] : []]
+      });
+      if (repository2 === void 0) return known;
+      const clone = repository2 === "" ? [] : [{ text: "github.com/", tone: "dim" }, { text: sanitize(repository2), tone: "place", path: true }];
+      return { ...known, facts: [{ label: "Clone", ink: clone }, ...known.facts] };
+    },
+    /** For `details`: a session that runs already, in a layout of its own. */
+    runningSession: (id) => ({ session: sessionName(id), id: sanitize(id), running: true, presetId: snapshot.associations[id]?.preset_id }),
+    // What Enter does.
+    switchTo: (id) => [verb("Switch"), word("to"), { text: sessionName(id), bold: true }],
+    /** ` with Coding` */
+    withLayout: () => [word("with"), { text: layoutName }],
+    /** ` in ~/code/api` */
+    inFolder: (folder = source) => folder === void 0 ? [] : [word("in"), { text: shortPath(folder), path: true }]
+  };
+}
+
+// src/ui/adhoc.ts
+function presetRows2(presets) {
+  const nameOf2 = (id) => presets[id].label ?? id;
+  return Object.keys(presets).sort((a, b) => compareCodePoints(caseFold(nameOf2(a)), caseFold(nameOf2(b))) || compareCodePoints(a, b)).map((id) => ({ id, name: sanitize(nameOf2(id)), ...nameOf2(id) !== id && { shownId: sanitize(id) } }));
+}
+function createPresetList(app, { draft, highlight }) {
+  const { presets } = app.context.definitions;
+  const view = viewDraft(app, draft);
+  const rows = presetRows2(presets);
+  const matched = ({ name, shownId = "" }, query2) => matchPositions([name, shownId], query2);
+  return createList({
+    ghost: () => "Which layout?",
+    rows: (query2) => rows.filter((row) => matched(row, query2) !== void 0),
+    rowKey: ({ id }) => id,
+    ...highlight !== void 0 && { highlight },
+    shortcuts: ["escape"],
+    frame: {
+      row(row, query2) {
+        const [inName, inId] = matched(row, query2) ?? [];
+        const { name, shownId } = row;
+        const size = { text: layoutSize(presets[row.id].tabs), tone: "dim" };
+        return {
+          icon: { text: "", tone: "dim" },
+          name: markMatches([{ text: name }], inName),
+          note: shownId === void 0 ? [size] : [...markMatches([{ text: shownId, tone: "dim" }], inId), { text: " · ", tone: "dim" }, size]
+        };
+      },
+      around: ({ row, rows: rows2, query: query2, press }) => ({
+        rail: view.rail("layout", press, row && [{ text: row.name }]),
+        rest: row && restOf(row.name, query2),
+        note: [{ text: plural(rows2.length, "item"), tone: "faint" }],
+        details: row && view.details({ presetId: row.id }),
+        enter: row && [verb("Use "), { text: row.name, bold: true }, ...view.inFolder()],
+        hints: BACK
+      })
+    },
+    onOpen: view.open,
+    onClose: view.close
+  });
+}
+function checkName(text2, labels) {
+  const checked = validateName(text2);
+  if (!checked.ok) return { name: sanitize(text2).trim(), invalid: checked.reason };
+  const key2 = nameKey(checked.value);
+  return { name: sanitize(checked.value), ...labels.some((label) => nameKey(label) === key2) && { taken: "A running session has this name" } };
+}
+function createNameField(app, { draft, text: text2 }) {
+  const view = viewDraft(app, draft);
+  const { labels } = app.snapshot;
+  return createList({
+    query: text2,
+    ghost: () => "A name for the session",
+    shortcuts: ["escape"],
+    enterWithoutRow: true,
+    frame: {
+      around({ query: query2, press }) {
+        const { means, refusal: refusal3 } = view.ahead();
+        const { name, invalid, taken } = checkName(query2, labels);
+        const shown = { text: name, bold: true };
+        const problem = invalid ?? taken;
+        let enter;
+        if (invalid !== void 0) enter = [verb("Explain"), word("why this can't be a name")];
+        else if (means === "choice") enter = [verb("Choose a worktree"), word("for"), shown];
+        else enter = [verb(taken ?? refusal3 ? "Try to start " : "Start "), shown, ...view.inFolder(), ...view.withLayout()];
+        return {
+          rail: view.rail("name", press, name === "" ? void 0 : [{ text: name }]),
+          note: problem === void 0 ? [{ text: "✓ free", tone: "live" }] : [{ text: problem, tone: invalid === void 0 && means === "choice" ? "dim" : "hot" }],
+          details: view.details({ session: name, typed: true, ...refusal3 !== void 0 && { why: [{ text: refusal3, tone: "hot" }] } }),
+          enter,
+          hints: BACK
+        };
+      }
+    },
+    onOpen: view.open,
+    onClose: view.close
+  });
+}
+
+// src/ui/folders.ts
+import { basename as basename6, dirname as dirname5, join as join8 } from "node:path";
+
+// src/ui/folder-preview.ts
+var README_LINES2 = 5;
+var README_FROM = 12;
+var MARK_FROM = 3;
+var FOLDER_ICON = "";
+var FILE_ICON = "";
+function createPreview(finder, home) {
+  let of;
+  let readme = [];
+  let offset = 0;
+  function factsOf(path) {
+    const { git: git2, kind, folders, files, more, guarded } = finder.glance(path);
+    const count = ({ length }, one) => more ? `${length}+ ${one}s` : plural(length, one);
+    return {
+      branch: git2?.label ? [{ text: git2.label, tone: "branch" }] : [],
+      kind: kind ? [{ text: kind.name, tone: "dim" }] : [],
+      counts: guarded ? [] : [{ text: `${count(folders, "folder")} · ${count(files, "file")}`, tone: "dim" }]
+    };
+  }
+  function whyClosed(path) {
+    const { folders, files, guarded } = finder.glance(path);
+    if (guarded) return [{ text: "macOS asks before this is read. Open it to look inside.", tone: "dim" }];
+    if (folders.length + files.length > 0) return void 0;
+    const found = resolveSource(path, "/", home);
+    return found.ok ? void 0 : [{ text: found.reason, tone: "hot" }];
+  }
+  function top({ path, isNew: isNew2, cut: cut2, more }, columns) {
+    const shown = finder.show(path);
+    const whole = { text: shown, tone: "strong", bold: true, path: true };
+    const title = cut2 ? layPath([whole]) : [{ ...whole, text: shown.split("/").at(-1) || "/" }];
+    if (isNew2) return [title, ...more];
+    const { branch, kind, counts } = factsOf(path);
+    const line = joined([...branch, ...kind, ...counts]);
+    return [title, ...inkWidth(line) <= columns ? [line] : [joined([...branch, ...kind]), counts], ...more];
+  }
+  function contents({ path, hidden, enter }) {
+    const { folders, files } = finder.glance(path);
+    const isShown = (name) => hidden || !name.startsWith(".");
+    const lines = [
+      ...folders.flatMap((name, at) => !isShown(name) ? [] : [{
+        ink: [{ text: `${FOLDER_ICON}  `, tone: "dim" }, { text: name, tone: "soft" }],
+        press: () => enter(name, folders.slice(0, at).filter((other) => other === name).length)
+      }]),
+      ...files.filter(isShown).map((name) => ({ ink: [{ text: `${FILE_ICON}  `, tone: "faint" }, { text: name, tone: "dim" }] }))
+    ];
+    return lines.length > 0 ? lines : [{ ink: [{ text: "Empty", tone: "faint" }] }];
+  }
+  function draw(pen, rect, subject) {
+    const { path, isNew: isNew2 } = subject;
+    if (path !== of) {
+      of = path;
+      offset = 0;
+      readme = isNew2 ? [] : finder.readme(path);
+    }
+    const wrapped = (inks) => inks.filter((ink) => ink.length > 0).flatMap((ink) => wrapLine(ink, rect.columns)).map((ink) => ({ ink }));
+    const about = wrapped(top(subject, rect.columns));
+    const why = isNew2 ? void 0 : whyClosed(path);
+    const under = isNew2 ? [] : why ? wrapped([why]) : contents(subject);
+    const lines = under.length > 0 ? [...about, { ink: [] }, ...under] : about;
+    const intro = why || rect.rows - about.length <= README_FROM ? [] : readme.slice(0, README_LINES2);
+    const room2 = rect.rows - (intro.length > 0 ? intro.length + 2 : 0);
+    const marked = lines.length > room2 && room2 >= MARK_FROM;
+    const most = marked ? room2 - 1 : Math.min(room2, lines.length);
+    offset = Math.min(offset, lines.length - most);
+    const put = (row, ink) => void pen.put(rect.x, rect.y + row, ink, { width: rect.columns });
+    lines.slice(offset, offset + most).forEach(({ ink, press }, row) => {
+      put(row, ink);
+      if (press) pen.hit({ ...rect, y: rect.y + row, rows: 1 }, press);
+    });
+    if (marked) {
+      put(most, moreInk(offset, lines.length - offset - most, rect.columns));
+    }
+    if (intro.length === 0) return;
+    put(room2 + 1, [{ text: "README", tone: "faint", bold: true }]);
+    intro.forEach((line, row) => {
+      const title = /^#+\s*(.*)$/.exec(line)?.[1];
+      put(room2 + 2 + row, [title === void 0 ? { text: line, tone: "dim" } : { text: title, tone: "soft", bold: true }]);
+    });
+  }
+  return {
+    draw,
+    scroll(by) {
+      offset = Math.max(0, offset + by);
+    },
+    /** The same for a pane without room beside the list. */
+    facts({ path, isNew: isNew2, more }) {
+      const { branch, kind, counts } = isNew2 ? { branch: [], kind: [], counts: [] } : factsOf(path);
+      return [
+        { label: "Folder", ink: [{ text: finder.show(path), tone: "place", path: true }] },
+        { label: "Git", ink: branch },
+        { label: "Inside", ink: isNew2 ? more[0] : whyClosed(path) ?? joined([...kind, ...counts]) }
+      ];
+    }
+  };
+}
+var joined = (parts) => parts.flatMap((part, index) => index > 0 ? [{ text: " · ", tone: "faint" }, part] : [part]);
+
+// src/ui/folders.ts
+var isNew = (item) => "state" in item;
+var pathOf = (item) => isNew(item) ? join8(item.folder, item.name) : item.path;
+var isSame = (a, b) => pathOf(a) === pathOf(b);
+var dim = (text2) => ({ text: text2, tone: "dim" });
+var PLACE_ICONS = { home: "", base: FOLDER_ICON, often: "" };
+var OPEN_ICON = "";
+var PLUS_ICON = "";
+var BAR_REST = 42;
+var GLANCES_MS = 6;
+var LOOSE_FROM3 = 4;
+var LIST_LEAST = 3;
+var NARROW_REST = 9;
+var NOWHERE2 = { x: 0, y: 0, columns: 0, rows: 0 };
+function createFolders({ context, state, steps, layout: layout2, clones = false, clone }) {
+  const { home } = context;
+  const finder = createFinder(context);
+  const editing3 = createTextEditing();
+  const pane = createFrame2();
+  const preview2 = createPreview(finder, home);
+  const [listRows, siblingRows] = [createRows(), createRows()];
+  let done;
+  let looking;
+  let frame;
+  let listed;
+  let siblings;
+  let reviewed;
+  let still = false;
+  let beside = true;
+  let listArea = { ...NOWHERE2, rows: 10 };
+  let previewArea = NOWHERE2;
+  let travel = 0;
+  const slide = createSpring(0, { stiffness: 380, damping: 36 });
+  const fold = createSpring(state.text === "" ? 0 : 1, { stiffness: 460, damping: 42 });
+  function list() {
+    if (listed) return listed;
+    const { folder, text: text2, chosen, left } = state;
+    const search = text2.trim() === "" ? void 0 : finder.search(state);
+    const stays = (found2) => found2.path === left || chosen !== void 0 && isSame(found2, chosen) || isThere2(found2);
+    const rows = search ? [...search.folders] : childrenOf(folder, stays);
+    const own = !search && isOwn(folder);
+    let creation = search ? search.creation : clone && !own ? finder.search({ folder, text: clone.name }).creation : void 0;
+    if (chosen && !rows.some((row) => isSame(row, chosen))) {
+      if (isNew(chosen)) creation = isTaken(pathOf(chosen)) ? creation : chosen;
+      else if (isDirectory2(chosen.path)) rows.splice(endOfGroup(rows, chosen), 0, chosen);
+    }
+    if (creation?.state === "new") {
+      if (reviewed && isSame(reviewed, creation)) creation = { ...creation, row: reviewed.row };
+      reviewed = creation;
+    }
+    if (!search) {
+      const there = rows.findIndex(isNamed);
+      if (there > 0) rows.unshift(...rows.splice(there, 1));
+    }
+    const [items, likely] = creation?.state === "new" ? [[creation, ...rows], !search || creation.likely] : [rows, false];
+    const none = own || clone !== void 0 && !search && creation?.state !== "new" && !rows.some(isNamed);
+    const found = search || clone || rows.length > 0 ? void 0 : resolveSource(folder, "/", home);
+    listed = {
+      search,
+      rows,
+      creation,
+      items,
+      own,
+      best: none ? void 0 : likely ? items[0] : rows[0] ?? items[0],
+      problem: found?.ok === false ? found.reason : void 0
+    };
+    return listed;
+  }
+  function childrenOf(folder, stays) {
+    return finder.search({ folder, text: "", hidden: true }).folders.filter((found) => state.hidden || !basename6(found.path).startsWith(".") || stays(found));
+  }
+  const isNamed = ({ path }) => basename6(path).toLowerCase() === clone?.name.toLowerCase();
+  const isMade = (path) => clone?.made?.has(path) === true;
+  const isThere2 = (found) => isNamed(found) || isMade(found.path);
+  const isOwn = (folder) => isMade(folder) || isNamed({ path: folder }) && isRepository(folder);
+  const isRepository = (folder) => finder.git(folder) !== void 0 || isDirectory2(join8(folder, "objects")) && isTaken(join8(folder, "HEAD"));
+  function goesTo(item) {
+    const path = item ? pathOf(item) : state.folder;
+    return clone && !(item && isNew(item)) && !isUsed(item) ? join8(path, clone.name) : path;
+  }
+  const isUsed = (item) => item ? !isNew(item) && isThere2(item) : list().own;
+  function highlighted() {
+    const { items, best } = list();
+    const { chosen } = state;
+    return (chosen && items.find((item) => isSame(item, chosen))) ?? best;
+  }
+  function written() {
+    const { search } = list();
+    const { chosen } = state;
+    const item = highlighted();
+    return search && expand(search, chosen && item && isSame(item, chosen) ? item : void 0);
+  }
+  function change(next) {
+    Object.assign(state, next);
+    state.folder = finder.written(tidy(state.folder));
+    [listed, siblings, reviewed, still] = [void 0, void 0, void 0, false];
+  }
+  function select(item, clicked = false) {
+    state.chosen = item;
+    still = clicked;
+  }
+  function move(by, wraps) {
+    const { items } = list();
+    const item = highlighted();
+    if (items.length === 0) return;
+    const to = (item ? items.indexOf(item) : by > 0 ? -1 : items.length) + by;
+    select(items[wraps ? (to + items.length) % items.length : Math.max(0, Math.min(items.length - 1, to))]);
+  }
+  function type(text2, cursor) {
+    if (text2 === state.text) return void (state.cursor = cursor);
+    const spot = finder.follow({ folder: state.folder, text: text2 });
+    change({ ...spot, cursor: Math.max(0, cursor - (text2.length - spot.text.length)), chosen: void 0, left: void 0 });
+  }
+  function go(folder, left) {
+    travel = state.text !== "" ? 0 : left !== void 0 ? -1 : dirname5(folder) === state.folder ? 1 : 0;
+    change({ folder, text: "", cursor: 0, chosen: void 0, left });
+    if (left !== void 0) select(find(list().rows, left));
+  }
+  function out(levels = 1) {
+    let [folder, left] = [state.folder, state.folder];
+    for (; levels > 0; levels--) [folder, left] = [dirname5(folder), folder];
+    if (folder !== left) go(folder, left);
+  }
+  function toPlace(by) {
+    const places = finder.places();
+    const at = places.findIndex(({ path }) => path === state.folder);
+    go(places[at < 0 ? 0 : (at + by + places.length) % places.length].path);
+  }
+  function writeOut() {
+    const spot = written();
+    if (spot) change({ ...spot, cursor: spot.text.length, chosen: void 0, left: void 0 });
+  }
+  function end(result) {
+    state.chosen = highlighted();
+    const resolve3 = done;
+    done = void 0;
+    resolve3?.(result);
+  }
+  function choose(item) {
+    if (item === void 0 && list().search) return;
+    select(item);
+    end({ key: "enter", path: goesTo(item), ...item && isNew(item) && !clone && { create: item.row } });
+  }
+  const goesOut = (key2) => state.text === "" && ["left", "backspace"].some((name) => matchesShortcut(key2, name));
+  function keys(key2) {
+    const is = (name) => matchesShortcut(key2, name);
+    const { mouse: mouse2 } = key2;
+    const wheel = mouse2?.action === "scroll-down" ? 1 : mouse2?.action === "scroll-up" ? -1 : 0;
+    if (is("ctrl+c")) return false;
+    if (beside) {
+      const { x, y, rows } = previewArea;
+      const over = mouse2 !== void 0 && mouse2.x >= x && mouse2.y >= y && mouse2.y < y + rows;
+      const by = is("shift+down") ? 1 : is("shift+up") ? -1 : over ? wheel : 0;
+      if (by !== 0) return preview2.scroll(by), true;
+    }
+    if (pane.keys(key2)) return true;
+    if (mouse2) {
+      if (wheel !== 0) move(wheel, false);
+      return wheel !== 0;
+    }
+    if (is("escape")) end({ key: "escape" });
+    else if (is("alt+g") && clones) end({ key: "alt+g" });
+    else if (key2.name === "enter") choose(highlighted());
+    else if (is("alt+n")) {
+      const { creation } = list();
+      if (creation?.state === "new") choose(creation);
+    } else if (is("tab")) writeOut();
+    else if (is("alt+shift+p") || is("alt+p") && key2.text === "P") toPlace(-1);
+    else if (is("alt+p")) toPlace(1);
+    else if (is("alt+.")) change({ hidden: !state.hidden });
+    else if (is("down") || is("ctrl+n")) move(1, true);
+    else if (is("up") || is("ctrl+p")) move(-1, true);
+    else if (key2.name === "pagedown") move(Math.max(1, listArea.rows - 1), false);
+    else if (key2.name === "pageup") move(-Math.max(1, listArea.rows - 1), false);
+    else if (is("right")) {
+      const item = highlighted();
+      if (item && !isNew(item)) go(item.path);
+    } else if (goesOut(key2)) out();
+    else if (is("left")) type("", 0);
+    else {
+      const edited = editing3.edit({ value: state.text, cursor: state.cursor ?? state.text.length }, key2);
+      if (edited === null) return false;
+      type(edited.value, edited.cursor);
+    }
+    return true;
+  }
+  function rail() {
+    const places = finder.places().map(({ path, name, often: often2 }) => {
+      const chosen = path === state.folder;
+      const icon = often2 ? PLACE_ICONS.often : path === home ? PLACE_ICONS.home : PLACE_ICONS.base;
+      return { often: often2, name, icon: { text: icon, tone: chosen ? "hot" : "dim" }, chosen, press: () => go(path) };
+    });
+    const often = places.filter((place) => place.often);
+    return [
+      ...steps((key2) => end({ key: key2 })),
+      { heading: "Places", entries: places.filter((place) => !place.often) },
+      ...often.length > 0 ? [{ heading: "Often", entries: often }] : []
+    ];
+  }
+  function lead() {
+    const to = state.text.includes("/") ? written() : void 0;
+    const outside = to !== void 0 && !isWithin(to.folder, state.folder);
+    const tone = outside ? "dim" : "place";
+    const shown = finder.show(state.folder);
+    if (shown === "/") return [{ text: shown, tone }];
+    const names = shown.split("/");
+    return [...names.map((name, index) => {
+      const levels = names.length - 1 - index;
+      if (levels === 0) return { text: name, tone, path: true, bold: !outside };
+      return { text: `${name}/`, tone, path: true, press: () => out(levels) };
+    }), { text: "/", tone }];
+  }
+  function rest(item) {
+    const to = written();
+    if (to === void 0) return [];
+    const typed = state.text.toLowerCase();
+    if (item && !isNew(item) && item.path === to.folder && item.shown.toLowerCase().startsWith(typed)) {
+      return [{ text: item.shown.slice(typed.length), tone: "faint" }];
+    }
+    const path = join8(to.folder, to.text);
+    if (path === join8(state.folder, state.text)) return [];
+    return [{ text: "  ⇥ ", tone: "faint" }, { text: finder.show(path), tone: "place", path: true }];
+  }
+  function note() {
+    const { search, rows } = list();
+    const { folders, done: done2 } = finder.index();
+    const count = (number) => number.toLocaleString("en");
+    const text2 = !search ? plural(rows.length, "item") : done2 ? `${count(search.total)} of ${count(folders)} folders` : "still looking…";
+    return [{ text: text2, tone: "faint" }];
+  }
+  function isMeant() {
+    const { search, best, problem } = list();
+    return !search && best === void 0 && problem === void 0;
+  }
+  function sentence2(item) {
+    if (item === void 0 && !isMeant()) return [];
+    const path = goesTo(item);
+    const verb2 = clone ? isUsed(item) ? "Use the one in" : "Clone into" : item && isNew(item) ? "Create and start in" : "Start in";
+    return [
+      { text: `${verb2} `, tone: "soft" },
+      { text: finder.show(path), path: true },
+      ...clone && clone.session !== basename6(path) ? [dim(" as "), { text: sanitize(clone.session) }] : [],
+      ...layout2 !== void 0 ? [dim(" with "), { text: sanitize(layout2) }] : []
+    ];
+  }
+  function hints() {
+    const back = { keys: "escape", does: "back", keep: 4 };
+    if (list().search) {
+      const tab = { keys: "tab", does: "expand", keep: 3 };
+      return [...written() ? [tab] : [], { keys: "←", does: "clear", keep: 1 }, back];
+    }
+    return [
+      { keys: "← →", does: "out, in", keep: 3 },
+      { keys: "alt+p", does: "places", keep: 2 },
+      { keys: "alt+.", does: state.hidden ? "hide dots" : "hidden", keep: 1 },
+      ...clones ? [{ keys: "alt+g", does: "GitHub", keep: 0 }] : [],
+      back
+    ];
+  }
+  function nothingNew(creation) {
+    const about = (folder) => ({ text: finder.show(folder), tone: "soft", path: true });
+    switch (creation.state) {
+      case "exists":
+        return creation.folder === state.folder ? [dim(`${safe(creation.name)} is already here`)] : [dim(`${safe(creation.name)} is already in `), about(creation.folder)];
+      case "unnamed":
+        return [dim("Name a new one in "), about(creation.folder)];
+      case "nowhere": {
+        const missing = `No \`${safe(creation.typed)}\` folder`;
+        return [dim(creation.name === "" ? missing : `${missing} to create \`${safe(creation.name)}\` in`)];
+      }
+    }
+  }
+  function aboutClone({ repository }, item) {
+    if (item && isNew(item)) {
+      const branches = dim("Every branch you open gets a worktree of its own in it.");
+      return [[dim("New folder for "), { text: sanitize(repository), tone: "soft" }], [dim("")], [branches]];
+    }
+    return isUsed(item) ? [] : [[dim("Clones into "), { text: finder.show(goesTo(item)), tone: "soft", path: true }]];
+  }
+  function subject(item, cut2 = false) {
+    if (item === void 0 && !isMeant()) return void 0;
+    const path = item ? pathOf(item) : state.folder;
+    const fresh = item !== void 0 && isNew(item);
+    return {
+      path,
+      isNew: fresh,
+      cut: cut2,
+      hidden: state.hidden === true,
+      more: clone ? aboutClone(clone, item) : fresh ? [[dim("Created when you choose it")]] : [],
+      enter(name, nth) {
+        go(path);
+        select(list().rows.filter(({ shown }) => shown === name)[nth]);
+      }
+    };
+  }
+  const glanced = /* @__PURE__ */ new Set();
+  let glancesFrom;
+  let unseen = false;
+  function glanceAt(path) {
+    if (!glanced.has(path)) {
+      glancesFrom ??= performance.now();
+      unseen ||= performance.now() - glancesFrom > GLANCES_MS;
+      if (unseen) return void 0;
+      glanced.add(path);
+    }
+    return finder.glance(path);
+  }
+  function view(at) {
+    frame = at;
+    beside = at.rect.columns >= DETAILS_FROM;
+    const item = highlighted();
+    [glancesFrom, unseen] = [void 0, false];
+    pane.draw(at, {
+      rail: rail(),
+      bar: {
+        lead: lead(),
+        note: note(),
+        field: {
+          text: printable(state.text),
+          cursor: state.cursor ?? state.text.length,
+          rest: rest(item),
+          ghost: clone ? "name its folder, or find another place: v/fe" : "find a folder: v/fe, or name a new one"
+        }
+      },
+      body: (pen, area) => drawBody(at, pen, area, item),
+      details: beside ? void 0 : detailsOf(item, at.rect.columns),
+      remark: finder.index().problem,
+      enter: sentence2(item),
+      hints: hints()
+    });
+    if (unseen && done) setImmediate(at.redraw);
+  }
+  function detailsOf(item, columns) {
+    const about = subject(item);
+    const { creation, problem } = list();
+    const facts = about ? preview2.facts(about) : ["Folder", "Git", "Inside"].map((label) => ({ label }));
+    const why = problem !== void 0 ? [{ text: problem, tone: "hot" }] : creation && creation.state !== "new" ? nothingNew(creation) : [];
+    const lines = problem !== void 0 ? 2 : 1;
+    return { of: about?.path, facts, ...inkWidth(why) > lines * (columns - NARROW_REST) && { why } };
+  }
+  function drawBody(at, whole, area, item) {
+    const pen = whole.within(area);
+    const folded2 = list().search ? 1 : 0;
+    fold.to(folded2);
+    if (!beside) {
+      fold.set(folded2);
+      slide.set(0);
+      return drawMiddle(pen, area, item);
+    }
+    const columns = area.columns - 2;
+    const side = Math.max(16, Math.floor(columns * 0.22));
+    const right = columns - side - Math.max(28, Math.floor(columns * 0.38)) - 4;
+    if (travel !== 0) {
+      slide.set(travel * side);
+      slide.to(0);
+      travel = 0;
+    }
+    const x = area.x + Math.round(slide.update(at));
+    const left = Math.round((side + 2) * (1 - fold.update(at))) - 2;
+    if (left > 3) drawSiblings(pen, { ...area, x, columns: left });
+    const middle = { ...area, x: x + left + 2, columns: columns - right - 4 - left };
+    drawMiddle(pen, middle, item);
+    previewArea = { ...area, x: x + columns - right + 2, columns: right - 1 };
+    const about = subject(item, isCut(item, columns, middle.columns - 5));
+    if (about) preview2.draw(pen, previewArea, about);
+  }
+  function isCut(item, bar, row) {
+    if (item && isNew(item)) return widthOf(finder.show(pathOf(item))) + (clone ? 16 : 12) > row;
+    if (item && list().search && widthOf(item.shown) > row) return true;
+    return (item === void 0 || item.from !== void 0) && widthOf(finder.show(state.folder)) > bar - BAR_REST;
+  }
+  function drawSiblings(pen, area) {
+    const { folder } = state;
+    siblings ??= folder === "/" ? [] : childrenOf(dirname5(folder), ({ path }) => path === folder);
+    const here = find(siblings, folder);
+    const scrolled = siblingRows.draw(pen, area, {
+      rows: siblings,
+      at: here ? siblings.indexOf(here) : -1,
+      drawRow({ path, shown }, rect, index) {
+        const on = siblings[index] === here;
+        const bg = on ? pen.look.grey(0.1) : pen.look.ground;
+        pen.fill(rect, bg);
+        const icon = on ? { text: OPEN_ICON, tone: "hot" } : { text: FOLDER_ICON, tone: "faint" };
+        const name = { text: `  ${shown}`, tone: on ? "text" : "dim", bold: on };
+        pen.put(rect.x + 1, rect.y, [icon, name], { bg, width: rect.columns - 2 });
+        if (!on) pen.hit(rect, () => go(path));
+      }
+    });
+    drawThumb(pen, area, scrolled);
+  }
+  function drawMiddle(pen, area, item) {
+    const { search, rows, creation, problem } = list();
+    if (search || creation && !rows.some(isNamed)) {
+      const taken = creation ? drawCreate(pen, area, creation, item) : Math.min(1, area.rows - 1);
+      const gap = area.rows - taken >= LOOSE_FROM3 ? 1 : 0;
+      area = { ...area, y: area.y + taken + gap, rows: area.rows - taken - gap };
+    }
+    listArea = area;
+    if (area.rows <= 0) return;
+    if (rows.length === 0) {
+      const said = problem !== void 0 ? { text: problem, tone: "hot" } : dim(!search ? "No folders in here" : finder.index().done ? "No folder like that" : "Still looking…");
+      const width = area.columns - 2;
+      const lines = wrapLine([said], width).slice(0, area.rows);
+      return lines.forEach((line, row) => pen.put(area.x + 1, area.y + row, line, { width }));
+    }
+    const near = /^(~|\/|\.\.)/.test(state.text.trim()) ? "Folders" : `In ${finder.show(state.folder)}`;
+    const at = item && !isNew(item) ? rows.indexOf(item) : -1;
+    const scrolled = listRows.draw(pen, area, {
+      rows,
+      at,
+      still,
+      ...search && { heading: ({ from }) => from === void 0 ? "Elsewhere" : near },
+      drawRow(row, rect, index) {
+        drawRow(pen, rect, rowInk2(row), index === at);
+        pen.hit(rect, () => select(row, true), { of: row.path, press: () => choose(row) });
+      }
+    });
+    if (!search) drawThumb(pen, area, scrolled);
+  }
+  function rowInk2(row) {
+    const { kind, git: git2, folders = [] } = glanceAt(row.path) ?? {};
+    const name = markMatches([{ text: row.shown, path: true }], row.matched);
+    const opens = folders.some((folder) => state.hidden || !folder.startsWith("."));
+    return {
+      icon: kind ? { text: kind.glyph, hue: kind.hue } : { text: FOLDER_ICON, tone: "dim" },
+      name,
+      note: isThere2(row) ? [dim("already there")] : [{ text: git2?.label ?? "", tone: "branch" }],
+      noteWhole: git2?.kind === "container",
+      ...!list().search && { mark: { text: opens ? "›" : " ", tone: "faint" } }
+    };
+  }
+  function drawCreate(pen, area, creation, item) {
+    if (area.rows <= 1 && item !== creation) return 0;
+    if (creation.state !== "new") {
+      const width = area.columns - 5;
+      const ink = nothingNew(creation);
+      const lines = beside ? wrapLine(layPath(ink), width).slice(0, Math.max(1, area.rows - LIST_LEAST)) : [ink];
+      pen.put(area.x + 1, area.y, [{ text: PLUS_ICON, tone: "faint" }]);
+      lines.forEach((line, row) => pen.put(area.x + 4, area.y + row, line, { width }));
+      return lines.length;
+    }
+    const rect = { ...area, rows: 1 };
+    const path = { text: finder.show(pathOf(creation)), path: true, bold: true };
+    drawRow(pen, rect, {
+      icon: { text: PLUS_ICON, tone: "hot" },
+      name: [{ text: clone ? "Clone into " : "Create ", tone: "soft" }, path],
+      note: [dim("⌥ N")]
+    }, item === creation);
+    pen.hit(rect, () => select(creation, true), { of: pathOf(creation), press: () => choose(creation) });
+    return 1;
+  }
+  return {
+    view,
+    keys,
+    decides: (key2) => goesOut(key2) || matchesShortcut(key2, "right"),
+    open(resolve3) {
+      done = resolve3;
+      change({});
+      const { chosen } = state;
+      if (chosen && isNew(chosen)) {
+        const { creation } = finder.search({ folder: chosen.folder, text: chosen.name });
+        if (creation?.state === "new") state.chosen = creation;
+      }
+      if (looking) return;
+      looking = new AbortController();
+      void finder.look(() => {
+        listed = void 0;
+        if (done) frame?.redraw();
+      }, looking.signal);
+    },
+    close: () => void (done = void 0),
+    leave: () => looking?.abort()
+  };
+}
+function endOfGroup(rows, { from }) {
+  const last = rows.findLastIndex((row) => row.from === void 0 === (from === void 0));
+  return last < 0 ? rows.length : last + 1;
+}
+var find = (rows, path) => rows.find((row) => row.path === path) ?? rows.find((row) => row.path.toLowerCase() === path.toLowerCase());
+function drawThumb(pen, { x, y, columns, rows }, { above, lines }) {
+  if (lines <= rows) return;
+  const size = Math.max(1, Math.round(rows ** 2 / lines));
+  const top = y + Math.round(above / (lines - rows) * (rows - size));
+  for (let row = 0; row < size; row++) pen.put(x + columns, top + row, [{ text: "▕", tone: "faint" }]);
+}
+
+// src/app/hooks/adhoc.ts
+function newDraft({ context: { definitions: { presets }, home } }, request) {
+  const first = request.route === "preset" ? request.presetId : void 0;
+  const starts = first ?? "code";
+  const base = Object.hasOwn(presets, starts) ? presets[starts].base_dir : void 0;
+  return {
+    steps: first === void 0 ? ["folder", "layout", "name"] : ["layout", "folder", "name"],
+    ...first !== void 0 && { presetId: first },
+    folder: { folder: base ?? home, text: "" },
+    name: "",
+    created: /* @__PURE__ */ new Map()
+  };
+}
+async function startAdhoc(app, request) {
+  const draft = request.slot.draft ??= newDraft(app, request);
+  if (Object.keys(app.context.definitions.presets).length > 0) await chooseFolder(app, draft);
+  else await app.explain("No layouts are defined. A folder alone cannot launch a session.");
+  return "back";
+}
+async function chooseFolder(app, draft) {
+  const { definitions: { presets }, home } = app.context;
+  const { steps } = draft;
+  const chosenId = steps[0] === "layout" ? draft.presetId : void 0;
+  const layout2 = chosenId === void 0 ? void 0 : presets[chosenId].label ?? chosenId;
+  const view = viewDraft(app, { presetId: chosenId, asked: steps });
+  const folders = createFolders({
+    context: app.context,
+    state: draft.folder,
+    layout: layout2,
+    clones: layout2 !== void 0,
+    steps: (press) => view.rail("folder", press)
+  });
+  try {
+    for (; ; ) {
+      const chosen = await app.show(folders);
+      if (chosen.key === "alt+g") {
+        await app.hooks.startClone(app, chosenId);
+        continue;
+      }
+      if (chosen.path === void 0) return stepBack(steps, "folder", chosen.key);
+      const source = chosen.create ? create(draft, chosen.create) : resolveSource(chosen.path, "/", home);
+      if (!source.ok) {
+        await app.explain(source.reason);
+        continue;
+      }
+      if (draft.source !== source.path) {
+        draft.source = source.path;
+        draft.name = defaultBaseName(source.path);
+      }
+      const to = chosenId === void 0 ? await chooseLayout(app, draft, source.path) : await enterName(app, draft, source.path, chosenId);
+      if (to !== "folder") return to;
+    }
+  } finally {
+    folders.leave();
+  }
+}
+function create(draft, reviewed) {
+  const made = createDirectory(reviewed);
+  if (made.ok) draft.created.set(made.path, made.identity);
+  return made;
+}
+async function chooseLayout(app, draft, source) {
+  for (; ; ) {
+    const decided = { source, baseName: draft.name, asked: draft.steps };
+    const { key: key2, row } = await app.show(createPresetList(app, { draft: decided, highlight: draft.presetId }));
+    if (key2 !== "enter") return stepBack(draft.steps, "layout", key2);
+    draft.presetId = row.id;
+    const to = await enterName(app, draft, source, row.id);
+    if (to !== "layout") return to;
+  }
+}
+async function enterName(app, draft, sourceDir, presetId) {
+  const { steps: asked } = draft;
+  const heading = `Couldn't launch from ${displayPath(sourceDir)} with layout ${presetId}.`;
+  const created = draft.created.get(sourceDir);
+  for (; ; ) {
+    const { key: key2, query: query2 } = await app.show(createNameField(app, { draft: { source: sourceDir, presetId, asked }, text: draft.name }));
+    draft.name = query2;
+    if (key2 !== "enter") return stepBack(asked, "name", key2);
+    const to = await app.hooks.launch(app, {
+      kind: "adhoc",
+      heading,
+      presetId,
+      sourceDir,
+      baseName: query2,
+      asked,
+      ...created && { created }
+    });
+    if (to !== "back" && to !== "name") return to;
+  }
+}
+
+// src/app/hooks/branches.ts
+async function createWorktree(app, _draft) {
+  await app.explain("Creating a worktree isn't available yet.");
+  return "back";
+}
+
+// src/app/hooks/clone.ts
+async function startClone(app, _presetId) {
+  await app.explain("Cloning isn't available yet.");
+  return "back";
+}
+
+// src/launch/flow.ts
+import { basename as basename8 } from "node:path";
+
+// src/clone/repository.ts
+import {
+  closeSync as closeSync3,
+  constants as fsConstants,
+  fstatSync as fstatSync3,
+  lstatSync as lstatSync5,
+  mkdirSync as mkdirSync3,
+  mkdtempSync,
+  openSync as openSync3,
+  readdirSync as readdirSync2,
+  renameSync as renameSync2,
+  rmSync as rmSync2,
+  rmdirSync as rmdirSync2,
+  statSync as statSync5,
+  unlinkSync as unlinkSync2,
+  writeFileSync as writeFileSync2,
+  writeSync as writeSync2
+} from "node:fs";
+import { basename as basename7, dirname as dirname6, join as join9 } from "node:path";
 
 // src/git/branches.ts
 var GIT_CHILDREN = new Set(`
@@ -11039,7 +11999,7 @@ async function originIdentity(gitDir, signal) {
 async function verifiedBare(source, identity, signal) {
   checkedIdentity(identity);
   const common = await bareCommonDir(source, signal);
-  const checkout2 = join8(source, ".git");
+  const checkout2 = join9(source, ".git");
   if (common === null && !lexists2(checkout2)) {
     throw new Refusal(`Destination is occupied and is not a bare repository: ${displayPath(source)}`);
   }
@@ -11081,7 +12041,7 @@ import {
   unlinkSync as unlinkSync3,
   writeFileSync as writeFileSync3
 } from "node:fs";
-import { dirname as dirname6, join as join9 } from "node:path";
+import { dirname as dirname7, join as join10 } from "node:path";
 import { setTimeout as sleep2 } from "node:timers/promises";
 var POLL_MS = 25;
 var PAYLOAD = "payload.json";
@@ -11135,7 +12095,7 @@ var HeldDirectory2 = class {
   }
   /** The path to use for a file in this directory, right now. Throws a LostDirectory if there's none. */
   at(name) {
-    if (this.#isAt(this.#handle)) return join9(this.#handle, name);
+    if (this.#isAt(this.#handle)) return join10(this.#handle, name);
     throw new LostDirectory(`The job directory was removed or replaced: ${this.path}`);
   }
   /** The text of a file in this directory, or undefined if there's none. */
@@ -11188,7 +12148,7 @@ function startJob(kind, payload, opts) {
   const text2 = encode(payload);
   const unsafe = preparePrivateDirectory(opts.dir, "job");
   if (unsafe !== void 0) throw new Error(unsafe);
-  const directory = new HeldDirectory2(mkdtempSync2(join9(opts.dir, "job-")));
+  const directory = new HeldDirectory2(mkdtempSync2(join10(opts.dir, "job-")));
   let made = false;
   let stderr;
   try {
@@ -11196,7 +12156,7 @@ function startJob(kind, payload, opts) {
     made = true;
     writeFileSync3(directory.at(PAYLOAD), text2, { flag: "wx", mode: 384 });
     stderr = openSync4(directory.at(STDERR), "ax", 384);
-    const child = spawn3(file, [...args, "job", kind, join9(directory.path, PAYLOAD)], {
+    const child = spawn3(file, [...args, "job", kind, join10(directory.path, PAYLOAD)], {
       detached: true,
       stdio: ["ignore", "ignore", stderr],
       env: { ...process.env, [DIRECTORY_ID]: directory.id }
@@ -11207,7 +12167,7 @@ function startJob(kind, payload, opts) {
     const job = { directory, made };
     child.once("exit", (code2, signal) => job.ended = signal ? `signal ${signal}` : `exit ${code2}`);
     child.unref();
-    const resultPath = join9(directory.path, RESULT);
+    const resultPath = join10(directory.path, RESULT);
     jobs.set(resultPath, job);
     return { resultPath, pid: child.pid };
   } catch (error) {
@@ -11223,13 +12183,13 @@ ${left}`);
 function openJob(payloadPath) {
   const expected = process.env[DIRECTORY_ID];
   delete process.env[DIRECTORY_ID];
-  const directory = new HeldDirectory2(dirname6(payloadPath));
+  const directory = new HeldDirectory2(dirname7(payloadPath));
   try {
     if (expected !== void 0 && expected !== directory.id) {
       throw new Error(`The job directory was replaced before the job began, so nothing was requested: ${directory.path}`);
     }
     const payload = JSON.parse(readFileSync3(directory.at(PAYLOAD), "utf8"));
-    const resultPath = join9(directory.path, RESULT);
+    const resultPath = join10(directory.path, RESULT);
     jobs.set(resultPath, { directory, made: expected !== void 0 });
     return { payload, resultPath };
   } catch (error) {
@@ -11250,7 +12210,7 @@ function writeJobResult(resultPath, value) {
   }
 }
 async function waitJob(resultPath, signal, onLeftover) {
-  const job = jobs.get(resultPath) ?? { directory: new HeldDirectory2(dirname6(resultPath)), made: false };
+  const job = jobs.get(resultPath) ?? { directory: new HeldDirectory2(dirname7(resultPath)), made: false };
   const { directory, made } = job;
   try {
     while (true) {
@@ -11586,7 +12546,7 @@ async function attempt(app, request, chosen, created) {
     const leftovers = [];
     const reply = await app.wait({
       hint: [...created ? [created.notice] : [], ...UNKNOWN_CREATION],
-      task: (signal) => create(context, payload, signal, leftovers)
+      task: (signal) => create2(context, payload, signal, leftovers)
     });
     if (reply.dismissed) return { status: "dismissed" };
     if (reply.value.kind === "created") return { status: "accepted", draft, root, session: reply.value, leftovers };
@@ -11595,7 +12555,7 @@ async function attempt(app, request, chosen, created) {
     await release4();
   }
 }
-async function create({ jobs: jobs2 }, payload, signal, leftovers) {
+async function create2({ jobs: jobs2 }, payload, signal, leftovers) {
   let job;
   try {
     job = startJob("launch", payload, jobs2);
@@ -11670,7 +12630,7 @@ async function launchTarget({ source, baseName }, request, chosen, signal) {
     const { choice } = chosen;
     if (choice.kind === "checkout") {
       const { path, target } = await verifySelectedCheckout(source, choice.snapshot, { verifyBare: verifiedBare, signal });
-      const name = validateName(finalSessionName(baseName, basename6(path)), "Final session name");
+      const name = validateName(finalSessionName(baseName, basename8(path)), "Final session name");
       if (!name.ok) throw new Refusal(name.reason);
       return { root: target, name: name.value };
     }
@@ -12100,7 +13060,7 @@ var isTyping = (key2) => MOVES.some((name) => matchesShortcut(key2, name)) || ed
 var isCommand = (key2) => !isTyping(key2) && (key2.ctrl || key2.alt || ["enter", "newline", "escape", "tab"].includes(key2.name));
 function stateWarning({ status, path }) {
   if (status === "damaged") {
-    return [DAMAGED, displayPath(path), `Before replacement, a backup is saved beside it as ${basename7(path)}.damaged.*.`];
+    return [DAMAGED, displayPath(path), `Before replacement, a backup is saved beside it as ${basename9(path)}.damaged.*.`];
   }
   return status === "unreadable" ? [UNREADABLE, displayPath(path)] : [];
 }
@@ -12158,9 +13118,9 @@ function markUnavailable(row, reason) {
 // src/launch/job.ts
 async function runLaunchJob(payload) {
   const job = payload;
-  return job.kind === "create" ? create2(job) : runRex(job.rex, job.args);
+  return job.kind === "create" ? create3(job) : runRex(job.rex, job.args);
 }
-async function create2({ rex, request, origin, presetId, root, state }) {
+async function create3({ rex, request, origin, presetId, root, state }) {
   const reply = classifyCreateReply(await runRex(rex, createArgs(request)), { name: request.label, root });
   if (reply.kind !== "created") return reply;
   const launch2 = { op: "launch", session_id: reply.session_id, origin, preset_id: presetId, root };
