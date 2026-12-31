@@ -2,7 +2,7 @@
 // stand-in rex that answers session.list. The features (src/app/hooks) are replaced by recorders.
 // Covers A13, A34, A35, A42, A44, A48-A51, A54-A63, A74, A78-A80, B15 (the draft's slot) and B21.
 import assert from "node:assert/strict"
-import fs, { mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import fs, { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { test } from "node:test"
 import { setTimeout as sleep } from "node:timers/promises"
@@ -13,9 +13,12 @@ import type { Hooks } from "../../src/app/hooks/index.ts"
 import { createFinder } from "../../src/folders/finder.ts"
 import type { Definitions, Origin, StateDoc } from "../../src/types.ts"
 import { createConfirm } from "../../src/ui/confirm.ts"
+import { createFolders } from "../../src/ui/folders.ts"
 import { createList } from "../../src/ui/list.ts"
 import { createMessage } from "../../src/ui/message.ts"
+import { scratch as scratchHome } from "../support/folders.ts"
 import { ScratchGit } from "../support/git-fixture.ts"
+import { folderOf } from "../support/screen.ts"
 import { sheetOf } from "../support/sheet.ts"
 
 interface Cleanup { after(fn: () => void): void }
@@ -925,6 +928,32 @@ test("clicks, the wheel, what the terminal reports and keys without a use do not
   await go()
   assert.equal(typedIn(screen()), "on")
   assert.deepEqual(results, ["answered"])
+})
+
+test("on the folder screen, text typed during a wait may enter a folder, but no key goes or creates anything", async (t) => {
+  const { home, at, make, context } = scratchHome(t)
+  make("vex/fe/", "vex/web/", "other/")
+  const after = async (type: (launcher: { type: (text: string) => void; press: (...keys: string[]) => void }) => void) => {
+    const { app, go, press, results } = await behindWaits(t, [{}], () => {
+      const folders = createFolders({ context: context(), state: { folder: home, text: "" }, steps: () => [] })
+      t.after(folders.leave)
+      return [folders]
+    })
+    await go()
+    type({ type: app.type, press })
+    await go()
+    await go()
+    assert.deepEqual(results, ["answered"])
+    return folderOf(app)
+  }
+  assert.equal(await after(({ type }) => type("vex/f")), "~/vex/f")
+  assert.equal(await after(({ type, press }) => (type("vr"), press("backspace"), type("ex"))), "~/vex")
+  for (const key of ["left", "backspace"]) {
+    assert.equal(await after(({ type, press }) => (type("vex/"), press(key), type("x"))), "~/vex/", key)
+  }
+  assert.equal(await after(({ type, press }) => (press("down", "right"), type("x"))), "~/")
+  assert.equal(await after(({ type, press }) => (type("new"), press("alt+n"), type("x"))), "~/new")
+  assert.equal(existsSync(at("new")), false)
 })
 
 test("without a wait, a confirmation still takes all keys typed ahead, as any screen but a message", async (t) => {
