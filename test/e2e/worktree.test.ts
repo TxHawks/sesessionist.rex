@@ -64,6 +64,24 @@ test("launches in the chosen checkout's subdirectory, under its name, and record
   fx.assertNoUnsafeCalls()
 })
 
+test("`create` typed while the worktrees are looked up highlights Create worktree…, which waits for an Enter of its own", async (t) => {
+  const { fx, checkout, open, creations } = launcher(t)
+  checkout("review")
+  const app = await open()
+  const reply = fx.hold("list")
+  app.press("enter")
+  await reply.reached()
+  app.write("create\r")
+  await app.waitFor("No session has been requested yet.") // the wait's hint, long after the keys
+  await reply.release()
+  const chooser = (await app.waitFor("Create worktree…")).join("\n")
+  assert.match(chooser, /⚡ +create/)
+  assert.match(chooser, /▎.*Create worktree…/)
+  app.press("enter")
+  await app.waitFor("Which branch?")
+  assert.deepEqual(creations(), [])
+})
+
 test("switches to the session that runs in the chosen checkout, creating nothing", async (t) => {
   const { fx, checkout, writeState, select, creations, readState } = launcher(t)
   const review = checkout("review")

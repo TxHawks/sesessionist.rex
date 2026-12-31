@@ -5766,7 +5766,7 @@ function createLoop(options, columns, rows, clock) {
     ranked.sort((left, right) => (left.tabIndex ?? 0) - (right.tabIndex ?? 0));
     return ranked.concat(all.filter((item) => item.tabIndex === void 0));
   }
-  function targetOf(id) {
+  function targetOf2(id) {
     return frame.focusables.find((item) => item.id === id) ?? frame.focusables.find((item) => item.root === id && !item.disabled);
   }
   function layerTarget(id) {
@@ -5791,7 +5791,7 @@ function createLoop(options, columns, rows, clock) {
     return true;
   }
   function focus(id, reason = "programmatic") {
-    return focusOn(targetOf(id), reason);
+    return focusOn(targetOf2(id), reason);
   }
   function focusComponent(id) {
     return focusOn(frame.focusables.find((item) => item.root === id && !item.disabled), "programmatic");
@@ -6095,7 +6095,7 @@ function createLoop(options, columns, rows, clock) {
       }
       const arrow = ARROWS[mouse2.action];
       if (arrow && !region.disabled) {
-        const owner = region.owner ? targetOf(region.owner) : void 0;
+        const owner = region.owner ? targetOf2(region.owner) : void 0;
         if (region.keys?.(arrowKey(arrow))) {
           frame.redraw();
           return COMPONENT;
@@ -7681,7 +7681,7 @@ function createContext(args, env, argv0) {
 }
 
 // src/app/controller.ts
-import { basename as basename10 } from "node:path";
+import { basename as basename13 } from "node:path";
 import { setImmediate as nextTurn2 } from "node:timers/promises";
 
 // src/catalog/rows.ts
@@ -9205,6 +9205,79 @@ function git(args, opts = {}) {
     child.on("close", () => finish());
   });
 }
+function gitDialog(args) {
+  const child = spawn2("git", args, {
+    cwd: "/",
+    env: gitEnvironment(process.env),
+    detached: true,
+    stdio: ["pipe", "pipe", "ignore"]
+  });
+  let output = "";
+  let closed = false;
+  let wake = () => {
+  };
+  track(child, "SIGTERM");
+  const gone = new Promise((resolve3) => {
+    child.on("exit", () => resolve3());
+    child.on("error", () => {
+      if (child.pid === void 0) resolve3();
+    });
+  });
+  for (const event of ["error", "close"]) child.on(event, () => {
+    closed = true;
+    wake();
+  });
+  child.stdin.on("error", () => {
+  });
+  child.stdout.setEncoding("utf8").on("data", (chunk) => {
+    output += chunk;
+    wake();
+  });
+  let ended;
+  const end = async (now) => {
+    child.stdin.end();
+    let force;
+    let forced = false;
+    const terminate = () => {
+      forced = true;
+      signalGroup(child, "SIGTERM");
+      force = setTimeout(() => signalGroup(child, "SIGKILL"), TERM_MS);
+    };
+    if (now) terminate();
+    else force = setTimeout(terminate, TERM_MS);
+    await gone;
+    clearTimeout(force);
+    if (forced && child.pid !== void 0) await new Promise((resolve3) => afterGroup(child, resolve3));
+    untrack(child);
+    child.stdout.destroy();
+  };
+  return {
+    send: (text2) => void child.stdin.write(text2),
+    async answers(reply, timeoutMs, signal) {
+      let given = false;
+      const giveUp = () => {
+        given = true;
+        wake();
+      };
+      const timer = setTimeout(giveUp, timeoutMs);
+      signal?.addEventListener("abort", giveUp);
+      try {
+        while (output.length < reply.length && !closed && !given && !signal?.aborted) {
+          await new Promise((resolve3) => {
+            wake = resolve3;
+          });
+        }
+      } finally {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", giveUp);
+      }
+      if (!output.startsWith(reply)) return false;
+      output = output.slice(reply.length);
+      return true;
+    },
+    end: (now = false) => ended ??= end(now)
+  };
+}
 function display(text2) {
   return text2.replace(/[\x00-\x1f\x7f-\x9f]/g, " ").toWellFormed();
 }
@@ -9305,12 +9378,12 @@ function markMatches(line, offsets = /* @__PURE__ */ new Set()) {
   for (const span of line) {
     for (let at = 0; at < span.text.length; ) {
       const end = clusterEnd(clusterAt(span.text, at));
-      let matched2 = false;
-      for (let unit = at; unit < end; unit++) matched2 ||= offsets.has(start + unit);
+      let matched3 = false;
+      for (let unit = at; unit < end; unit++) matched3 ||= offsets.has(start + unit);
       const text2 = span.text.slice(at, end);
       const last = marked.at(-1);
-      if (at > 0 && last.matched === (matched2 || void 0)) last.text += text2;
-      else marked.push({ ...span, text: text2, ...matched2 && { matched: matched2 } });
+      if (at > 0 && last.matched === (matched3 || void 0)) last.text += text2;
+      else marked.push({ ...span, text: text2, ...matched3 && { matched: matched3 } });
       at = end;
     }
     start += span.text.length;
@@ -9367,8 +9440,8 @@ function createPen(frame, hits) {
   return penIn(frame, hits, lookOf(frame.background), frame.rect, frame.rect.columns);
 }
 function penIn(frame, hits, look, bounds, edge) {
-  const colour = ({ tone = "text", hue, matched: matched2, faded }, bg, picked) => {
-    if (matched2) return look.match;
+  const colour = ({ tone = "text", hue, matched: matched3, faded }, bg, picked) => {
+    if (matched3) return look.match;
     const shown = hue !== void 0 ? look.hue(hue) : look[picked ? PICKED[tone] ?? tone : tone];
     return faded ? mix(shown, bg, 0.4) : shown;
   };
@@ -10420,9 +10493,9 @@ async function describe(source, sessionRoot, signal, show = display) {
 var NO_CHECKOUTS = "no checkout worktrees; choose first worktree or open directly";
 var CHOSEN_AFTER = "chosen after Enter";
 var UNAVAILABLE = "Unavailable: ";
-function enterMeans(preview2) {
-  if (preview2.startsWith(UNAVAILABLE)) return "refused";
-  return preview2 === NO_CHECKOUTS || preview2.startsWith(CHOSEN_AFTER) ? "choice" : void 0;
+function enterMeans(preview3) {
+  if (preview3.startsWith(UNAVAILABLE)) return "refused";
+  return preview3 === NO_CHECKOUTS || preview3.startsWith(CHOSEN_AFTER) ? "choice" : void 0;
 }
 async function preview(source, sessionRoot, signal, show = display) {
   if (sessionRoot !== void 0) return await describe(source, sessionRoot, signal, show) ?? "—";
@@ -10720,7 +10793,7 @@ function layoutInk(id, { label = id, tabs }) {
   const [name, shownId] = [sanitize(label), sanitize(id)];
   return [{ text: name, tone: "layout" }, { text: `${name === shownId ? "" : ` (${shownId})`}  ${layoutSize(tabs)}`, tone: "dim" }];
 }
-function createWorktreeLine(preview2, redraw) {
+function createWorktreeLine(preview3, redraw) {
   let row;
   let text2 = "";
   let request;
@@ -10741,7 +10814,7 @@ function createWorktreeLine(preview2, redraw) {
       text2 = "…";
       const mine = request = new AbortController();
       const { source, root } = next.worktree;
-      preview2(source, root, mine.signal).catch(() => "—").then((answer) => {
+      preview3(source, root, mine.signal).catch(() => "—").then((answer) => {
         if (mine.signal.aborted) return;
         request = void 0;
         text2 = answer || "—";
@@ -10893,8 +10966,8 @@ function sentence({ row, git: git2, preset: preset2, shortPath }) {
   const start = verb(enter === "refused" ? "Try to start " : "Start ");
   return [start, name, word("in"), { text: shortPath(row.folder ?? row.path ?? ""), path: true }, ...layout2];
 }
-function createCatalogLook({ definitions, git: git2, preview: preview2, redraw, shortPath, warning }) {
-  const worktree = createWorktreeLine(preview2, redraw);
+function createCatalogLook({ definitions, git: git2, preview: preview3, redraw, shortPath, warning }) {
+  const worktree = createWorktreeLine(preview3, redraw);
   const glance = ({ folder }) => folder === void 0 ? void 0 : git2(folder);
   return {
     row: (row, query2) => rowInk(row, query2, glance(row)),
@@ -11058,6 +11131,7 @@ function stepBack(steps, now, key2) {
 }
 
 // src/ui/draft.ts
+var wayBack = (key2) => key2 === "escape" ? "back" : key2;
 var STEP_NAMES = {
   repository: "Repository",
   folder: "Folder",
@@ -11155,16 +11229,16 @@ function createPresetList(app, { draft, highlight }) {
   const { presets } = app.context.definitions;
   const view = viewDraft(app, draft);
   const rows = presetRows2(presets);
-  const matched2 = ({ name, shownId = "" }, query2) => matchPositions([name, shownId], query2);
+  const matched3 = ({ name, shownId = "" }, query2) => matchPositions([name, shownId], query2);
   return createList({
     ghost: () => "Which layout?",
-    rows: (query2) => rows.filter((row) => matched2(row, query2) !== void 0),
+    rows: (query2) => rows.filter((row) => matched3(row, query2) !== void 0),
     rowKey: ({ id }) => id,
     ...highlight !== void 0 && { highlight },
     shortcuts: ["escape"],
     frame: {
       row(row, query2) {
-        const [inName, inId] = matched2(row, query2) ?? [];
+        const [inName, inId] = matched3(row, query2) ?? [];
         const { name, shownId } = row;
         const size = { text: layoutSize(presets[row.id].tabs), tone: "dim" };
         return {
@@ -11343,7 +11417,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
   const finder = createFinder(context);
   const editing3 = createTextEditing();
   const pane = createFrame2();
-  const preview2 = createPreview(finder, home);
+  const preview3 = createPreview(finder, home);
   const [listRows, siblingRows] = [createRows(), createRows()];
   let done;
   let looking;
@@ -11477,7 +11551,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
       const { x, y, rows } = previewArea;
       const over = mouse2 !== void 0 && mouse2.x >= x && mouse2.y >= y && mouse2.y < y + rows;
       const by = is("shift+down") ? 1 : is("shift+up") ? -1 : over ? wheel : 0;
-      if (by !== 0) return preview2.scroll(by), true;
+      if (by !== 0) return preview3.scroll(by), true;
     }
     if (pane.keys(key2)) return true;
     if (mouse2) {
@@ -11659,7 +11733,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
   function detailsOf(item, columns) {
     const about = subject(item);
     const { creation, problem } = list();
-    const facts = about ? preview2.facts(about) : ["Folder", "Git", "Inside"].map((label) => ({ label }));
+    const facts = about ? preview3.facts(about) : ["Folder", "Git", "Inside"].map((label) => ({ label }));
     const why = problem !== void 0 ? [{ text: problem, tone: "hot" }] : creation && creation.state !== "new" ? nothingNew(creation) : [];
     const lines = problem !== void 0 ? 2 : 1;
     return { of: about?.path, facts, ...inkWidth(why) > lines * (columns - NARROW_REST) && { why } };
@@ -11688,7 +11762,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
     drawMiddle(pen, middle, item);
     previewArea = { ...area, x: x + columns - right + 2, columns: right - 1 };
     const about = subject(item, isCut(item, columns, middle.columns - 5));
-    if (about) preview2.draw(pen, previewArea, about);
+    if (about) preview3.draw(pen, previewArea, about);
   }
   function isCut(item, bar, row) {
     if (item && isNew(item)) return widthOf(finder.show(pathOf(item))) + (clone ? 16 : 12) > row;
@@ -11737,13 +11811,13 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
       still,
       ...search && { heading: ({ from }) => from === void 0 ? "Elsewhere" : near },
       drawRow(row, rect, index) {
-        drawRow(pen, rect, rowInk3(row), index === at);
+        drawRow(pen, rect, rowInk4(row), index === at);
         pen.hit(rect, () => select(row, true), { of: row.path, press: () => choose(row) });
       }
     });
     if (!search) drawThumb(pen, area, scrolled);
   }
-  function rowInk3(row) {
+  function rowInk4(row) {
     const { kind, git: git2, folders = [] } = glanceAt(row.path) ?? {};
     const name = markMatches([{ text: row.shown, path: true }], row.matched);
     const opens = folders.some((folder) => state.hidden || !folder.startsWith("."));
@@ -11902,40 +11976,10 @@ async function enterName(app, draft, sourceDir, presetId) {
   }
 }
 
-// src/app/hooks/branches.ts
-async function createWorktree(app, _draft) {
-  await app.explain("Creating a worktree isn't available yet.");
-  return "back";
-}
-
-// src/app/hooks/clone.ts
-async function startClone(app, _presetId) {
-  await app.explain("Cloning isn't available yet.");
-  return "back";
-}
-
-// src/launch/flow.ts
-import { basename as basename9 } from "node:path";
-
-// src/clone/repository.ts
-import {
-  closeSync as closeSync3,
-  constants as fsConstants,
-  fstatSync as fstatSync3,
-  lstatSync as lstatSync5,
-  mkdirSync as mkdirSync3,
-  mkdtempSync,
-  openSync as openSync3,
-  readdirSync as readdirSync2,
-  renameSync as renameSync2,
-  rmSync as rmSync2,
-  rmdirSync as rmdirSync2,
-  statSync as statSync5,
-  unlinkSync as unlinkSync2,
-  writeFileSync as writeFileSync2,
-  writeSync as writeSync2
-} from "node:fs";
-import { basename as basename8, dirname as dirname6, join as join9 } from "node:path";
+// src/git/branches.ts
+import { isUtf8 as isUtf82 } from "node:buffer";
+import { lstatSync as lstatSync5 } from "node:fs";
+import { basename as basename8, join as join9 } from "node:path";
 
 // src/worktrees/choices.ts
 import { basename as basename7 } from "node:path";
@@ -12014,6 +12058,142 @@ function chooserRows(destinations, baseName, associations, running, source) {
 }
 
 // src/git/branches.ts
+var HEADS2 = "refs/heads/";
+var ORIGIN = "refs/remotes/origin/";
+var TRACKING_NOTE = "Origin's fetch configuration stays unchanged. It does not map this branch to its origin ref, so plain Git @{upstream} may not resolve.";
+var ChildNameConflict = class extends Refusal {
+  name = "ChildNameConflict";
+};
+var PreflightRefused = class extends Refusal {
+  name = "PreflightRefused";
+};
+var RefChanged = class extends Refusal {
+  name = "RefChanged";
+};
+var RefUnconfirmed = class extends Refusal {
+  name = "RefUnconfirmed";
+};
+async function branchTips(common, opts = {}) {
+  const gitDir = "--git-dir=" + common;
+  const { stdoutBytes } = await gitChecked([
+    gitDir,
+    "for-each-ref",
+    "--format=%(refname)%00%(symref)%00%(objecttype)%00%(objectname)%00%(committerdate:unix)%00%(contents:subject)",
+    HEADS2,
+    ...opts.localOnly ? [] : [ORIGIN]
+  ], { signal: opts.signal });
+  const local = /* @__PURE__ */ new Map();
+  const remote = /* @__PURE__ */ new Map();
+  let defaultBranch = "";
+  for (const line of stdoutBytes.toString("latin1").split("\n")) {
+    if (!line) continue;
+    const [rawRef, rawSymref, type, oid, date, subject] = line.split("\0");
+    const refBytes = Buffer.from(rawRef, "latin1");
+    const ref = refBytes.toString("utf8");
+    if (ref === ORIGIN + "HEAD" && rawSymref) {
+      const target = Buffer.from(rawSymref, "latin1").toString("utf8");
+      if (target.startsWith(ORIGIN)) defaultBranch = target.slice(ORIGIN.length);
+      continue;
+    }
+    const isLocal = ref.startsWith(HEADS2);
+    const name = ref.slice((isLocal ? HEADS2 : ORIGIN).length);
+    let reason = "";
+    if (rawSymref) reason = "Symbolic ref, not an independent branch.";
+    else if (type !== "commit") reason = "Ref does not point to a commit.";
+    else if (name === "HEAD" || name.startsWith("-")) reason = "Not a usable checkout branch name.";
+    else if (!isUtf82(refBytes)) reason = "Its name is not valid UTF-8.";
+    (isLocal ? local : remote).set(
+      name,
+      { oid, date: Number(date) || 0, subject: Buffer.from(subject, "latin1").toString("utf8"), reason }
+    );
+  }
+  if (!defaultBranch) {
+    try {
+      const head = (await gitChecked([gitDir, "symbolic-ref", "--quiet", "HEAD"], { signal: opts.signal })).stdout;
+      if (head.startsWith(HEADS2)) defaultBranch = head.slice(HEADS2.length).replace(/\n$/, "");
+    } catch (error) {
+      if (!(error instanceof Refusal)) throw error;
+    }
+  }
+  return { local, remote, defaultBranch };
+}
+async function exactRef(common, ref, signal) {
+  const gitDir = "--git-dir=" + common;
+  const listed = await gitChecked(
+    [gitDir, "for-each-ref", "--format=%(refname)%00%(symref)%00%(objectname)", ref],
+    { signal }
+  );
+  for (const line of listed.stdout.split("\n")) {
+    const [path, symref, oid] = line.split("\0");
+    if (path !== ref || oid === void 0) continue;
+    if (!symref) {
+      try {
+        const type = (await gitChecked([gitDir, "cat-file", "-t", oid], { signal })).stdout;
+        if (type === "commit\n") return { oid, date: 0, reason: "" };
+      } catch (error) {
+        if (!(error instanceof Refusal)) throw error;
+      }
+    }
+    return { oid, date: 0, reason: "not an independent, locally available commit ref" };
+  }
+  return null;
+}
+async function fetchSpecs(common, signal) {
+  try {
+    const { stdout } = await gitChecked(
+      ["--git-dir=" + common, "config", "--null", "--get-all", "remote.origin.fetch"],
+      { signal }
+    );
+    return stdout.split("\0").slice(0, -1);
+  } catch (error) {
+    if (error instanceof Refusal) return [];
+    throw error;
+  }
+}
+function mapRef(ref, pattern, replacement) {
+  const star = pattern.indexOf("*");
+  if (star < 0) return ref === pattern ? replacement : null;
+  const prefix = pattern.slice(0, star);
+  const suffix2 = pattern.slice(star + 1);
+  if (ref.length < prefix.length + suffix2.length || !ref.startsWith(prefix) || !ref.endsWith(suffix2)) return null;
+  return replacement.replaceAll("*", () => ref.slice(prefix.length, ref.length - suffix2.length));
+}
+function originMapping(name, specs, opts = {}) {
+  const head = HEADS2 + name;
+  let mapped = null;
+  for (const spec of specs) {
+    const refs = spec.replace(/^[+^]+/, "");
+    const colon = refs.indexOf(":");
+    let from = colon < 0 ? refs : refs.slice(0, colon);
+    const to = colon < 0 ? "" : refs.slice(colon + 1);
+    if (opts.allowShorthand && (from === name || from === "heads/" + name) && !from.startsWith("refs/")) from = head;
+    const stored = mapRef(head, from, to);
+    if (stored === null) continue;
+    if (spec.startsWith("^")) return null;
+    if (stored) mapped ??= stored;
+  }
+  return mapped;
+}
+function byCodePoint(a, b) {
+  return Buffer.compare(Buffer.from(a), Buffer.from(b));
+}
+function branchDirectories(names) {
+  const directories = /* @__PURE__ */ new Map();
+  for (const name of [...names].sort(byCodePoint)) {
+    for (let slash = name.indexOf("/"); slash >= 0; slash = name.indexOf("/", slash + 1)) {
+      const directory = name.slice(0, slash);
+      if (!directories.has(directory)) directories.set(directory, name);
+    }
+  }
+  return directories;
+}
+function refConflict(name, local, directories) {
+  for (let slash = name.indexOf("/"); slash >= 0; slash = name.indexOf("/", slash + 1)) {
+    if (local.has(name.slice(0, slash))) return name.slice(0, slash);
+  }
+  return directories.get(name);
+}
+var checkoutName = (branch) => branch.replaceAll("/", "-");
 var GIT_CHILDREN = new Set(`
   branches common commondir config config.worktree description gitdir HEAD hooks index info
   logs modules objects packed-refs packed-refs.new refs reftable remotes shallow worktrees
@@ -12025,6 +12205,24 @@ var GIT_CHILDREN = new Set(`
   ADD_EDIT.patch COMMIT_EDITMSG EDIT_DESCRIPTION MERGE_MODE MERGE_MSG MERGE_RR NOTES_EDITMSG
   NOTES_MERGE_PARTIAL NOTES_MERGE_REF NOTES_MERGE_WORKTREE SQUASH_MSG TAG_EDITMSG
 `.toLowerCase().trim().split(/\s+/));
+var HFS_IGNORABLE = /[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/g;
+function unusedChild(container, common, child) {
+  if (child === "" || child === "." || child === ".." || /[/\0]/.test(child)) {
+    throw new ChildNameConflict("Enter one unused child directory name (not a path).");
+  }
+  const folded2 = foldCase(child).replace(HFS_IGNORABLE, "");
+  if (folded2 === ".git" || container === common && (GIT_CHILDREN.has(folded2) || folded2.endsWith(".lock") || folded2.startsWith("sharedindex."))) {
+    throw new ChildNameConflict(`Directory name reserved for Git: ${child}`);
+  }
+  const path = join9(container, child);
+  try {
+    lstatSync5(path);
+  } catch (error) {
+    if (error.code === "ENOENT") return path;
+    throw new Refusal(`Couldn't check ${path}: ${error.message}`);
+  }
+  throw new ChildNameConflict(`Path already exists: ${path}`);
+}
 async function localRepository(source, expected, signal) {
   const context = await worktreeSource(source, signal);
   if (context === null) throw new Refusal(`Source no longer identifies a bare repository: ${source}`);
@@ -12037,8 +12235,233 @@ async function localRepository(source, expected, signal) {
   }
   return { container, common, identity, relative, ...selectedCheckout === void 0 ? {} : { selectedCheckout } };
 }
+function checkoutsByBranch(checkouts) {
+  const byBranch = /* @__PURE__ */ new Map();
+  const several = /* @__PURE__ */ new Set();
+  for (const checkout2 of checkouts) {
+    if (checkout2.branch === void 0) continue;
+    const known = byBranch.get(checkout2.branch);
+    if (known) several.add(checkout2.branch);
+    if (!known?.usable) byBranch.set(checkout2.branch, checkout2);
+  }
+  return { byBranch, several };
+}
+async function branchRows(opts) {
+  const { container, common, relative = ".", signal } = opts;
+  const localOnly = opts.scope === "local";
+  const { local, remote, defaultBranch } = await branchTips(common, { localOnly, signal });
+  const { byBranch, several } = checkoutsByBranch(await registeredCheckouts(common, signal));
+  const tips = new Map([...remote, ...local]);
+  const specs = [...remote.keys()].some((name) => !local.has(name)) ? await fetchSpecs(common, signal) : [];
+  const directories = branchDirectories(local.keys());
+  const ordered = [...tips].sort(([a, tipA], [b, tipB]) => Number(b === defaultBranch) - Number(a === defaultBranch) || tipB.date - tipA.date || byCodePoint(a, b));
+  return ordered.map(([name, tip]) => {
+    const remoteOnly = !local.has(name);
+    const notes = name === defaultBranch ? ["Default branch"] : [];
+    const cached = remote.get(name);
+    if (cached) {
+      const label = (opts.fresh?.has(ORIGIN + name) ? "" : "Last known (cached) ") + "origin/" + name;
+      notes.push(!remoteOnly && tip.oid !== cached.oid ? `Local tip differs from ${label}; keeping local branch as-is` : label);
+    } else {
+      notes.push("Local branch");
+    }
+    const checkout2 = byBranch.get(name);
+    const path = checkout2 && !(localOnly && several.has(name)) ? checkout2.path : join9(container, checkoutName(name));
+    let existing;
+    let unavailable = "";
+    if (localOnly && several.has(name)) {
+      unavailable = "Multiple checkouts are registered on this branch. Choose a checkout by path instead.";
+    } else if (checkout2) {
+      if (checkout2.usable && !remoteOnly) existing = checkout2;
+      else unavailable = checkout2.reason ?? "Branch already has an unborn checkout";
+    } else if (tip.reason) {
+      unavailable = tip.reason;
+    } else if (remoteOnly) {
+      const conflict = refConflict(name, local, directories);
+      if (conflict !== void 0) unavailable = `Local branch name conflicts with ${conflict}`;
+    }
+    if (unavailable) {
+      notes.push(unavailable);
+    } else if (existing) {
+      notes.push(`has a worktree${existing.notes}`);
+    } else {
+      if (remoteOnly) notes.push("Create local tracking branch");
+      try {
+        unusedChild(container, common, basename8(path));
+      } catch (error) {
+        if (!(error instanceof Refusal)) throw error;
+        notes.push(`${error.message}; edit the directory name`);
+      }
+    }
+    const detail = display(notes.join(" · "));
+    const row = {
+      name,
+      path,
+      detail,
+      kind: remoteOnly ? "remote" : "local",
+      tip: tip.oid,
+      date: tip.date,
+      subject: tip.subject ?? "",
+      target: join9(path, relative),
+      trackingNote: remoteOnly && originMapping(name, specs) !== ORIGIN + name ? TRACKING_NOTE : "",
+      sessionName: display(finalSessionName(opts.baseName, basename8(path)).trim())
+    };
+    if (unavailable) return { ...row, choice: checkoutChoice({ path, target: row.target, reason: detail }, opts.roots) };
+    if (!existing) return { ...row, choice: { action: "create", label: "Create worktree…" } };
+    const dest = destination(existing, relative);
+    const choice = checkoutChoice(dest, opts.roots);
+    const bound = {
+      ...row,
+      target: dest.target,
+      choice: choice.action === "launch" ? { ...choice, label: "Use existing worktree" } : choice
+    };
+    if (choice.action === "unavailable") return bound;
+    return { ...bound, snapshot: {
+      ...destinationSnapshot(dest, { bindBranch: true }),
+      [localOnly ? "localRepository" : "cloneRepository"]: opts.identity
+    } };
+  });
+}
+async function listLocalBranches(source, opts) {
+  const { container, common, identity, relative } = await localRepository(source, opts.identity, opts.signal);
+  const rows = await branchRows({
+    container,
+    common,
+    identity,
+    relative,
+    scope: "local",
+    baseName: opts.baseName,
+    roots: opts.roots,
+    signal: opts.signal
+  });
+  return { container, relative, identity, rows, notice: rows.length > 0 ? "" : "No existing local branches." };
+}
+async function creationRow(at, name, kind, signal) {
+  const rows = await branchRows({ ...at, identity: "", baseName: "", roots: /* @__PURE__ */ new Map(), signal });
+  const row = rows.find((candidate) => candidate.name === name);
+  if (!row) throw new Refusal(`Branch no longer exists: ${name}`);
+  if (kind !== void 0 && row.kind !== kind) {
+    throw new Refusal(`Branch changed since selection: ${name} is now ${row.kind}`);
+  }
+  if (row.choice.action !== "create") throw new Refusal(`Cannot create this checkout: ${row.detail} · ${row.path}`);
+  return row;
+}
+async function configuration(gitDir, opts) {
+  const at = gitDir === void 0 ? [] : [gitDir];
+  const { stdoutBytes } = await gitChecked([...at, "config", "--null", "--list"], opts);
+  return new Map(stdoutBytes.toString("latin1").split("\0").map((entry2) => {
+    const end = entry2.indexOf("\n");
+    return end < 0 ? [entry2, ""] : [entry2.slice(0, end), entry2.slice(end + 1)];
+  }));
+}
+function overrides(config, kind, needs, settings) {
+  const options = /* @__PURE__ */ new Set();
+  for (const [rawKey, value] of config) {
+    const bytes = Buffer.from(rawKey, "latin1");
+    const key2 = bytes.toString("utf8");
+    const section = key2.slice(0, key2.lastIndexOf("."));
+    if (!section.startsWith(kind + ".") || !needs(key2.slice(section.length + 1), value)) continue;
+    if (!isUtf82(bytes)) throw new Refusal(`Can't disable a Git ${kind} whose name is not valid UTF-8.`);
+    for (const [setting, name] of Object.entries(settings)) options.add(`--config-env=${section}.${setting}=${CONFIG_ENV[name]}`);
+  }
+  return [...options].sort();
+}
+function hookless(config) {
+  return ["-c", "core.hooksPath=/dev/null", ...overrides(config, "hook", (setting) => setting === "event", { enabled: "false" })];
+}
+async function noHooks(gitDir, opts = {}) {
+  return hookless(await configuration(gitDir, opts));
+}
+async function localWriteOptions(gitDir, opts = {}) {
+  const config = await configuration(gitDir, opts);
+  return [
+    ...hookless(config),
+    "-c",
+    "core.fsmonitor=false",
+    "-c",
+    "submodule.recurse=false",
+    ...overrides(
+      config,
+      "filter",
+      (setting, value) => (setting === "smudge" || setting === "process") && value !== "",
+      { process: "empty", smudge: "empty", required: "true" }
+    )
+  ];
+}
+async function createBranch(common, name, commit, signal) {
+  const gitDir = "--git-dir=" + common;
+  await gitChecked([
+    ...await noHooks(gitDir, { signal }),
+    gitDir,
+    "update-ref",
+    "--no-deref",
+    HEADS2 + name,
+    commit,
+    "0".repeat(commit.length)
+  ], { signal });
+}
+var REPLY_MS = 3e4;
+var CANCELLED_REPLY_MS = 1e3;
+async function withLockedRef(common, ref, change, body, signal) {
+  const gitDir = "--git-dir=" + common;
+  const options = await noHooks(gitDir, { signal });
+  signal?.throwIfAborted();
+  const transaction = gitDialog([...options, gitDir, "update-ref", "--no-deref", "--stdin", "-z"]);
+  const refused2 = () => new RefChanged(`Ref changed or could not be locked: ${ref}`);
+  let stalled = false;
+  try {
+    const command = "verify" in change ? [`verify ${ref}`, change.verify] : [`update ${ref}`, change.update, change.from];
+    transaction.send(["start", ...command, "prepare", ""].join("\0"));
+    if (!await transaction.answers("start: ok\nprepare: ok\n", REPLY_MS, signal)) {
+      stalled = true;
+      signal?.throwIfAborted();
+      throw refused2();
+    }
+    if ((await exactRef(common, ref, signal))?.reason) throw refused2();
+    const result = await body();
+    signal?.throwIfAborted();
+    transaction.send("commit\0");
+    const committed = "commit: ok\n";
+    if (await transaction.answers(committed, REPLY_MS, signal) || signal?.aborted && await transaction.answers(committed, CANCELLED_REPLY_MS)) return result;
+    stalled = true;
+    await transaction.end(true);
+    if ("update" in change && await isAt(common, ref, change.update)) return result;
+    signal?.throwIfAborted();
+    throw new Refusal(`Could not complete the ref transaction for ${ref}`);
+  } finally {
+    await transaction.end(stalled || signal?.aborted);
+  }
+}
+async function isAt(common, ref, commit) {
+  try {
+    return (await exactRef(common, ref, AbortSignal.timeout(REPLY_MS)))?.oid === commit;
+  } catch {
+    throw new RefUnconfirmed(`Git didn't confirm the change of ${ref}; it may have been made.`);
+  }
+}
+
+// src/ui/branches.ts
+import { basename as basename11, join as join13 } from "node:path";
 
 // src/clone/repository.ts
+import {
+  closeSync as closeSync3,
+  constants as fsConstants,
+  fstatSync as fstatSync3,
+  lstatSync as lstatSync6,
+  mkdirSync as mkdirSync3,
+  mkdtempSync,
+  openSync as openSync3,
+  readdirSync as readdirSync2,
+  renameSync as renameSync2,
+  rmSync as rmSync2,
+  rmdirSync as rmdirSync2,
+  statSync as statSync5,
+  unlinkSync as unlinkSync2,
+  writeFileSync as writeFileSync2,
+  writeSync as writeSync2
+} from "node:fs";
+import { basename as basename9, dirname as dirname6, join as join10 } from "node:path";
 var ORIGIN_TIMEOUT_MS = 1e4;
 var GITHUB = /^(?:https:\/\/github\.com(?::443)?\/|ssh:\/\/git@github\.com(?::22)?\/|git@github\.com:)/i;
 var NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*\/([A-Za-z0-9_.-]+)$/;
@@ -12053,7 +12476,7 @@ function identityOf(address) {
   return checkedIdentity(address.replace(GITHUB, "").replace(/\/$/, "").replace(/\.git$/, ""));
 }
 function entry(path) {
-  return lstatSync5(path, { bigint: true, throwIfNoEntry: false });
+  return lstatSync6(path, { bigint: true, throwIfNoEntry: false });
 }
 function lexists2(path) {
   try {
@@ -12086,7 +12509,7 @@ async function originIdentity(gitDir, signal) {
 async function verifiedBare(source, identity, signal) {
   checkedIdentity(identity);
   const common = await bareCommonDir(source, signal);
-  const checkout2 = join9(source, ".git");
+  const checkout2 = join10(source, ".git");
   if (common === null && !lexists2(checkout2)) {
     throw new Refusal(`Destination is occupied and is not a bare repository: ${displayPath(source)}`);
   }
@@ -12100,7 +12523,212 @@ async function verifiedBare(source, identity, signal) {
   return common;
 }
 
+// src/git/origin.ts
+import { mkdtempSync as mkdtempSync2, readFileSync as readFileSync3, readdirSync as readdirSync3, rmSync as rmSync3, writeFileSync as writeFileSync3 } from "node:fs";
+import { basename as basename10, join as join12 } from "node:path";
+
 // src/git/worktree-create.ts
+import { spawnSync as spawnSync2 } from "node:child_process";
+import { closeSync as closeSync4, constants as constants6, fstatSync as fstatSync4, lstatSync as lstatSync7, mkdirSync as mkdirSync4, openSync as openSync4, rmdirSync as rmdirSync3, statSync as statSync6 } from "node:fs";
+import { join as join11 } from "node:path";
+var Reservation = class {
+  path;
+  #fd;
+  #info;
+  /** Create path. Git accepts an existing empty directory, so claiming the name ourselves makes a race a conflict. */
+  constructor(path) {
+    this.path = path;
+    try {
+      mkdirSync4(path);
+    } catch (error) {
+      if (error.code === "EEXIST") throw new ChildNameConflict(`Path already exists: ${path}`);
+      throw new Refusal(`Couldn't create ${path}: ${error.message}`);
+    }
+    try {
+      this.#fd = openSync4(path, constants6.O_RDONLY | constants6.O_DIRECTORY | constants6.O_NOFOLLOW);
+    } catch (error) {
+      throw new Refusal(`Couldn't open ${path}: ${error.message}`);
+    }
+    this.#info = fstatSync4(this.#fd, { bigint: true });
+  }
+  #is(info) {
+    return info !== void 0 && info.dev === this.#info.dev && info.ino === this.#info.ino;
+  }
+  /** Whether path still names this directory. */
+  get inPlace() {
+    return this.#is(lstatSync7(this.path, { bigint: true, throwIfNoEntry: false }));
+  }
+  assertInPlace() {
+    if (!this.inPlace) throw new Refusal(`Prepared checkout was replaced: ${this.path}`);
+  }
+  /** A path to the directory itself, even after a move. (Node has no fchdir.) Some file systems don't have one. */
+  get handle() {
+    const handle = process.platform === "darwin" ? `/.vol/${this.#info.dev}/${this.#info.ino}` : `/proc/${process.pid}/fd/${this.#fd}`;
+    try {
+      if (this.#is(statSync6(handle, { bigint: true }))) return handle;
+    } catch {
+    }
+    return void 0;
+  }
+  /** Options that run Git in the directory itself; without a handle, Git refuses to run once `path` is another one. */
+  get inside() {
+    const { handle } = this;
+    return handle === void 0 ? { cwd: this.path, cwdIdentity: `${this.#info.dev}:${this.#info.ino}` } : { cwd: handle };
+  }
+  /** Whether Git has made the directory a checkout, as far as it can still be reached. */
+  get isCheckout() {
+    const { handle } = this;
+    try {
+      return (handle !== void 0 || this.inPlace) && lstatSync7(join11(handle ?? this.path, ".git"), { throwIfNoEntry: false }) !== void 0;
+    } catch {
+      return false;
+    }
+  }
+  /** Where the directory is now, if Git has made it a checkout; else undefined. */
+  checkoutLeft() {
+    if (!this.isCheckout) return void 0;
+    const cwd = this.handle ?? this.path;
+    const { status, stdout } = spawnSync2("/bin/pwd", ["-P"], { cwd, encoding: "utf8" });
+    return status === 0 ? stdout.replace(/\n$/, "") : this.path;
+  }
+  /** Remove the directory if it's still ours and empty. */
+  discard() {
+    try {
+      if (this.inPlace) rmdirSync3(this.path);
+    } catch {
+    }
+  }
+  close() {
+    closeSync4(this.#fd);
+  }
+};
+async function withReservedChild(path, body) {
+  const reservation = new Reservation(path);
+  try {
+    return await body(reservation);
+  } catch (error) {
+    if (error instanceof Refusal) {
+      const left = reservation.checkoutLeft();
+      if (left !== void 0) throw new Refusal(`${error.message}
+Checkout worktree left at ${left}`, { cause: error });
+    }
+    reservation.discard();
+    throw error;
+  } finally {
+    reservation.close();
+  }
+}
+async function requireComponent(common, tip, relative, branch, signal) {
+  if (relative === ".") return;
+  const { stdout } = await gitChecked(
+    ["--git-dir=" + common, "--literal-pathspecs", "ls-tree", "-z", tip, "--", relative],
+    { signal }
+  );
+  if (!stdout.startsWith("040000 tree ")) {
+    throw new PreflightRefused(`${relative} is not a directory in the starting commit for ${branch}. No worktree created.`);
+  }
+}
+async function populateCheckout(common, branch, tip, reservation, signal) {
+  await revalidateCheckout(common, reservation.path, branch, void 0, signal);
+  reservation.assertInPlace();
+  const inside3 = { ...reservation.inside, signal };
+  const options = await localWriteOptions("--git-dir=.git", inside3);
+  await gitChecked([...options, "--git-dir=.git", "--work-tree=.", "read-tree", "-m", "-u", tip], inside3);
+}
+async function preparedCheckout(source, branch, reservation, repository, signal) {
+  const destination2 = await revalidateCheckout(source, reservation.path, branch, void 0, signal);
+  reservation.assertInPlace();
+  return { destination: destination2, snapshot: { ...destinationSnapshot(destination2, { bindBranch: true }), ...repository } };
+}
+async function configureTracking(common, branch, signal) {
+  try {
+    for (const [setting, value] of [["remote", "origin"], ["merge", HEADS2 + branch]]) {
+      await gitChecked(
+        ["--git-dir=" + common, "config", "--local", "--replace-all", `branch.${branch}.${setting}`, value],
+        { signal }
+      );
+    }
+  } catch (error) {
+    if (!(error instanceof Refusal)) throw error;
+    throw new Refusal(`Could not configure branch tracking for ${branch}: ${error.message}`);
+  }
+}
+async function checkoutBranch(checkout2, signal) {
+  const { source, common, branch, tip, reservation } = checkout2;
+  const gitDir = "--git-dir=" + common;
+  try {
+    return await withLockedRef(common, HEADS2 + branch, { verify: tip }, async () => {
+      const options = await localWriteOptions(gitDir, { signal });
+      reservation.assertInPlace();
+      await gitChecked([
+        ...options,
+        gitDir,
+        "worktree",
+        "add",
+        "--no-checkout",
+        "--no-guess-remote",
+        "--",
+        reservation.path,
+        branch
+      ], { signal });
+      if (!reservation.isCheckout) {
+        throw new Refusal(`Prepared checkout was replaced: ${reservation.path}
+Git may have registered the directory that took its name.`);
+      }
+      await populateCheckout(common, branch, tip, reservation, signal);
+      if (checkout2.track) await configureTracking(common, branch, signal);
+      return preparedCheckout(source, branch, reservation, checkout2.repository, signal);
+    }, signal);
+  } catch (error) {
+    if (!(error instanceof RefChanged) || !checkout2.created) throw error;
+    throw new Refusal(`Branch changed after creation: ${branch}. No checkout prepared.`);
+  }
+}
+async function createLocalCheckout(source, identity, branch, child, signal) {
+  const repository = await localRepository(source, identity, signal);
+  const { container, common, relative } = repository;
+  const { tip } = await creationRow({ container, common, scope: "local" }, branch, "local", signal);
+  await requireComponent(common, tip, relative, branch, signal);
+  const path = unusedChild(container, common, child);
+  try {
+    return await withReservedChild(path, (reservation) => checkoutBranch({
+      source,
+      common,
+      branch,
+      tip,
+      reservation,
+      repository: { localRepository: repository.identity }
+    }, signal));
+  } catch (error) {
+    if (!(error instanceof RefChanged)) throw error;
+    throw new PreflightRefused(`Branch changed or could not be locked: ${branch}. No worktree created.`);
+  }
+}
+async function createClonedCheckout(source, identity, branch, child, opts) {
+  const { signal } = opts;
+  const common = await opts.verifyBare(source, identity, signal);
+  const { kind, tip } = await creationRow({ container: source, common, scope: "clone" }, branch, opts.kind, signal);
+  const path = unusedChild(source, common, child);
+  const created = kind === "remote";
+  try {
+    return await withReservedChild(path, async (reservation) => {
+      if (created) await createBranch(common, branch, tip, signal);
+      return checkoutBranch({
+        source,
+        common,
+        branch,
+        tip,
+        created,
+        track: created,
+        reservation,
+        repository: { cloneRepository: identity }
+      }, signal);
+    });
+  } catch (error) {
+    if (!(error instanceof RefChanged)) throw error;
+    throw new Refusal(`Branch changed or could not be locked: ${branch}. No checkout prepared.`);
+  }
+}
 async function verifySelectedCheckout(source, snapshot, opts = {}) {
   if (snapshot.localRepository !== void 0) {
     await localRepository(source, snapshot.localRepository, opts.signal);
@@ -12111,24 +12739,632 @@ async function verifySelectedCheckout(source, snapshot, opts = {}) {
   return revalidateCheckout(source, snapshot.path, snapshot.branch, snapshot, opts.signal);
 }
 
+// src/git/origin.ts
+var ORIGIN_TIMEOUT_MS2 = 1e4;
+var OriginCheckFailed = class extends Refusal {
+  name = "OriginCheckFailed";
+};
+var FETCH = [
+  "fetch",
+  "--no-prune",
+  "--no-prune-tags",
+  "--no-tags",
+  "--no-recurse-submodules",
+  "--no-auto-maintenance",
+  "--refmap="
+];
+function fetchedCommits(gitDir, name, source) {
+  const label = Buffer.from(`branch '${name}' of `).toString("latin1");
+  const commits = [];
+  for (const line of readFileSync3(join12(gitDir, "FETCH_HEAD"), "latin1").split("\n")) {
+    const [, commit, description] = /^([0-9a-f]+)\t[^\t]*\t(.*)$/s.exec(line) ?? [];
+    if (commit === void 0 || !description.startsWith(label)) continue;
+    if (source === void 0 || description.slice(label.length) === source) commits.push(commit);
+  }
+  return commits;
+}
+async function originFetchLabel(common, signal) {
+  const { stdoutBytes } = await gitChecked(["--git-dir=" + common, "remote", "get-url", "origin"], { signal });
+  return stdoutBytes.toString("latin1").replace(/\n$/, "").replace(/^(.*?:\/\/)[^/]*@/s, "$1").replace(/^[^:/]*@(?=[^:/]*:(?!\/\/))/, "").replace(/\/+$/, "").replace(/\.git$/, "");
+}
+async function fetchedFromOrigin(common, name, commit, signal) {
+  const source = await originFetchLabel(common, signal);
+  let checkouts = [];
+  try {
+    checkouts = readdirSync3(join12(common, "worktrees")).map((entry2) => join12(common, "worktrees", entry2));
+  } catch {
+  }
+  return [common, ...checkouts].some((gitDir) => {
+    try {
+      return fetchedCommits(gitDir, name, source).includes(commit);
+    } catch {
+      return false;
+    }
+  });
+}
+async function cachedOriginTip(common, name, specs, mapped, signal) {
+  const mappings = specs.filter((spec) => !spec.startsWith("^")).map((spec) => {
+    const [from = "", to = ""] = spec.replace(/^\++/, "").split(":");
+    return { from, to };
+  });
+  for (const ref of /* @__PURE__ */ new Set([mapped, originMapping(name, specs, { allowShorthand: true }), ORIGIN + name])) {
+    if (!ref?.startsWith("refs/")) continue;
+    const cached = await exactRef(common, ref, signal);
+    if (!cached || cached.reason) continue;
+    const ambiguous2 = mappings.some(({ from, to }) => ![null, HEADS2 + name].includes(mapRef(ref, to, from)));
+    if (ambiguous2 && !await fetchedFromOrigin(common, name, cached.oid, signal)) continue;
+    return { commit: cached.oid, trackingNote: ref === mapped ? "" : TRACKING_NOTE };
+  }
+  return null;
+}
+async function freshOriginTip(common, name, timeoutMs, signal) {
+  const ref = HEADS2 + name;
+  const contact = { timeoutMs, allowTransport: true, signal };
+  let scratch2;
+  try {
+    const advertised = await gitChecked(["-C", common, "--git-dir=" + common, "ls-remote", "--refs", "origin", ref], contact);
+    if (!advertised.stdout.split("\n").some((line) => line.slice(line.indexOf("	") + 1) === ref)) return null;
+    const { TMPDIR } = process.env;
+    scratch2 = mkdtempSync2(join12(TMPDIR?.startsWith("/") ? TMPDIR : "/tmp", "rex-sesessionist-fetch-"));
+    writeFileSync3(join12(scratch2, "commondir"), common + "\n");
+    writeFileSync3(join12(scratch2, "HEAD"), "ref: refs/heads/unborn\n");
+    const gitDir = "--git-dir=" + scratch2;
+    const options = await noHooks("--git-dir=" + common, { signal });
+    await gitChecked([...options, "-C", common, gitDir, ...FETCH, "origin", ref], contact);
+    const [commit, ...others] = fetchedCommits(scratch2, name);
+    if (commit === void 0 || others.length > 0) throw new Refusal("Fetched ref did not match the advertised branch.");
+    return (await gitChecked([gitDir, "rev-parse", "--verify", commit + "^{commit}"], { signal })).stdout.trim();
+  } catch (error) {
+    const expected = error instanceof Refusal || error?.syscall !== void 0;
+    if (!expected) throw error;
+    throw new OriginCheckFailed(`Couldn't check origin for ${name}. The remote branch may exist or may have changed since the last fetch.`);
+  } finally {
+    if (scratch2 !== void 0) rmSync3(scratch2, { recursive: true, force: true });
+  }
+}
+async function rememberFetchedTip(common, ref, previous, commit, mapped, signal) {
+  try {
+    if (previous?.reason) throw new RefChanged(ref);
+    const from = previous?.oid ?? "0".repeat(commit.length);
+    await withLockedRef(common, ref, { update: commit, from }, async () => {
+    }, signal);
+  } catch (error) {
+    if (!(error instanceof Refusal)) throw error;
+    const outcome2 = error instanceof RefUnconfirmed ? error.message : `Could not update ${ref}; existing refs were left alone.`;
+    return outcome2 + " Tracking will be configured by name.";
+  }
+  return ref === mapped ? "" : TRACKING_NOTE;
+}
+async function localStart(repository, signal) {
+  const commitOf = async (args, revision) => (await gitChecked([...args, "rev-parse", "--verify", revision + "^{commit}"], { signal })).stdout.trim();
+  const { common, selectedCheckout } = repository;
+  if (selectedCheckout !== void 0) {
+    return { commit: await commitOf(["-C", selectedCheckout], "HEAD"), basis: "selected checkout " + basename10(selectedCheckout) };
+  }
+  const gitDir = "--git-dir=" + common;
+  const head = (await gitChecked([gitDir, "symbolic-ref", "HEAD"], { signal })).stdout.replace(/\n$/, "");
+  if (!head.startsWith(HEADS2)) throw new Refusal("Cannot resolve the default branch.");
+  return { commit: await commitOf([gitDir], head), basis: head.slice(HEADS2.length) };
+}
+async function previewNamedBranch(source, name, opts) {
+  const { baseName, roots, offline = false, timeoutMs = ORIGIN_TIMEOUT_MS2, signal } = opts;
+  const repository = await localRepository(source, opts.identity, signal);
+  const { container, common } = repository;
+  const rows = await branchRows({ ...repository, scope: "local", baseName, roots, signal });
+  const row = rows.find((candidate) => candidate.name === name);
+  if (row) return { kind: "listed", row };
+  const gitDir = "--git-dir=" + common;
+  if (name.includes("\0") || (await gitChecked([gitDir, "check-ref-format", "--branch", name], { signal })).stdout !== name + "\n") {
+    throw new Refusal("Enter a literal branch name.");
+  }
+  const branch = { name, path: join12(container, checkoutName(name)) };
+  const local = async (detail) => ({ kind: "new", proposal: { ...branch, ...await localStart(repository, signal), detail, trackingNote: "", track: false } });
+  const tracking = (commit2, basis, trackingNote) => ({ kind: "new", proposal: { ...branch, commit: commit2, basis, detail: "Create local tracking branch.", trackingNote, track: true } });
+  const remotes = (await gitChecked([gitDir, "remote"], { signal })).stdout.split("\n");
+  if (!remotes.includes("origin")) return local("No origin configured; creating a local branch.");
+  const specs = await fetchSpecs(common, signal);
+  const mapped = originMapping(name, specs);
+  if (offline) {
+    const cached = await cachedOriginTip(common, name, specs, mapped, signal);
+    if (cached) return tracking(cached.commit, `origin/${name} (last fetched)`, cached.trackingNote);
+    return local("Continuing offline with no last fetched tip; creating a local branch.");
+  }
+  const ref = mapped?.startsWith("refs/remotes/") ? mapped : ORIGIN + name;
+  const previous = await exactRef(common, ref, signal);
+  const commit = await freshOriginTip(common, name, timeoutMs, signal);
+  if (commit === null) return local("No exact branch on origin; creating a local branch.");
+  return tracking(commit, "origin/" + name, await rememberFetchedTip(common, ref, previous, commit, mapped, signal));
+}
+async function createNamedCheckout(source, identity, proposal, child, signal) {
+  const { name, commit } = proposal;
+  const repository = await localRepository(source, identity, signal);
+  const { container, common, relative } = repository;
+  await requireComponent(common, commit, relative, name, signal);
+  if ((await registeredCheckouts(common, signal)).some((checkout2) => checkout2.branch === name)) {
+    throw new Refusal(`A checkout is already registered for ${name}`);
+  }
+  const path = unusedChild(container, common, child);
+  return withReservedChild(path, async (reservation) => {
+    await createBranch(common, name, commit, signal);
+    return checkoutBranch({
+      source,
+      common,
+      branch: name,
+      tip: commit,
+      created: true,
+      track: proposal.track,
+      reservation,
+      repository: { localRepository: repository.identity }
+    }, signal);
+  });
+}
+
+// src/ui/worktree.ts
+function createWorktreeChooser(app, draft, { rows, summary }) {
+  const view = viewDraft(app, draft);
+  const key2 = (row) => String(rows.indexOf(row));
+  const steps = [...draft.asked ?? [], "worktree"];
+  const allUsable = rows.some(({ kind }) => kind === "checkout") && rows.every(({ unavailable }) => unavailable === void 0);
+  function details2(row, query2) {
+    if (row.kind !== "checkout") {
+      const session = row.kind === "create" ? "" : row.sessionName;
+      return view.details({ session, facts: [{ label: "Git", ink: [{ text: noteOf(row), tone: "dim" }] }] });
+    }
+    const { runningSessionId: runs, branch, commit, unavailable, snapshot } = row;
+    const { state, target } = matched(row, query2) ?? {};
+    const before2 = wordsBefore(row);
+    const git2 = markMatches([{ text: row.state.slice(0, before2), tone: "dim" }, { text: row.state.slice(before2), tone: "branch" }], state);
+    return view.details({
+      ...runs === void 0 ? { session: row.sessionName } : view.runningSession(runs),
+      folder: snapshot?.target ?? row.target,
+      found: target,
+      branch,
+      facts: [{ label: "Git", ink: [...git2, { text: commit ? ` at ${commit}` : "", tone: "dim" }] }],
+      ...unavailable !== void 0 && { why: [{ text: row.status, tone: "hot" }] }
+    });
+  }
+  function sentence2(row) {
+    const name = { text: view.baseName, bold: true };
+    if (row.kind === "create") return [verb("Choose a branch"), word("for"), name];
+    if (row.kind === "open-directly") return [verb("Start "), name, ...view.inFolder(), ...view.withLayout()];
+    if (row.unavailable !== void 0) return [verb("Explain "), { text: row.leaf, bold: true }];
+    if (row.runningSessionId !== void 0) return view.switchTo(row.runningSessionId);
+    const where = row.branch === void 0 ? [word("in"), { text: row.leaf, bold: true }] : [word("on"), { text: row.branch, tone: "branch", bold: true }];
+    return [verb("Start "), name, ...where, ...view.withLayout()];
+  }
+  const list = createList({
+    ghost: () => "Which worktree?",
+    rows: (query2) => rows.filter((row) => matched(row, query2) !== void 0),
+    rowKey: key2,
+    gapBetween: (above, below) => above.kind === "checkout" && below.kind !== "checkout",
+    shortcuts: ["escape"],
+    frame: {
+      row: rowInk2,
+      around: ({ row, rows: shown, query: query2, press }) => ({
+        rail: view.rail("worktree", press, row?.kind === "checkout" ? [{ text: row.leaf, tone: "branch" }] : void 0),
+        note: [{ text: plural(shown.length, "item"), tone: "faint" }],
+        rest: row && restOf(row.leaf, query2),
+        notices: allUsable ? [] : [[{ text: summary, tone: "soft" }]],
+        details: row && details2(row, query2),
+        enter: row && sentence2(row),
+        hints: BACK
+      })
+    }
+  });
+  let last = rows.find((row) => row.selected);
+  return {
+    keys: list.keys,
+    view: list.view,
+    close: list.close,
+    open(done) {
+      list.setQuery("", last && key2(last));
+      list.open((result) => {
+        if (result.row?.kind === "checkout") last = result.row;
+        done(result.key === "enter" ? result.row : stepBack(steps, "worktree", result.key));
+      });
+    }
+  };
+}
+function matched(row, query2) {
+  const texts = row.kind === "checkout" ? [row.leaf, row.state, row.target, row.label] : [row.label];
+  const [leaf, state, target] = matchPositions(texts, query2) ?? [];
+  return leaf && { leaf, state, target };
+}
+var noteOf = ({ kind, branch, state }) => kind === "create" ? "from a branch" : branch ?? state;
+var wordsBefore = ({ branch }) => branch === void 0 ? 0 : ON_BRANCH.length;
+function rowInk2(row, query2) {
+  const { leaf, state = /* @__PURE__ */ new Set() } = matched(row, query2) ?? {};
+  if (row.kind !== "checkout") {
+    const icon = row.kind === "create" ? { text: "", tone: "hot" } : { text: "", tone: "dim" };
+    return { icon, name: markMatches([{ text: row.leaf }], leaf), note: [{ text: noteOf(row), tone: "dim" }] };
+  }
+  const hits = new Set([...state].map((at) => at - wordsBefore(row)));
+  return checkoutInk(
+    row.leaf,
+    leaf,
+    markMatches([{ text: noteOf(row), tone: "branch" }], hits),
+    { runs: row.runningSessionId !== void 0, refused: row.unavailable !== void 0 }
+  );
+}
+var checkoutInk = (name, hits, note, { runs, refused: refused2 }) => ({
+  icon: runs ? { text: "●", tone: "live" } : { text: "", tone: refused2 ? "hot" : "branch" },
+  name: markMatches([{ text: name, tone: refused2 ? "dim" : "text" }], hits),
+  note,
+  mark: refused2 ? { text: "✕", tone: "hot" } : void 0
+});
+
+// src/ui/branches.ts
+var itemKey = (item) => item.kind !== "new" ? item.name : item.name === void 0 ? ":ask" : ":new";
+function createBranchList(app, repository, { last, names } = {}) {
+  const { notice, rows } = repository.listing;
+  const view = viewDraft(app, repository);
+  function itemsFor(query2) {
+    const found = rows.filter((row) => matched2(row, query2) !== void 0);
+    const name = withoutSpaces(query2);
+    if (!names) return found;
+    if (name === "") return [...found, { kind: "new" }];
+    if (rows.some((row) => row.name === name) || name.includes(" ") && found.length > 0) return found;
+    return [{ kind: "new", name }, ...found];
+  }
+  const list = createList({
+    ghost: () => names ? "Which branch? A new name makes a new one" : "Which branch?",
+    query: last?.kind === "new" ? last.name ?? "" : "",
+    ...last && { highlight: itemKey(last) },
+    rows: itemsFor,
+    start(items, query2) {
+      const text2 = withoutSpaces(query2);
+      const lower = lowerCase(text2);
+      const ways = [(name) => name === text2, (name) => lowerCase(name) === lower, (name) => lowerCase(name).includes(lower)];
+      for (const fits of ways) {
+        const at = items.findIndex((item) => item.kind !== "new" && fits(item.name));
+        if (at >= 0) return at;
+      }
+      return 0;
+    },
+    rowKey: itemKey,
+    gapBetween: (above, below) => above.kind === "new" !== (below.kind === "new"),
+    shortcuts: ["escape"],
+    frame: {
+      row: (item, query2) => item.kind === "new" ? nameInk(item) : rowInk3(item, matched2(item, query2)),
+      around: ({ row: item, rows: items, query: query2, press }) => ({
+        rail: view.rail("worktree", press, item?.name === void 0 ? void 0 : [{ text: display(item.name), tone: "branch" }]),
+        note: [{ text: plural(items.filter(({ kind }) => kind !== "new").length, "item"), tone: "faint" }],
+        rest: item?.name === void 0 ? void 0 : restOf(display(item.name), query2),
+        notices: notice.split("\n").filter(Boolean).map((line) => [{ text: display(line), tone: "hot" }]),
+        ...item && (item.kind === "new" ? aboutName(view, repository, item.name) : aboutRow(view, item)),
+        hints: BACK
+      })
+    }
+  });
+  return {
+    keys: list.keys,
+    view: list.view,
+    close: list.close,
+    open: (done) => list.open(({ key: key2, row }) => done(key2 === "enter" ? row : wayBack(key2)))
+  };
+}
+function matched2({ name }, query2) {
+  const shown = display(name);
+  const found = matchPositions([shown], query2)?.[0];
+  if (found) return found;
+  const [whole, text2] = [lowerCase(shown), lowerCase(withoutSpaces(query2))];
+  const at = whole.indexOf(text2);
+  if (at < 0) return void 0;
+  return new Set(whole.length === shown.length ? Array.from({ length: text2.length }, (_, offset) => at + offset) : []);
+}
+var withoutSpaces = (query2) => query2.replace(/^ +| +$/g, "");
+var rowInk3 = ({ name, date, choice: { action } }, hits) => checkoutInk(display(name), hits, [{ text: age(date), tone: "dim" }], { runs: action === "switch", refused: action === "unavailable" });
+var nameInk = ({ name }) => ({
+  icon: { text: "", tone: "hot" },
+  name: [{ text: name === void 0 ? "Enter branch name…" : display(name) }],
+  note: name === void 0 ? [] : [{ text: "new branch", tone: "dim" }]
+});
+var UNITS = [["year", 31556952], ["month", 2629746], ["week", 604800], ["day", 86400], ["hour", 3600], ["minute", 60]];
+function age(date) {
+  if (date === 0) return "";
+  const seconds = Date.now() / 1e3 - date;
+  const [unit, length] = UNITS.find(([, length2]) => seconds >= length2) ?? [];
+  return length === void 0 ? "just now" : `${plural(Math.floor(seconds / length), unit)} ago`;
+}
+var branchInk = (name) => ({ text: display(name), tone: "branch", bold: true });
+var branchFact = (name, ...notes) => ({ label: "Branch", ink: [
+  { text: display(name), tone: "branch" },
+  ...notes.filter(Boolean).map((note) => ({ text: `  ${display(note)}`, tone: "dim" }))
+] });
+function aboutRow(view, row) {
+  const { name, target: folder, sessionName: session, choice, detail, trackingNote, date, subject } = row;
+  const refusal3 = choice.action === "unavailable" ? choice.label : void 0;
+  const enter = () => {
+    switch (choice.action) {
+      case "unavailable":
+        return [verb("Explain "), branchInk(name)];
+      case "switch":
+        return view.switchTo(choice.sessionId);
+      case "launch":
+        return [verb("Open the worktree"), word("of"), branchInk(name), ...view.withLayout()];
+      case "create":
+        return [verb("Create a worktree"), word("of"), branchInk(name), ...view.withLayout()];
+    }
+  };
+  return {
+    details: view.details({
+      ...choice.action === "switch" ? view.runningSession(choice.sessionId) : { session },
+      folder,
+      branch: name,
+      // Most refusals say it already.
+      facts: [
+        branchFact(name, refusal3?.includes(detail) ? "" : detail, trackingNote),
+        { label: "Commit", ink: [{ text: [age(date), display(subject)].filter(Boolean).join(" · "), tone: "dim" }] }
+      ],
+      ...refusal3 !== void 0 && { why: [{ text: refusal3, tone: "hot" }] }
+    }),
+    enter: enter()
+  };
+}
+var targetOf = ({ listing: { container, relative } }, child) => join13(`${container}/${child}`, relative);
+function aboutName(view, repository, name = "") {
+  const next = { label: "Commit", ink: [{ text: "looked up next", tone: "faint" }] };
+  if (name === "") {
+    return {
+      details: view.details({ session: "", facts: [{ label: "Branch", ink: [{ text: "Choose a branch by exact name", tone: "dim" }] }, next] }),
+      enter: [verb("Enter a branch's exact name")]
+    };
+  }
+  const child = checkoutName(name);
+  return {
+    details: view.details({
+      session: finalSessionName(repository.baseName, child),
+      folder: targetOf(repository, child),
+      branch: name,
+      facts: [branchFact(name, "new branch"), next]
+    }),
+    enter: [verb("Review the new branch "), branchInk(name)]
+  };
+}
+async function takeBranch(app, repository, row) {
+  const { name: branch, path, kind, trackingNote: note, choice, snapshot } = row;
+  if (choice.action !== "create") return accept(app, repository, choice, snapshot);
+  const { scope, source, listing: { identity } } = repository;
+  return createCheckout(app, repository, { branch, note, child: basename11(path) }, (child, signal) => scope === "local" ? createLocalCheckout(source, identity, branch, child, signal) : createClonedCheckout(source, identity, branch, child, { verifyBare: verifiedBare, kind, signal }));
+}
+async function takeNewBranch(app, repository, name) {
+  if (name !== void 0) {
+    const taken = await takeName(app, repository, name);
+    return taken === "again" ? "back" : taken;
+  }
+  let text2 = "";
+  for (; ; ) {
+    const { key: key2, query: query2 } = await app.show(createBranchField(app, repository, text2));
+    if (key2 !== "enter") return wayBack(key2);
+    text2 = query2;
+    const taken = await takeName(app, repository, query2);
+    if (taken !== "again") return taken;
+  }
+}
+async function takeName(app, repository, branch) {
+  const { source, listing: { identity } } = repository;
+  const found = await preview2(app, repository, branch);
+  if (found === void 0) return "again";
+  if (found.kind === "listed") {
+    const { row } = found;
+    if (row.choice.action === "unavailable") {
+      await app.explain(row.choice.explanation);
+      return "again";
+    }
+    const answer2 = await app.show(createReview(app, repository, branch, (view) => ({ lead: [{ text: "Existing local branch " }, branchInk(branch)], ...aboutRow(view, row) })));
+    return answer2 === "enter" ? takeBranch(app, repository, row) : answer2 === "back" ? "again" : answer2;
+  }
+  const { proposal } = found;
+  const answer = await app.show(createReview(app, repository, branch, (view) => ({
+    lead: [{ text: "New branch " }, branchInk(branch)],
+    details: proposalDetails(view, repository, proposal),
+    enter: [verb("Create branch "), branchInk(branch), { text: " and its worktree", tone: "dim" }, ...view.withLayout()]
+  })));
+  if (answer !== "enter") return answer === "back" ? "again" : answer;
+  return createCheckout(
+    app,
+    repository,
+    { branch, note: proposal.trackingNote, child: basename11(proposal.path) },
+    (child, signal) => createNamedCheckout(source, identity, proposal, child, signal)
+  );
+}
+async function preview2(app, { source, baseName, listing: { identity } }, name) {
+  const at = { identity, baseName, roots: rootsOf(app) };
+  const local = await gitWork(app, `Listing branches of ${source}…`, (signal) => listLocalBranches(source, { ...at, signal }));
+  if (local instanceof Refusal) return app.fail([`Couldn't list branches of ${source}.`, local.message]);
+  const row = local.rows.find((branch) => branch.name === name);
+  if (row) return { kind: "listed", row };
+  let offline = false;
+  for (let attempt2 = 1; ; attempt2++) {
+    const found = await gitWork(
+      app,
+      `Checking starting point for ${name}…`,
+      (signal) => previewNamedBranch(source, name, { ...at, offline, signal }),
+      { announced: true }
+    );
+    if (!(found instanceof Refusal)) return found;
+    if (!(found instanceof OriginCheckFailed)) {
+      await app.explain(found.message);
+      return void 0;
+    }
+    const next = await app.show(createConfirm(
+      [found.message, `Failed attempt: ${attempt2}`],
+      [{ value: "retry", label: "Retry" }, { value: "offline", label: "Continue offline" }]
+    ));
+    if (next === void 0) return void 0;
+    offline = next === "offline";
+  }
+}
+async function createCheckout(app, repository, at, create4) {
+  const { branch } = at;
+  let { child } = at;
+  for (; ; ) {
+    const made = await gitWork(app, `Preparing worktree for ${branch}…`, (signal) => create4(child, signal));
+    if (!(made instanceof Refusal)) return acceptPrepared(app, repository, branch, made);
+    if (made instanceof PreflightRefused) {
+      await app.explain(made.message);
+      return "chooser";
+    }
+    if (!(made instanceof ChildNameConflict)) return app.fail([`Couldn't prepare worktree for ${branch}.`, made.message]);
+    const { key: key2, query: query2 } = await app.show(createDirectoryField(app, repository, { ...at, child, problem: made.message }));
+    if (key2 !== "enter") return wayBack(key2);
+    child = query2;
+  }
+}
+async function acceptPrepared(app, repository, branch, { destination: destination2, snapshot }) {
+  const choice = checkoutChoice(destination2, rootsOf(app));
+  if (choice.action === "switch") {
+    const { sessionId: id } = choice;
+    const answer = await app.show(createReview(app, repository, branch, (view) => ({
+      lead: [{ text: "Prepared " }, branchInk(branch), { text: ", where a session already runs" }],
+      details: view.details({ ...view.runningSession(id), folder: destination2.target, branch, facts: [branchFact(branch)] }),
+      enter: view.switchTo(id)
+    })));
+    if (answer !== "enter") return answer;
+  }
+  return accept(app, repository, choice, snapshot);
+}
+async function accept(app, { source }, choice, snapshot) {
+  if (choice.action === "unavailable") {
+    await app.explain(choice.explanation);
+    return "back";
+  }
+  const bound = snapshot;
+  if (choice.action === "launch") return { kind: "checkout", snapshot: bound };
+  return app.hooks.switchToRunning(app, {
+    sessionId: choice.sessionId,
+    verify: async (signal) => void await verifySelectedCheckout(source, bound, { verifyBare: verifiedBare, signal })
+  });
+}
+var rootsOf = ({ snapshot }) => sessionRoots(snapshot.associations, snapshot.running);
+async function gitWork(app, hint, work, { announced = false } = {}) {
+  const waited = await app.wait({
+    hint: display(hint),
+    ...announced && { delayMs: 0 },
+    unwinds: true,
+    task: (signal) => work(signal).catch((error) => {
+      if (error instanceof Refusal) return error;
+      throw error;
+    })
+  });
+  return waited.dismissed ? app.dismiss() : waited.value;
+}
+function proposalDetails(view, repository, proposal) {
+  const { name, path, basis, commit, detail, trackingNote } = proposal;
+  const child = basename11(path);
+  return view.details({
+    session: finalSessionName(repository.baseName, child),
+    folder: targetOf(repository, child),
+    branch: name,
+    facts: [branchFact(name, detail, trackingNote), { label: "Start", ink: [{ text: display(`${basis} at ${commit}`), tone: "dim" }] }]
+  });
+}
+function createReview(app, repository, branch, says) {
+  const view = viewDraft(app, repository);
+  const { lead, ...said } = says(view);
+  const list = createList({
+    shortcuts: ["escape"],
+    enterWithoutRow: true,
+    frame: { field: false, around: ({ press }) => ({ rail: view.rail("worktree", press, [{ text: display(branch), tone: "branch" }]), lead, ...said, hints: BACK }) }
+  });
+  return {
+    keys: list.keys,
+    view: list.view,
+    close: list.close,
+    open: (done) => list.open(({ key: key2 }) => done(key2 === "enter" ? key2 : wayBack(key2)))
+  };
+}
+function createBranchField(app, repository, text2) {
+  const view = viewDraft(app, repository);
+  return createList({
+    query: text2,
+    ghost: () => "Enter the exact branch name",
+    shortcuts: ["escape"],
+    enterWithoutRow: true,
+    frame: { around({ query: query2, press }) {
+      const row = repository.listing.rows.find(({ name }) => name === query2);
+      return {
+        rail: view.rail("worktree", press, query2 ? [{ text: display(query2), tone: "branch" }] : void 0),
+        details: (row ? aboutRow(view, row) : aboutName(view, repository, query2)).details,
+        enter: query2 ? [verb("Look up "), branchInk(query2)] : [verb("Explain"), word("what a branch's name can be")],
+        hints: BACK
+      };
+    } }
+  });
+}
+function createDirectoryField(app, repository, { branch, note, child, problem }) {
+  const view = viewDraft(app, repository);
+  const { baseName, listing: { container } } = repository;
+  return createList({
+    query: child,
+    ghost: () => "A name for the worktree's folder",
+    shortcuts: ["escape"],
+    enterWithoutRow: true,
+    frame: { around({ query: query2, press }) {
+      const folder = targetOf(repository, query2);
+      return {
+        rail: view.rail("worktree", press, [{ text: display(branch), tone: "branch" }]),
+        lead: [{ text: `${view.shortPath(container)}/`, tone: "dim", path: true }],
+        notices: problem.split("\n").map((line) => [{ text: display(line), tone: "hot" }]),
+        details: view.details({ session: query2 && finalSessionName(baseName, query2), folder, branch, facts: [branchFact(branch, note)] }),
+        enter: [verb("Create a worktree"), word("of"), branchInk(branch), ...view.inFolder(folder), ...view.withLayout()],
+        hints: BACK
+      };
+    } }
+  });
+}
+
+// src/app/hooks/branches.ts
+async function createWorktree(app, draft) {
+  const { source, baseName } = draft;
+  const roots = sessionRoots(app.snapshot.associations, app.snapshot.running);
+  let identity;
+  let last;
+  for (; ; ) {
+    const listing = await gitWork(
+      app,
+      `Listing branches of ${source}…`,
+      (signal) => listLocalBranches(source, { baseName, roots, signal, ...identity !== void 0 && { identity } })
+    );
+    if (listing instanceof Refusal) return app.fail([`Couldn't list branches of ${source}.`, listing.message]);
+    identity = listing.identity;
+    const repository = { ...draft, scope: "local", listing };
+    const chosen = await app.show(createBranchList(app, repository, { names: true, last }));
+    if (typeof chosen === "string") return chosen;
+    const taken = chosen.kind === "new" ? await takeNewBranch(app, repository, chosen.name) : await takeBranch(app, repository, chosen);
+    if (taken === "chooser") return "back";
+    if (taken !== "back") return taken;
+    last = chosen;
+  }
+}
+
+// src/app/hooks/clone.ts
+async function startClone(app, _presetId) {
+  await app.explain("Cloning isn't available yet.");
+  return "back";
+}
+
+// src/launch/flow.ts
+import { basename as basename12 } from "node:path";
+
 // src/jobs/detached.ts
 import { spawn as spawn3 } from "node:child_process";
 import {
-  closeSync as closeSync4,
-  constants as constants6,
+  closeSync as closeSync5,
+  constants as constants7,
   existsSync,
-  fstatSync as fstatSync4,
-  mkdtempSync as mkdtempSync2,
-  openSync as openSync4,
-  readFileSync as readFileSync3,
-  readdirSync as readdirSync3,
+  fstatSync as fstatSync5,
+  mkdtempSync as mkdtempSync3,
+  openSync as openSync5,
+  readFileSync as readFileSync4,
+  readdirSync as readdirSync4,
   renameSync as renameSync3,
-  rmdirSync as rmdirSync3,
-  statSync as statSync6,
+  rmdirSync as rmdirSync4,
+  statSync as statSync7,
   unlinkSync as unlinkSync3,
-  writeFileSync as writeFileSync3
+  writeFileSync as writeFileSync4
 } from "node:fs";
-import { dirname as dirname7, join as join10 } from "node:path";
+import { dirname as dirname7, join as join14 } from "node:path";
 import { setTimeout as sleep2 } from "node:timers/promises";
 var POLL_MS = 25;
 var PAYLOAD = "payload.json";
@@ -12155,13 +13391,13 @@ var HeldDirectory2 = class {
   constructor(path) {
     this.path = path;
     try {
-      this.#fd = openSync4(path, constants6.O_RDONLY | constants6.O_DIRECTORY | constants6.O_NOFOLLOW);
+      this.#fd = openSync5(path, constants7.O_RDONLY | constants7.O_DIRECTORY | constants7.O_NOFOLLOW);
     } catch (error) {
       const { code: code2 } = error;
       if (code2 === "ELOOP" || code2 === "ENOTDIR") throw new Error(unsafeDirectory(path, "job"));
       throw new Error(`Couldn't open the job directory ${path}: ${systemReason(error)}`);
     }
-    this.#info = fstatSync4(this.#fd, { bigint: true });
+    this.#info = fstatSync5(this.#fd, { bigint: true });
     if (this.#info.uid !== BigInt(process.getuid()) || (this.#info.mode & 0o077n) !== 0n) {
       this.close();
       throw new Error(unsafeDirectory(path, "job"));
@@ -12174,7 +13410,7 @@ var HeldDirectory2 = class {
   }
   #isAt(path) {
     try {
-      const info = statSync6(path, { bigint: true });
+      const info = statSync7(path, { bigint: true });
       return info.dev === this.#info.dev && info.ino === this.#info.ino && info.nlink > 0n;
     } catch {
       return false;
@@ -12182,14 +13418,14 @@ var HeldDirectory2 = class {
   }
   /** The path to use for a file in this directory, right now. Throws a LostDirectory if there's none. */
   at(name) {
-    if (this.#isAt(this.#handle)) return join10(this.#handle, name);
+    if (this.#isAt(this.#handle)) return join14(this.#handle, name);
     throw new LostDirectory(`The job directory was removed or replaced: ${this.path}`);
   }
   /** The text of a file in this directory, or undefined if there's none. */
   read(name) {
     let text2;
     try {
-      text2 = readFileSync3(this.at(name), "utf8");
+      text2 = readFileSync4(this.at(name), "utf8");
     } catch (error) {
       if (error.code !== "ENOENT") throw error;
     }
@@ -12204,7 +13440,7 @@ var HeldDirectory2 = class {
     }
   }
   isEmpty() {
-    return readdirSync3(this.at(".")).length === 0;
+    return readdirSync4(this.at(".")).length === 0;
   }
   /** Remove the job's files, and the directory unless there's more in it. Returns what to say if something is left, or may be. */
   remove() {
@@ -12219,14 +13455,14 @@ var HeldDirectory2 = class {
     try {
       const path = this.#handle.startsWith("/proc/") ? this.path : this.#handle;
       if (!this.#isAt(path)) throw new LostDirectory();
-      rmdirSync3(path);
+      rmdirSync4(path);
       return void 0;
     } catch (error) {
       return `Couldn't clean up the job directory ${this.path}: ${reasonOf(failures[0] ?? error)}`;
     }
   }
   close() {
-    closeSync4(this.#fd);
+    closeSync5(this.#fd);
   }
 };
 function startJob(kind, payload, opts) {
@@ -12235,15 +13471,15 @@ function startJob(kind, payload, opts) {
   const text2 = encode(payload);
   const unsafe = preparePrivateDirectory(opts.dir, "job");
   if (unsafe !== void 0) throw new Error(unsafe);
-  const directory = new HeldDirectory2(mkdtempSync2(join10(opts.dir, "job-")));
+  const directory = new HeldDirectory2(mkdtempSync3(join14(opts.dir, "job-")));
   let made = false;
   let stderr;
   try {
     if (!directory.isEmpty()) throw new Error(`The new job directory was replaced, and nothing in it was touched: ${directory.path}`);
     made = true;
-    writeFileSync3(directory.at(PAYLOAD), text2, { flag: "wx", mode: 384 });
-    stderr = openSync4(directory.at(STDERR), "ax", 384);
-    const child = spawn3(file, [...args, "job", kind, join10(directory.path, PAYLOAD)], {
+    writeFileSync4(directory.at(PAYLOAD), text2, { flag: "wx", mode: 384 });
+    stderr = openSync5(directory.at(STDERR), "ax", 384);
+    const child = spawn3(file, [...args, "job", kind, join14(directory.path, PAYLOAD)], {
       detached: true,
       stdio: ["ignore", "ignore", stderr],
       env: { ...process.env, [DIRECTORY_ID]: directory.id }
@@ -12254,7 +13490,7 @@ function startJob(kind, payload, opts) {
     const job = { directory, made };
     child.once("exit", (code2, signal) => job.ended = signal ? `signal ${signal}` : `exit ${code2}`);
     child.unref();
-    const resultPath = join10(directory.path, RESULT);
+    const resultPath = join14(directory.path, RESULT);
     jobs.set(resultPath, job);
     return { resultPath, pid: child.pid };
   } catch (error) {
@@ -12264,7 +13500,7 @@ function startJob(kind, payload, opts) {
     throw new Error(`${error instanceof Error ? error.message : String(error)}
 ${left}`);
   } finally {
-    if (stderr !== void 0) closeSync4(stderr);
+    if (stderr !== void 0) closeSync5(stderr);
   }
 }
 function openJob(payloadPath) {
@@ -12275,8 +13511,8 @@ function openJob(payloadPath) {
     if (expected !== void 0 && expected !== directory.id) {
       throw new Error(`The job directory was replaced before the job began, so nothing was requested: ${directory.path}`);
     }
-    const payload = JSON.parse(readFileSync3(directory.at(PAYLOAD), "utf8"));
-    const resultPath = join10(directory.path, RESULT);
+    const payload = JSON.parse(readFileSync4(directory.at(PAYLOAD), "utf8"));
+    const resultPath = join14(directory.path, RESULT);
     jobs.set(resultPath, { directory, made: expected !== void 0 });
     return { payload, resultPath };
   } catch (error) {
@@ -12289,7 +13525,7 @@ function writeJobResult(resultPath, value) {
   if (job === void 0) throw new Error(`Not an open job's result: ${resultPath}`);
   const { directory, made } = job;
   try {
-    writeFileSync3(directory.at(PARTIAL), encode(value), { mode: 384 });
+    writeFileSync4(directory.at(PARTIAL), encode(value), { mode: 384 });
     renameSync3(directory.at(PARTIAL), directory.at(RESULT));
     if (made && directory.has(ABANDONED)) directory.remove();
   } finally {
@@ -12330,7 +13566,7 @@ The request may or may not have been carried out.`);
 function abandon({ directory, made, ended }) {
   if (!made) return;
   try {
-    writeFileSync3(directory.at(ABANDONED), "", { mode: 384 });
+    writeFileSync4(directory.at(ABANDONED), "", { mode: 384 });
     if (ended !== void 0 || directory.has(RESULT)) directory.remove();
   } catch {
   }
@@ -12717,7 +13953,7 @@ async function launchTarget({ source, baseName }, request, chosen, signal) {
     const { choice } = chosen;
     if (choice.kind === "checkout") {
       const { path, target } = await verifySelectedCheckout(source, choice.snapshot, { verifyBare: verifiedBare, signal });
-      const name = validateName(finalSessionName(baseName, basename9(path)), "Final session name");
+      const name = validateName(finalSessionName(baseName, basename12(path)), "Final session name");
       if (!name.ok) throw new Refusal(name.reason);
       return { root: target, name: name.value };
     }
@@ -12848,100 +14084,6 @@ async function requireRunning(app, id, failure, warning) {
 async function launch(app, request) {
   return launchSession(app, request);
 }
-
-// src/ui/worktree.ts
-function createWorktreeChooser(app, draft, { rows, summary }) {
-  const view = viewDraft(app, draft);
-  const key2 = (row) => String(rows.indexOf(row));
-  const steps = [...draft.asked ?? [], "worktree"];
-  const allUsable = rows.some(({ kind }) => kind === "checkout") && rows.every(({ unavailable }) => unavailable === void 0);
-  function details2(row, query2) {
-    if (row.kind !== "checkout") {
-      const session = row.kind === "create" ? "" : row.sessionName;
-      return view.details({ session, facts: [{ label: "Git", ink: [{ text: noteOf(row), tone: "dim" }] }] });
-    }
-    const { runningSessionId: runs, branch, commit, unavailable, snapshot } = row;
-    const { state, target } = matched(row, query2) ?? {};
-    const before2 = wordsBefore(row);
-    const git2 = markMatches([{ text: row.state.slice(0, before2), tone: "dim" }, { text: row.state.slice(before2), tone: "branch" }], state);
-    return view.details({
-      ...runs === void 0 ? { session: row.sessionName } : view.runningSession(runs),
-      folder: snapshot?.target ?? row.target,
-      found: target,
-      branch,
-      facts: [{ label: "Git", ink: [...git2, { text: commit ? ` at ${commit}` : "", tone: "dim" }] }],
-      ...unavailable !== void 0 && { why: [{ text: row.status, tone: "hot" }] }
-    });
-  }
-  function sentence2(row) {
-    const name = { text: view.baseName, bold: true };
-    if (row.kind === "create") return [verb("Choose a branch"), word("for"), name];
-    if (row.kind === "open-directly") return [verb("Start "), name, ...view.inFolder(), ...view.withLayout()];
-    if (row.unavailable !== void 0) return [verb("Explain "), { text: row.leaf, bold: true }];
-    if (row.runningSessionId !== void 0) return view.switchTo(row.runningSessionId);
-    const where = row.branch === void 0 ? [word("in"), { text: row.leaf, bold: true }] : [word("on"), { text: row.branch, tone: "branch", bold: true }];
-    return [verb("Start "), name, ...where, ...view.withLayout()];
-  }
-  const list = createList({
-    ghost: () => "Which worktree?",
-    rows: (query2) => rows.filter((row) => matched(row, query2) !== void 0),
-    rowKey: key2,
-    gapBetween: (above, below) => above.kind === "checkout" && below.kind !== "checkout",
-    shortcuts: ["escape"],
-    frame: {
-      row: rowInk2,
-      around: ({ row, rows: shown, query: query2, press }) => ({
-        rail: view.rail("worktree", press, row?.kind === "checkout" ? [{ text: row.leaf, tone: "branch" }] : void 0),
-        note: [{ text: plural(shown.length, "item"), tone: "faint" }],
-        rest: row && restOf(row.leaf, query2),
-        notices: allUsable ? [] : [[{ text: summary, tone: "soft" }]],
-        details: row && details2(row, query2),
-        enter: row && sentence2(row),
-        hints: BACK
-      })
-    }
-  });
-  let last = rows.find((row) => row.selected);
-  return {
-    keys: list.keys,
-    view: list.view,
-    close: list.close,
-    open(done) {
-      list.setQuery("", last && key2(last));
-      list.open((result) => {
-        if (result.row?.kind === "checkout") last = result.row;
-        done(result.key === "enter" ? result.row : stepBack(steps, "worktree", result.key));
-      });
-    }
-  };
-}
-function matched(row, query2) {
-  const texts = row.kind === "checkout" ? [row.leaf, row.state, row.target, row.label] : [row.label];
-  const [leaf, state, target] = matchPositions(texts, query2) ?? [];
-  return leaf && { leaf, state, target };
-}
-var noteOf = ({ kind, branch, state }) => kind === "create" ? "from a branch" : branch ?? state;
-var wordsBefore = ({ branch }) => branch === void 0 ? 0 : ON_BRANCH.length;
-function rowInk2(row, query2) {
-  const { leaf, state = /* @__PURE__ */ new Set() } = matched(row, query2) ?? {};
-  if (row.kind !== "checkout") {
-    const icon = row.kind === "create" ? { text: "", tone: "hot" } : { text: "", tone: "dim" };
-    return { icon, name: markMatches([{ text: row.leaf }], leaf), note: [{ text: noteOf(row), tone: "dim" }] };
-  }
-  const hits = new Set([...state].map((at) => at - wordsBefore(row)));
-  return checkoutInk(
-    row.leaf,
-    leaf,
-    markMatches([{ text: noteOf(row), tone: "branch" }], hits),
-    { runs: row.runningSessionId !== void 0, refused: row.unavailable !== void 0 }
-  );
-}
-var checkoutInk = (name, hits, note, { runs, refused: refused2 }) => ({
-  icon: runs ? { text: "●", tone: "live" } : { text: "", tone: refused2 ? "hot" : "branch" },
-  name: markMatches([{ text: name, tone: refused2 ? "dim" : "text" }], hits),
-  note,
-  mark: refused2 ? { text: "✕", tone: "hot" } : void 0
-});
 
 // src/app/hooks/worktree.ts
 async function chooseWorktree(app, { destinations, ...draft }) {
@@ -13260,7 +14402,7 @@ var isTyping = (key2) => MOVES.some((name) => matchesShortcut(key2, name)) || ed
 var isCommand = (key2) => !isTyping(key2) && (key2.ctrl || key2.alt || ["enter", "newline", "escape", "tab"].includes(key2.name));
 function stateWarning({ status, path }) {
   if (status === "damaged") {
-    return [DAMAGED, displayPath(path), `Before replacement, a backup is saved beside it as ${basename10(path)}.damaged.*.`];
+    return [DAMAGED, displayPath(path), `Before replacement, a backup is saved beside it as ${basename13(path)}.damaged.*.`];
   }
   return status === "unreadable" ? [UNREADABLE, displayPath(path)] : [];
 }
