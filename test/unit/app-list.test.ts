@@ -1,10 +1,11 @@
 // The list screen that home, Edit MRU and most screens of a draft are made with, in the launcher's frame: A46 (blank lines
 // between categories), A47/A48/A49 (clipped rows, highlighted matches, wrapped and scrolled details, narrow and short
-// panes), A54 (Enter), A59 (movement, wrapping, double-click). What each of those screens says
+// panes), A54 (Enter), A59 (movement, wrapping, double-click); and A61 (confirmation). What each of those screens says
 // has a test file of its own, such as home-ui.test.ts. The frame's own cases are in frame.test.ts.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { createTestApp } from "tui"
+import { createConfirm } from "../../src/ui/confirm.ts"
 import { markMatches, wrapLine } from "../../src/ui/draw.ts"
 import { createList } from "../../src/ui/list.ts"
 import type { ListFrame, ListOptions, ListResult } from "../../src/ui/list.ts"
@@ -361,5 +362,20 @@ test("wrapping keeps each part's style", () => {
   assert.deepEqual(rows, [
     [{ text: "Path ", style: { dim: true } }, { text: "one" }], [{ text: "two three" }],
   ])
+})
+
+test("a confirmation picks its first choice or the one that was moved to, and Esc picks none", () => {
+  const answer = (...presses: string[]) => {
+    let value: string | undefined = "no answer"
+    const confirm = createConfirm("Sure?", [{ value: "keep", label: "Keep" }, { value: "clear", label: "Clear" }])
+    confirm.open((chosen) => (value = chosen))
+    const app = createTestApp({ view: confirm.view, keys: confirm.keys })
+    assert.ok(app.screen().some((line) => line.includes("Sure?")))
+    for (const press of presses) app.press(press)
+    return value
+  }
+  assert.equal(answer("enter"), "keep")
+  assert.equal(answer("down", "enter"), "clear")
+  assert.equal(answer("down", "escape"), undefined)
 })
 
