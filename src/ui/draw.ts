@@ -1,0 +1,464 @@
+// Drawing in the launcher's colours: tones, lines of text that know what gives way, rows of a list, pictures of layouts.
+// Nothing here knows where things go on the screen: that's src/ui/frame.ts.
+//
+// Text is Ink: spans with a tone, which says what they are ("place", "branch") or how much they matter ("dim"), never a
+// colour. The colours come from the terminal's own background, so that a light theme works too.
+import { clusterAt, clusterEnd, clusterWidth, createCanvas, drawCanvas, fill, scrollIntoView, text, widthOf, wrap } from "tui"
+import type { Frame, Rect, StyleInput } from "tui"
+import type { LayoutNode, Tab } from "../types.ts"
+
+// ---- Colour -------------------------------------------------------------------
+
+/** 0xrrggbb. */
+export type Rgb = number
+
+function mix(from: Rgb, to: Rgb, amount: number): Rgb {
+  const channel = (shift: number) => {
+    const start = (from >> shift) & 0xff
+    return Math.round(start + (((to >> shift) & 0xff) - start) * amount) << shift
+  }
+  return channel(16) | channel(8) | channel(0)
+}
+
+/** Hues of even lightness, which HSL doesn't have: lightness 0–1, chroma about 0–0.2, hue in degrees. */
+function oklch(lightness: number, chroma: number, hue: number): Rgb {
+  const a = chroma * Math.cos((hue * Math.PI) / 180)
+  const b = chroma * Math.sin((hue * Math.PI) / 180)
+  const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3
+  const m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3
+  const s = (lightness - 0.0894841775 * a - 1.291485548 * b) ** 3
+  const channel = (linear: number) => {
+    const value = linear <= 0.0031308 ? 12.92 * linear : 1.055 * linear ** (1 / 2.4) - 0.055
+    return Math.round(Math.max(0, Math.min(1, value)) * 255)
+  }
+  return (channel(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s) << 16) |
+    (channel(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s) << 8) |
+    channel(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s)
+}
+
+const hex = (color: Rgb): `#${string}` => `#${color.toString(16).padStart(6, "0")}`
+
+/**
+ * What a text is, or how much it matters. `hot` is the launcher itself, and what's wrong; `live` is what runs. A `place`,
+ * a `layout` and a `branch` have their colours only where docs/briefs/columns/design.md says so. `onHot` is for text on a
+ * ground of `hot`.
+ */
+export type Tone = "strong" | "text" | "soft" | "dim" | "faint" | "rule" | "hot" | "onHot" | "live" | "place" | "layout" | "branch"
+
+export interface Look extends Record<Tone, Rgb> {
+  ground: Rgb
+  /** A step from the ground (0) to the ink (1): every neutral surface is one. */
+  grey: (amount: number) => Rgb
+  /** What the filter matched. */
+  match: Rgb
+  /** What a shadow fades to. */
+  shadow: Rgb
+  /** The quiet colour of a language's icon. */
+  hue: (degrees: number) => Rgb
+  /** The highlighted row, and its quieter words. */
+  pick: Rgb
+  onPick: Rgb
+}
+
+/** `background` is the terminal's, or null if it hasn't said: then it's taken to be dark. */
+function lookOf(background: string | null): Look {
+  const ground = background === null ? 0x17181c : Number.parseInt(background.slice(1), 16)
+  const light = (((ground >> 16) & 255) * 0.3 + ((ground >> 8) & 255) * 0.59 + (ground & 255) * 0.11) / 255
+  const dark = light < 0.5
+  const ink = dark ? 0xf4f2ee : 0x15161a
+  const grey = (amount: number) => mix(ground, ink, amount)
+  const accent = (hue: number, chroma: number) => oklch(dark ? 0.79 : 0.53, chroma, hue)
+  // On a dark ground, the terminal's colours 203, 216 and 114.
+  const [hot, match, live] = dark ? [0xff5f5f, 0xffaf87, 0x87d787] : [accent(24, 0.2), accent(45, 0.15), accent(145, 0.14)]
+  // The launcher's red turns maroon as a surface, so the highlight is a real orange.
+  const pick = mix(ground, oklch(dark ? 0.74 : 0.68, 0.15, 50), dark ? 0.3 : 0.26)
+  return {
+    ground, grey, shadow: 0x000000, hot, onHot: dark ? ground : 0xffffff, match, live, pick, onPick: mix(pick, ink, 0.62),
+    hue: (degrees) => accent(degrees, 0.07),
+    strong: ink, text: grey(0.9), soft: grey(0.66), dim: grey(0.45), faint: grey(0.27), rule: grey(0.13),
+    place: accent(78, 0.12), layout: accent(195, 0.09), branch: accent(248, 0.11),
+  }
+}
+
+// ---- Text ---------------------------------------------------------------------
+
+export interface Span {
+  text: string
+  /** Default "text". */
+  tone?: Tone
+  /** Instead of a tone, for a language's icon: see Look. */
+  hue?: number
+  bold?: boolean
+  /** Fainter than its tone, as a path's parents are. */
+  faded?: true
+  /** The filter matched it. See markMatches. */
+  matched?: true
+  /**
+   * It's a path, or a part of one: its parents are fainter than its end. Where a line has no room for it, its first
+   * parts go: `…/pkgs/theme`. At most one path in a line.
+   */
+  path?: true
+  /** A click on it does this. */
+  press?: () => void
+}
+/** One line of text. */
+export type Ink = readonly Span[]
+
+export const inkWidth = (ink: Ink): number => ink.reduce((width, span) => width + widthOf(span.text), 0)
+
+/** `line` in rows of at most `width` cells, broken at spaces where possible, but not at U+00A0. An empty line is one row. */
+export function wrapLine<S extends { text: string }>(line: readonly S[], width: number): S[][] {
+  const clean = line.map((span) => ({ ...span, text: span.text.replace(/[^\S\u00a0]/g, " ") })) // tabs, too
+  const rows: S[][] = []
+  let at = 0 // where the next row starts in the whole text
+  const whole = clean.map((span) => span.text).join("")
+  for (const row of whole === "" ? [""] : wrap(whole, width)) {
+    // wrap() drops the spaces it breaks at.
+    while (at < whole.length && !whole.startsWith(row, at)) at++
+    rows.push(slice(clean, at, at + row.length).map((span) => ({ ...span, text: span.text.replaceAll("\u00a0", " ") })))
+    at += row.length
+  }
+  return rows
+}
+
+function slice<S extends { text: string }>(line: readonly S[], from: number, to: number): S[] {
+  const cut: S[] = []
+  let start = 0
+  for (const span of line) {
+    const part = span.text.slice(Math.max(0, from - start), Math.max(0, to - start))
+    if (part !== "") cut.push({ ...span, text: part })
+    start += span.text.length
+  }
+  return cut
+}
+
+/** `line` with the characters at `offsets` in its whole text marked as matched (matchPositions in src/catalog/rank.ts). */
+export function markMatches<S extends { text: string; matched?: true }>(
+  line: S[], offsets: ReadonlySet<number> = new Set(),
+): S[] {
+  if (offsets.size === 0) return line
+  const marked: S[] = []
+  let start = 0
+  for (const span of line) {
+    for (let at = 0; at < span.text.length;) {
+      const end = clusterEnd(clusterAt(span.text, at)) // an accent isn't drawn apart from its letter
+      let matched = false
+      for (let unit = at; unit < end; unit++) matched ||= offsets.has(start + unit)
+      const text = span.text.slice(at, end)
+      const last = marked.at(-1)
+      if (at > 0 && last!.matched === (matched || undefined)) last!.text += text
+      else marked.push({ ...span, text, ...(matched && { matched }) })
+      at = end
+    }
+    start += span.text.length
+  }
+  return marked
+}
+
+/** The line's path without the first parts that don't fit in `width`, and with its parents marked. */
+export function layPath(line: Ink, width = Infinity): Ink {
+  const first = line.findIndex((span) => span.path)
+  if (first < 0) return line
+  let end = first
+  while (line[end]?.path) end++
+  const spans: Span[] = line.slice(first, end)
+  const path = spans.map((span) => span.text).join("")
+  const room = width - inkWidth(line) + widthOf(path)
+  let from = 0
+  while (widthOf(path.slice(from)) + (from > 0 ? 1 : 0) > room) {
+    const next = path.indexOf("/", from + 1)
+    if (next < 0) break
+    from = next
+  }
+  const leaf = Math.max(from, Math.min(path.length - 1, path.lastIndexOf("/", path.length - 2) + 1))
+  return [
+    ...line.slice(0, first),
+    ...(from > 0 ? [{ ...spans[0]!, text: "…", faded: true } as Span] : []),
+    ...slice(spans, from, leaf).map(({ bold, ...span }): Span => ({ ...span, faded: true })), ...slice(spans, leaf, path.length),
+    ...line.slice(end),
+  ]
+}
+
+/**
+ * Where typed text starts so that its cursor is in view in `columns` cells: `from` which character, and how many cells
+ * are `hidden` before it. `hidden` is also what to pass the next time.
+ */
+export function scrollField(text: string, cursor: number, columns: number, hidden: number): { from: number; hidden: number } {
+  const column = widthOf(text.slice(0, cursor))
+  const wanted = scrollIntoView(hidden, column, columns, widthOf(text) + 1)
+  // Start at a whole character, never in the middle of a wide one.
+  let from = 0
+  let passed = 0
+  while (passed < wanted) {
+    const cluster = clusterAt(text, from)
+    passed += clusterWidth(cluster)
+    from = clusterEnd(cluster)
+  }
+  return passed > column ? { from: cursor, hidden: column } : { from, hidden: passed }
+}
+
+// ---- The pen --------------------------------------------------------------------
+
+export interface PutOptions {
+  /** The cells it has. Default: up to the edge of the screen. */
+  width?: number
+  /** What's under it. Default: the ground. */
+  bg?: Rgb
+  /** It's in the highlighted row. */
+  picked?: boolean
+  /** Just cut off what doesn't fit, without a …: for typed text, which scrolls. */
+  cut?: boolean
+}
+
+/** Where a click lands, and what it does. */
+export interface Hit { rect: Rect; press: () => void; twice?: DoubleClick }
+/** What a second click on the same thing does, wherever that is by then. `of` says which thing it is. */
+export interface DoubleClick { of: string; press: () => void }
+
+export interface Pen {
+  look: Look
+  fill: (rect: Rect, bg: Rgb) => void
+  /** One line. If it's too wide, its path gives way, then its end, to a …. Returns the column after it. */
+  put: (x: number, y: number, ink: Ink, options?: PutOptions) => number
+  /** A click in `rect` calls `press`, and a second one `twice`. Of overlapping ones, the last wins. */
+  hit: (rect: Rect, press: () => void, twice?: DoubleClick) => void
+  /** Boxes in half-cell pixels, two in each cell and about square, on a ground of `bg`. */
+  boxes: (rect: Rect, bg: Rgb, boxes: readonly Box[], color: Rgb) => void
+  /** Move the colours of what's drawn in `rect` with a pen toward `to`, by an `amount` from 0 to 1. */
+  fade: (rect: Rect, to: Rgb, amount: number) => void
+  /**
+   * A pen for what moves in and out of `rect`: outside, nothing is drawn or can be clicked, except that boxes aren't cut.
+   */
+  within: (rect: Rect) => Pen
+}
+
+/** In half-cell pixels, from the top left of what it's drawn in. */
+interface Box { x: number; y: number; width: number; height: number }
+
+const canvas = createCanvas("blocks")
+
+/** The tones that change in the highlighted row, which has a ground of its own. */
+const PICKED: Partial<Record<Tone, "strong" | "onPick">> = { text: "strong", soft: "onPick", dim: "onPick", faint: "onPick" }
+
+const overlap = (a: Rect, b: Rect): Rect => {
+  const [x, y] = [Math.max(a.x, b.x), Math.max(a.y, b.y)]
+  return {
+    x, y, columns: Math.max(0, Math.min(a.x + a.columns, b.x + b.columns) - x), rows: Math.max(0, Math.min(a.y + a.rows, b.y + b.rows) - y),
+  }
+}
+
+/** `hits` gets the places to click, in the order they're drawn. */
+export function createPen(frame: Frame, hits: Hit[]): Pen {
+  return penIn(frame, hits, lookOf(frame.background), frame.rect, frame.rect.columns)
+}
+
+/**
+ * Draws in `bounds` only. What goes on after the column `edge` ends in a …, and what goes on after the bounds is cut off.
+ */
+function penIn(frame: Frame, hits: Hit[], look: Look, bounds: Rect, edge: number): Pen {
+  const colour = ({ tone = "text", hue, matched, faded }: Span, bg: Rgb, picked: boolean): Rgb => {
+    if (matched) return look.match
+    const shown = hue !== undefined ? look.hue(hue) : look[picked ? PICKED[tone] ?? tone : tone]
+    return faded ? mix(shown, bg, 0.4) : shown
+  }
+  const pen: Pen = {
+    look,
+    fill(rect, bg) {
+      const area = overlap(rect, bounds)
+      if (area.columns > 0 && area.rows > 0) fill(frame.cells, area, frame.styles.style({ bg: hex(bg) }))
+    },
+    put(x, y, ink, { width = Infinity, bg = look.ground, picked = false, cut = false } = {}) {
+      const room = Math.min(width, edge - x)
+      if (room <= 0 || y < bounds.y || y >= bounds.y + bounds.rows) return x
+      const line: readonly Span[] = layPath(ink, room)
+      const fits = cut || inkWidth(line) <= room
+      const end = x + (fits ? room : room - 1)
+      const clip = (to: number) => overlap({ x, y, columns: to - x, rows: 1 }, bounds)
+      const [shown, whole] = [clip(end), clip(x + room)]
+      let style: StyleInput = {}
+      for (const span of line) {
+        if (x >= end) break
+        const start = x
+        style = { fg: hex(colour(span, bg, picked)), bg: hex(bg), bold: span.bold ?? false, underline: span.matched ?? false }
+        x = text(frame, x, y, span.text, style, shown)
+        if (span.press) pen.hit({ x: start, y, columns: x - start, rows: 1 }, span.press)
+      }
+      return fits ? x : text(frame, Math.min(x, end), y, "…", style, whole)
+    },
+    hit(rect, press, twice) {
+      const area = overlap(rect, bounds)
+      if (area.columns > 0 && area.rows > 0) hits.push({ rect: area, press, twice })
+    },
+    boxes(rect, bg, boxes, color) {
+      canvas.resize(rect.columns, rect.rows)
+      canvas.clear(bg)
+      for (const { x, y, width, height } of boxes) canvas.rect(x, y, width, height, color)
+      drawCanvas(frame, rect, canvas)
+    },
+    fade(rect, to, amount) {
+      const { cells, styles } = frame
+      const faded = new Map<number, number>() // a style's faded one
+      for (let y = Math.max(0, rect.y); y < Math.min(cells.rows, rect.y + rect.rows); y++) {
+        for (let x = Math.max(0, rect.x); x < Math.min(cells.columns, rect.x + rect.columns); x++) {
+          const at = y * cells.columns + x
+          const id = cells.styles[at]!
+          let style = faded.get(id)
+          if (style === undefined) {
+            const attributes = styles.attributes[id]!
+            style = styles.style({
+              fg: hex(mix(styles.foregrounds[id]! & RGB, to, amount)),
+              bg: hex(mix(styles.backgrounds[id]! & RGB, to, amount)),
+              bold: (attributes & BOLD) !== 0, underline: (attributes & UNDERLINE) !== 0,
+            })
+            faded.set(id, style)
+          }
+          cells.styles[at] = style
+        }
+      }
+    },
+    within: (rect) => penIn(frame, hits, look, overlap(rect, bounds), Infinity),
+  }
+  return pen
+}
+
+// How tui keeps a style's attributes and colours. All that's drawn with a pen has colours of its own.
+const [BOLD, UNDERLINE, RGB] = [1, 8, 0xffffff]
+
+// ---- Rows of a list ---------------------------------------------------------------
+
+export interface RowInk {
+  icon?: Span
+  name: Ink
+  /** A few dim words flush right. They give way to the name. */
+  note?: Ink
+  /** A part of the note says nothing, as of "3 worktrees". So it's left out rather than cut. */
+  noteWhole?: boolean
+  /** Flush right after them, and always there: ✕. */
+  mark?: Span
+}
+
+/** The fewest cells in which a cut note still says something. */
+const NOTE_LEAST = 8
+
+/** One row, in the whole width of `rect`. The highlighted one has a ground and a mark of its own. */
+export function drawRow(pen: Pen, rect: Rect, { icon, name, note = [], noteWhole = false, mark }: RowInk, picked: boolean): void {
+  const bg = picked ? pen.look.pick : pen.look.ground
+  pen.fill(rect, bg)
+  if (picked) pen.put(rect.x, rect.y, [{ text: "▎", tone: "hot" }], { bg })
+  const left = [...(icon ? [icon, { text: "  " }] : []), ...name]
+  const [x, columns] = [rect.x + 1, rect.columns - 2]
+  const markWidth = mark ? widthOf(mark.text) + 1 : 0
+  const room = columns - inkWidth(left) - 2 - markWidth
+  const noteWidth = inkWidth(note) <= room ? inkWidth(note) : room >= NOTE_LEAST && !noteWhole ? room : 0
+  // A branch beside a name keeps its colour, but quieter than the name.
+  const quiet = picked ? note : note.map((span): Span => ({ ...span, ...(span.tone === "branch" && { faded: true }) }))
+  pen.put(x, rect.y, left.map((span) => ({ ...span, bold: picked || span.bold })), { width: columns - markWidth, bg, picked })
+  if (noteWidth > 0) pen.put(x + columns - markWidth - noteWidth, rect.y, quiet, { width: noteWidth, bg, picked })
+  if (mark) pen.put(x + columns - markWidth + 1, rect.y, [mark], { bg, picked })
+}
+
+// ---- Pictures of layouts ------------------------------------------------------------
+
+/** A session's tabs, as they'd look. */
+export interface Picture {
+  tabs: readonly Tab[]
+  /** It runs. */
+  live?: boolean
+  /** The session's name. */
+  title?: string
+  /** The name is being typed, so it stands out. */
+  typed?: boolean
+  /** What the first pane's prompt says: where it is. */
+  prompt: Ink
+}
+
+/** Where a tab's panes are in `area`, one unit apart. */
+function paneBoxes(node: LayoutNode, area: Box): Box[] {
+  if (!("split" in node)) return [area]
+  const share = (whole: number) => Math.max(1, Math.round((whole - 1) * (node.ratio ?? 0.5)))
+  if (node.split === "columns") {
+    const width = share(area.width)
+    return [...paneBoxes(node.first, { ...area, width }),
+      ...paneBoxes(node.second, { ...area, x: area.x + width + 1, width: Math.max(1, area.width - 1 - width) })]
+  }
+  const height = share(area.height)
+  return [...paneBoxes(node.first, { ...area, height }),
+    ...paneBoxes(node.second, { ...area, y: area.y + height + 1, height: Math.max(1, area.height - 1 - height) })]
+}
+
+const paneCount = (node: LayoutNode): number => "split" in node ? paneCount(node.first) + paneCount(node.second) : 1
+
+export const plural = (count: number, one: string): string => `${count} ${one}${count === 1 ? "" : "s"}`
+
+/** "2 tabs, 4 panes" */
+export const layoutSize = (tabs: readonly Tab[]): string =>
+  `${plural(tabs.length, "tab")}, ${plural(tabs.reduce((panes, { layout }) => panes + paneCount(layout), 0), "pane")}`
+
+/** "2 run", or its number alone. */
+const tabName = ({ label }: Tab, index: number): string => label ? `${index + 1} ${label}` : String(index + 1)
+
+const PICTURE_COLUMNS = 84
+const PANES_LEAST = 4
+const SMALL = { columns: 24, rows: 5, most: 3 }
+
+const panesRows = (columns: number): number => Math.round(Math.min(columns, PICTURE_COLUMNS) * 0.27)
+
+/** How many rows all of a picture takes. */
+export const pictureRows = ({ tabs }: Picture, columns: number): number =>
+  1 + panesRows(columns) + (tabs.length > 1 ? 1 + SMALL.rows : 0)
+
+/**
+ * The first tab's panes at their real proportions under a bar with the tabs, then up to three other tabs, small. Only as
+ * much of it as `rect` has rows for, which can be nothing.
+ */
+export function drawPicture(pen: Pen, rect: Rect, { tabs, live, title = "", typed = false, prompt }: Picture): void {
+  const { look } = pen
+  const columns = Math.min(rect.columns, PICTURE_COLUMNS)
+  const others = tabs.slice(1, 1 + SMALL.most)
+  const smaller = others.length > 0 && rect.rows - 1 - (SMALL.rows + 1) >= PANES_LEAST ? SMALL.rows + 1 : 0
+  const rows = Math.min(panesRows(columns), rect.rows - 1 - smaller)
+  if (rows < PANES_LEAST || columns < 16) return
+
+  const edge = look.grey(0.085)
+  const pane = live ? mix(look.ground, look.live, 0.075) : look.grey(0.055)
+  const panes = (at: Rect, layout: LayoutNode): Box[] => {
+    const boxes = paneBoxes(layout, { x: 1, y: 1, width: at.columns - 2, height: at.rows * 2 - 2 })
+    pen.boxes(at, edge, boxes, pane)
+    return boxes
+  }
+
+  pen.fill({ ...rect, columns, rows: 1 }, edge)
+  const end = rect.x + columns - 1
+  let x = rect.x + 1
+  tabs.forEach((tab, index) => {
+    const first = index === 0
+    const name: Span = { text: ` ${tabName(tab, index)} `, tone: first ? "text" : "dim", bold: first }
+    x = pen.put(x, rect.y, [name], { bg: first ? look.grey(0.17) : edge, width: end - x }) + 1
+  })
+  const room = end - x - 1
+  if (title && room > 8) {
+    const width = Math.min(room, widthOf(title))
+    pen.put(end - width, rect.y, [{ text: title, tone: typed ? "strong" : "dim", bold: typed }], { bg: edge, width })
+  }
+
+  const [first] = tabs
+  const big = { x: rect.x, y: rect.y + 1, columns, rows }
+  panes(big, first!.layout).forEach((box, index) => {
+    const top = Math.ceil(box.y / 2)
+    const lines: Ink[] = index > 0 ? [[{ text: "❯", tone: "faint" }]]
+      : [prompt, [{ text: "❯ ", tone: "live" }, { text: "█", tone: "dim" }]]
+    // Only whole cells of the pane, and of the picture: many panes don't all fit.
+    const end = Math.min(big.rows - 1, Math.floor((box.y + box.height) / 2))
+    lines.slice(0, Math.max(0, end - top)).forEach((line, row) => {
+      pen.put(big.x + box.x + 1, big.y + top + row, line, { width: box.width - 2, bg: pane })
+    })
+  })
+
+  if (smaller === 0) return
+  const width = Math.min(SMALL.columns, Math.floor((columns - 2 * (others.length - 1)) / Math.max(2, others.length)))
+  others.forEach((tab, index) => {
+    const at = { x: rect.x + index * (width + 2), y: big.y + rows + 1, columns: width, rows: SMALL.rows }
+    const [first] = panes(at, tab.layout)
+    pen.put(at.x + 2, at.y + 1, [{ text: tabName(tab, index + 1), tone: "dim" }], { bg: pane, width: first!.width - 2 })
+  })
+}
