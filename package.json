@@ -9,7 +9,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test test/unit/",
     "test:lua": "sh test/lua/run.sh",
-    "check": "pnpm run typecheck && pnpm test && pnpm run test:lua"
+    "test:e2e": "node --test 'test/e2e/**/*.test.ts'",
+    "check": "pnpm run typecheck && pnpm test && pnpm run test:lua && pnpm run test:e2e"
   },
   "dependencies": {
     "tui": "0.5.3"

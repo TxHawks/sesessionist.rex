@@ -1,0 +1,372 @@
+#!/usr/bin/env node
+// Stand-in `rex` for tests: fixture evidence only. It never contacts a server.
+//
+// It accepts exactly the calls modelled below and exits 2 ("call not allowed")
+// for anything else, so a test can prove the app made no other request
+// (Fixture.assertNoUnsafeCalls). test/support/fixture.ts wraps the files it
+// uses, all in $FIXTURE_DIR:
+//
+//   rex-sessions.json   {sessions: [{session_id, label, blocks?, windows?, focus?}],
+//                        selected?, created?, replies?}: the server's state
+//   rex-calls.jsonl     one {argv, code} per answered call, in the order answered
+//   rex-held.jsonl      one {op, pid} per call that reached a hold-<op> gate
+//
+// Fault flags (files; Fixture.setFlag). Empty means the default shown in the
+// code. A JSON object gives {code, stdout, stderr}; other text is the stderr of
+// an exit 1. Exit 2 is reserved for calls that are not allowed.
+//
+//   list-error            session.list fails
+//   list-reply            session.list succeeds with exactly these bytes
+//   create-error          session.create fails and creates nothing
+//   create-unknown        session.create creates the session, but the reply is lost
+//   slow-create           wait this many milliseconds (default 800) before creating
+//   deny-focus            focus fails
+//   switch-error          session.select fails
+//   vanish-before-switch  the target session ends just before session.select
+//   hold-<op>             op is list, create, focus or switch: while the file
+//                         exists, the reply waits. The effect has already
+//                         happened and the reply is decided; only its arrival
+//                         is late. The call is logged once it is answered.
+//
+// Diagnostics follow Rex's documented "(status=N code=X)" suffix. Their wording
+// is the fixture's, not observed native output.
+import fs from "node:fs"
+import path from "node:path"
+import { setTimeout as sleep } from "node:timers/promises"
+
+const DIR = process.env.FIXTURE_DIR
+if (!DIR || !process.env.REX_SERVER) {
+  process.stderr.write("fixture rex: FIXTURE_DIR and REX_SERVER must be set\n")
+  process.exit(2)
+}
+
+// A held reply is released by the test, never by the clock. This only bounds a
+// call that a failed test left behind.
+const HOLD_LIMIT_MS = 90_000
+
+const SHARED = ["--autostart=false", "--server", process.env.REX_SERVER]
+const PICKER = [...SHARED, "-C", "client:fixture"]
+
+// ---- Helpers for every model ------------------------------------------------
+
+const file = (name) => path.join(DIR, name)
+const ok = (value) => ({ code: 0, stdout: value === undefined ? "" : JSON.stringify(value) + "\n" })
+const failed = (stderr) => ({ code: 1, stderr })
+
+class NotAllowed extends Error {}
+
+/** Refuse a call the fixture doesn't model: exit 2, whatever the caller does with it. */
+function refuse(reason) {
+  throw new NotAllowed(reason)
+}
+
+/** The words after prefix, or undefined when argv doesn't start with it. */
+function after(prefix, argv) {
+  return prefix.every((word, at) => argv[at] === word) ? argv.slice(prefix.length) : undefined
+}
+
+const same = (words, expected) => words.length === expected.length && after(expected, words) !== undefined
+
+function readFlag(name) {
+  try {
+    return fs.readFileSync(file(name))
+  } catch (error) {
+    if (error.code === "ENOENT") return undefined
+    throw error
+  }
+}
+
+/** The reply a fault flag asks for, or undefined when the flag isn't set. */
+function fault(name, fallback) {
+  const text = readFlag(name)?.toString()
+  if (text === undefined) return undefined
+  if (text === "") return fallback
+  return text.startsWith("{") ? { code: 1, ...JSON.parse(text) } : failed(text)
+}
+
+const readState = () => JSON.parse(fs.readFileSync(file("rex-sessions.json"), "utf8"))
+
+/** Read, change and replace the state as one step, like a request to one server. */
+async function changeState(change) {
+  const lock = file("rex-sessions.lock")
+  for (const deadline = Date.now() + 10_000; ; await sleep(5)) {
+    try {
+      fs.mkdirSync(lock)
+      break
+    } catch (error) {
+      if (error.code !== "EEXIST" || Date.now() > deadline) throw error
+    }
+  }
+  // Synchronous from here on: a signal is only handled after the lock is gone.
+  try {
+    const state = readState()
+    const result = change(state)
+    const next = file(`rex-sessions.json.${process.pid}`)
+    fs.writeFileSync(next, JSON.stringify(state))
+    fs.renameSync(next, file("rex-sessions.json"))
+    return result
+  } finally {
+    fs.rmdirSync(lock)
+  }
+}
+
+/** Run a call, then keep its reply back while the test holds op. */
+async function holdable(op, call) {
+  const reply = await call()
+  if (fs.existsSync(file(`hold-${op}`))) {
+    fs.appendFileSync(file("rex-held.jsonl"), JSON.stringify({ op, pid: process.pid }) + "\n")
+    const deadline = Date.now() + HOLD_LIMIT_MS
+    while (fs.existsSync(file(`hold-${op}`)) && Date.now() < deadline) await sleep(10)
+  }
+  return reply
+}
+
+for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"]) {
+  process.once(signal, () => process.kill(process.pid, signal)) // the default action, but never mid-change
+}
+
+// ---- Picker calls (T6c): every one carries -C client:fixture ----------------
+
+const NO_SESSION = "Error: no such session (status=404 code=session_not_found)\n"
+
+async function pickerModel(argv) {
+  const words = after(PICKER, argv)
+  if (!words) return undefined
+  if (same(words, ["api", "call", "session.list"])) return holdable("list", listSessions)
+  if (words.length === 4 && after(["api", "call", "session.create"], words)) {
+    return holdable("create", () => createSession(words[3]))
+  }
+  if (words.length === 4 && after(["focus", "-s"], words)) {
+    return holdable("focus", () => focusBlock(words[2], words[3]))
+  }
+  if (words.length === 3 && after(["do", "session.select"], words) && words[2].startsWith("session_id=")) {
+    return holdable("switch", () => selectSession(words[2].slice("session_id=".length)))
+  }
+  return undefined
+}
+
+function listSessions() {
+  const error = fault("list-error", failed("Error: session list unavailable\n"))
+  if (error) return error
+  const exact = readFlag("list-reply")
+  if (exact) return { code: 0, stdout: exact }
+  return ok({ sessions: readState().sessions.map(({ session_id, label }) => ({ session_id, label })) })
+}
+
+async function createSession(text) {
+  const request = checkedCreateRequest(text)
+  const error = fault("create-error", failed("Error: malformed layout (status=400 code=bad_request)\n"))
+  if (error) return error
+  const slow = readFlag("slow-create")
+  if (slow) await sleep(Number(slow.toString() || 800))
+  const reply = await changeState((state) => {
+    // Rex answers a repeated idempotency key with the earlier reply.
+    const key = request.idempotency_key
+    if (key !== undefined && Object.hasOwn(state.replies ?? {}, key)) return state.replies[key]
+    const number = (state.created = (state.created ?? 0) + 1)
+    const windows = request.initial_windows.map((window, tab) => ({
+      window_id: `window:${number}-${tab}`,
+      block_ids: Array.from({ length: leaves(window.layout) }, (_, pane) => `block:created-${number}-${tab}-${pane}`),
+      revision: tab + 1,
+    }))
+    const session_id = `session:created-${number}`
+    state.sessions.push({ session_id, label: request.label, windows, request })
+    const created = { session_id, initial_windows: windows }
+    if (key !== undefined) state.replies = { ...state.replies, [key]: created }
+    return created
+  })
+  return fault("create-unknown", failed("Error: no reply from the server\n")) ?? ok(reply)
+}
+
+const leaves = (node) => (node.split ? leaves(node.split.before) + leaves(node.split.after) : 1)
+
+/** The parsed request, refused unless it has exactly the shape the launcher sends (B8). */
+function checkedCreateRequest(text) {
+  const need = (condition, reason) => condition || refuse(`session.create: ${reason}`)
+  const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value)
+  const isLabel = (value) => typeof value === "string" && value !== "" && [...value].length <= 128
+  const fields = (value, where, required, optional = []) => {
+    need(isObject(value), `${where} must be an object`)
+    for (const key of required) need(Object.hasOwn(value, key), `${where} has no ${key}`)
+    for (const key of Object.keys(value)) {
+      need(required.includes(key) || optional.includes(key), `${where} has an unknown field ${key}`)
+    }
+  }
+  const node = (value, where) => {
+    need(isObject(value) && Object.keys(value).length === 1, `${where} must hold either block or split`)
+    if (value.split) {
+      fields(value.split, `${where}.split`, ["direction", "before", "after"], ["ratio"])
+      const { direction, ratio = 0.5, before, after } = value.split
+      need(direction === "horizontal" || direction === "vertical", `${where} has direction ${direction}`)
+      need(typeof ratio === "number" && ratio > 0 && ratio < 1, `${where} has ratio ${ratio}`)
+      node(before, `${where}.before`)
+      node(after, `${where}.after`)
+    } else {
+      fields(value.block, `${where}.block`, ["flavor", "options"], ["label"])
+      const { flavor, options, label = "x" } = value.block
+      need(flavor === "com.superlogical.terminal.shell", `${where} has flavor ${flavor}`)
+      fields(options, `${where}.options`, ["cwd"])
+      need(typeof options.cwd === "string" && path.isAbsolute(options.cwd), `${where} has cwd ${options.cwd}`)
+      need(isLabel(label), `${where} has an invalid label`)
+    }
+  }
+
+  let request
+  try {
+    request = JSON.parse(text)
+  } catch {
+    refuse("session.create: the argument isn't JSON")
+  }
+  fields(request, "the request", ["label", "initial_windows"], ["idempotency_key"])
+  need(isLabel(request.label), "invalid label")
+  const key = request.idempotency_key ?? "x"
+  need(typeof key === "string" && key !== "" && Buffer.byteLength(key) <= 128, "invalid idempotency_key")
+  need(Array.isArray(request.initial_windows) && request.initial_windows.length > 0, "no initial_windows")
+  for (const [at, window] of request.initial_windows.entries()) {
+    fields(window, `window ${at}`, ["window_label", "layout"])
+    need(isLabel(window.window_label), `window ${at} has an invalid window_label`)
+    node(window.layout, `window ${at}`)
+  }
+  return request
+}
+
+function focusBlock(sessionId, block) {
+  const error = fault("deny-focus", failed("Error: block not available (status=404 code=not_found)\n"))
+  if (error) return error
+  return changeState(({ sessions }) => {
+    const target = sessions.find((session) => session.session_id === sessionId)
+    if (!target) return failed(NO_SESSION)
+    const blocks = [...(target.blocks ?? []), ...(target.windows ?? []).flatMap((window) => window.block_ids)]
+    if (!blocks.includes(block)) return failed("Error: no such block (status=404 code=not_found)\n")
+    target.focus = block
+    return ok()
+  })
+}
+
+function selectSession(sessionId) {
+  return changeState((state) => {
+    if (readFlag("vanish-before-switch")) {
+      state.sessions = state.sessions.filter((session) => session.session_id !== sessionId)
+    }
+    if (!state.sessions.some((session) => session.session_id === sessionId)) return failed(NO_SESSION)
+    const error = fault("switch-error", failed("Error: the app didn't answer\n"))
+    if (error) return error
+    state.selected = sessionId
+    return ok()
+  })
+}
+
+// ---- Startup calls (W4) -----------------------------------------------------
+// The Startup command's requests carry no -C. They are allowed only when the
+// test describes the starter's session in startup.json (test/support/startup.ts):
+//
+//   {session, starter, windows, blocks, records, foreground?, screen?, capture?, instance?}
+//
+// Without `foreground`, the terminal's real foreground process group is
+// reported. The default capture fills 40 rows and has no scrollback.
+//
+//   launcher.json     {pane, socket?}: written when the action opens the launcher
+//   launcher-exit     written by the test: the launcher's exit status, which ends `rex wait`
+//   action-error      fault flag: the action fails and opens nothing
+//
+// `rex wait` is listed in rex-held.jsonl as "wait" once it waits. A native rex
+// keeps an inherited "ignore Ctrl-C", but Node resets it: the wrapper made by
+// startup.ts sets FIXTURE_IGNORES_INT when it was inherited.
+import { execFileSync } from "node:child_process"
+
+const LAUNCHER = "block:launcher"
+if (process.env.FIXTURE_IGNORES_INT) process.on("SIGINT", () => {})
+
+async function startupModel(argv) {
+  const words = after(SHARED, argv)
+  const config = readFlag("startup.json")
+  if (!words || words[0] === "-C" || !config) return undefined
+  if (process.env.REX_CLIENT !== undefined) refuse("REX_CLIENT would choose a client")
+  const { session, starter, ...host } = JSON.parse(config)
+  if (same(words, ["session", "inspect", starter, "--json"])) return ok({ session_id: session, windows: host.windows })
+  if (words[0] === "session") return failed("Error: no session contains that block (status=404 code=not_found)\n")
+  if (words.length === 4 && after(["api", "call"], words)) return startupApi(session, host, words[2], JSON.parse(words[3]))
+  const block = after(["block", "call", "-s", session, "-b", starter], words)
+  if (block) return startupBlock(host, block)
+  if (same(words, ["wait", "-s", session, LAUNCHER])) return launcherExit()
+  const action = after(["do", "-s", session, "-b", starter, "sesessionist", "startup=true"], words)
+  if (action?.at(-1) === "--json") {
+    const [, socket] = /^startup_notify_socket=(.+)$/.exec(action[0]) ?? []
+    if (action.length !== (socket ? 2 : 1)) return undefined
+    const error = fault("action-error", failed("Error: A launcher is already open in this session\n"))
+    if (error) return error
+    fs.writeFileSync(file("launcher.json.new"), JSON.stringify({ pane: LAUNCHER, socket }))
+    fs.renameSync(file("launcher.json.new"), file("launcher.json"))
+    return ok({ block_id: LAUNCHER })
+  }
+  return undefined
+}
+
+function startupApi(session, host, method, args) {
+  if (same(Object.keys(args), [])) {
+    if (method === "session.list") return holdable("list", listSessions)
+    if (method === "server.status") return ok({ instance_id: host.instance ?? "fixture-server" })
+  }
+  if (!same(Object.keys(args), ["session_id"]) || args.session_id !== session) return undefined
+  if (method === "session.view") return ok({ session_id: session, windows: host.windows })
+  if (method === "session.list_blocks") return ok({ blocks: host.blocks })
+  if (method !== "session.destroy") return undefined
+  // Rex would also hang up the starter's terminal; this only removes the session.
+  return changeState((state) => {
+    state.sessions = state.sessions.filter((other) => other.session_id !== session)
+    return ok({})
+  })
+}
+
+function startupBlock(host, words) {
+  if (same(words, ["program_status"])) return ok({ records: host.records })
+  if (same(words, ["modes"])) return ok({ screen: host.screen ?? "primary" })
+  if (same(words, ["process"])) {
+    const group = () => Number(execFileSync("/bin/ps", ["-o", "tpgid=", "-p", String(process.pid)]))
+    return ok({ foreground: { pid: host.foreground ?? group() } })
+  }
+  if (same(words, ["format", JSON.stringify({ format: "vt", trim: false, unwrap: false, max_bytes: 65536 })])) {
+    return ok(host.capture ?? { content: "Last login" + "\r\n".repeat(39) })
+  }
+  return undefined
+}
+
+async function launcherExit() {
+  fs.appendFileSync(file("rex-held.jsonl"), JSON.stringify({ op: "wait", pid: process.pid }) + "\n")
+  for (const deadline = Date.now() + HOLD_LIMIT_MS; Date.now() < deadline; await sleep(10)) {
+    const code = readFlag("launcher-exit")
+    if (code) return { code: Number(code) }
+  }
+  return { code: 1 }
+}
+
+// ---- Answer the call --------------------------------------------------------
+
+// Each model returns a reply {code, stdout?, stderr?}, or undefined for a call
+// it doesn't know.
+const MODELS = [pickerModel, startupModel]
+
+async function answer(argv) {
+  try {
+    for (const model of MODELS) {
+      const reply = await model(argv)
+      if (reply) return reply
+    }
+    return { code: 2, stderr: "fixture rex: call not allowed\n" }
+  } catch (error) {
+    if (error instanceof NotAllowed) return { code: 2, stderr: `fixture rex: call not allowed: ${error.message}\n` }
+    return { code: 2, stderr: `fixture rex: ${error.stack}\n` } // a broken fixture must not pass for a Rex failure
+  }
+}
+
+const argv = process.argv.slice(2)
+const { code, stdout = "", stderr = "" } = await answer(argv)
+try {
+  fs.appendFileSync(file("rex-calls.jsonl"), JSON.stringify({ argv, code }) + "\n")
+} catch (error) {
+  if (error.code !== "ENOENT") throw error // the test is over and its tree is gone
+}
+for (const stream of [process.stdout, process.stderr]) stream.on("error", () => {}) // the caller stopped listening
+process.stdout.write(stdout)
+process.stderr.write(stderr)
+process.exitCode = code
