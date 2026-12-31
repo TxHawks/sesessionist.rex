@@ -289,7 +289,9 @@ export function gitDialog(args: string[]): GitDialog {
     child.on("exit", () => resolve())
     child.on("error", () => { if (child.pid === undefined) resolve() })
   })
-  for (const event of ["error", "close"]) child.on(event, () => { closed = true; wake() })
+  const close = () => { closed = true; wake() }
+  child.on("error", close)
+  child.on("close", close)
   child.stdin.on("error", () => {})   // Git ended early; its missing answer says so
   child.stdout.setEncoding("utf8").on("data", (chunk: string) => { output += chunk; wake() })
 

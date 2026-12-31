@@ -4,6 +4,10 @@ SE/SESSION/IST is licensed under the MIT License ([LICENSE](LICENSE)). Its prebu
 `dist/sesessionist.mjs`, also contains the third-party material below, under that material's own terms.
 Nothing else in this repository is third-party code: the packages used only for development aren't distributed with it.
 
+The native build in the releases contains the same material, and the runtime of
+[scriptc](https://github.com/vercel-labs/scriptc) with the libraries in it. Their licences are in the release archive, in
+`licenses/`.
+
 ## tui 0.5.3
 
 - Copyright 2026 Vercel, Inc. Author: Vercel Labs.

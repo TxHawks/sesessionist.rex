@@ -119,7 +119,8 @@ export function createKnown({ definitions, env, home, bases, disk, written }: Kn
     for (let next = 0; next < queue.length && entries.length < MOST_FOLDERS;) {
       const some = queue.slice(next, next + AT_ONCE)
       next += some.length
-      const listed = await Promise.all(some.map(({ path }) => inside.get(path)?.folders ?? disk.subfolders(path, MOST_FOLDERS, signal)))
+      const listed = await Promise.all(some.map(async ({ path }) =>
+        inside.get(path)?.folders ?? await disk.subfolders(path, MOST_FOLDERS, signal)))
       if (signal?.aborted) return true
       for (const [nth, { path, below }] of some.entries()) {
         if ((inside.get(path)?.below ?? 0) >= below) continue

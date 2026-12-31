@@ -76,7 +76,7 @@ export function createGlances(disk: Disk) {
       const [, name, glyph, hue] = KINDS.find(([file]) => files.has(file)) ?? []
       const glance: Glance = {
         folders: listing.folders.map((folder) => folder.name.shown), files: listing.files, ...(listing.more && { more: true }),
-        ...(name !== undefined && { kind: { name, glyph: glyph!, hue: hue! } }), ...(state && { git: state }),
+        ...(name !== undefined && { kind: { name, glyph: glyph!, hue: hue! } }), ...(state !== undefined && { git: state }),
       }
       glances.set(path, { listing, glance })
       return glance

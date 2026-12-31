@@ -43,6 +43,39 @@ function folded(shown: string): Name {
   return { shown, lower, plain }
 }
 
+/** The order of ASCII characters, as Intl.Collator has it. */
+const ORDER = " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789abcdefghijklmnopqrstuvwxyz"
+const RANKS = Array.from({ length: 128 }, (_, code) => ORDER.indexOf(String.fromCharCode(code)))
+const rankOf = (unit: number): number => unit < RANKS.length ? RANKS[unit]! : unit
+const isDigit = (unit: number): boolean => unit >= 48 && unit <= 57
+
+/**
+ * For sorting folders and files by their `plain` names: like the Finder, with 2 before 10. For ASCII, it's what
+ * `new Intl.Collator("en", { sensitivity: "base", numeric: true })` does, which the native build doesn't have.
+ */
+export function compareNames(a: string, b: string): number {
+  let [i, j] = [0, 0]
+  while (i < a.length && j < b.length) {
+    if (isDigit(a.charCodeAt(i)) && isDigit(b.charCodeAt(j))) {
+      const [endA, endB] = [endOfDigits(a, i), endOfDigits(b, j)]
+      const [x, y] = [a.slice(i, endA).replace(/^0+/, ""), b.slice(j, endB).replace(/^0+/, "")]
+      if (x !== y) return x.length - y.length || (x < y ? -1 : 1)
+      i = endA
+      j = endB
+      continue
+    }
+    const by = rankOf(a.charCodeAt(i++)) - rankOf(b.charCodeAt(j++))
+    if (by !== 0) return by
+  }
+  return (a.length - i) - (b.length - j)
+}
+
+function endOfDigits(text: string, from: number): number {
+  let end = from
+  while (end < text.length && isDigit(text.charCodeAt(end))) end++
+  return end
+}
+
 /** Characters seen before: working one out takes longer than all the rest. */
 const FOLDED = new Map<string, { lower: string; plain: string }>()
 
@@ -111,6 +144,6 @@ const startsAlike = (name: Name, part: Part): boolean =>
 
 /** The offsets in the name of what the part matched. */
 export function matchedIn({ shown }: Name, part: Part, { at }: Fit): number[] {
-  if (at === undefined) return [...matchPositions([shown], part.text)?.[0] ?? []]
+  if (at === undefined) return [...matchPositions([shown], part.text)?.[0] ?? new Set<number>()]
   return Array.from({ length: part.text.length }, (_, unit) => at + unit)
 }

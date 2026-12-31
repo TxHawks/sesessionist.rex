@@ -27,6 +27,13 @@ import type { App, AppOptions } from "./terminal.ts"
 
 const FIXTURE_BIN = fileURLToPath(new URL("../fixtures/bin", import.meta.url))
 
+/** Whether the launcher runs the native build, by the rule of libexec/runtime.sh: it's there, and no older than the bundle. */
+function runsNative(): boolean {
+  const [native, bundle] = ["sesessionist", "sesessionist.mjs"].map((name) =>
+    fs.statSync(new URL(`../../dist/${name}`, import.meta.url), { throwIfNoEntry: false }))
+  return native !== undefined && !(bundle && bundle.mtimeMs > native.mtimeMs)
+}
+
 export const CLIENT = "client:fixture"
 /** The session the launcher pane belongs to, and the block that opened it. */
 export const HOST_SESSION = "session:0000aaaa"
@@ -109,6 +116,9 @@ export interface Fixture {
    * after each one, oldest first. The file is recognised by its directory's identity, because the state is written
    * through a held directory (/.vol, /proc/self/fd), not by its path. A write in place isn't a publication, and wouldn't
    * be listed.
+   *
+   * The native build loads no recorder. With it, this only says what the file holds, if that's something else than now:
+   * it doesn't tell one publication from more. That is what the same test with the bundle is for.
    */
   recordPublications(file: string): () => string[]
   /** Run the command in the fixture's environment, without a terminal. */
@@ -216,6 +226,14 @@ export function createFixture(
       return git
     },
     recordPublications(target) {
+      if (runsNative()) {
+        const held = () => fs.statSync(target, { throwIfNoEntry: false })?.isFile() ? fs.readFileSync(target, "utf8") : undefined
+        const before = held()
+        return () => {
+          const now = held()
+          return now === undefined || now === before ? [] : [now]
+        }
+      }
       const [recorder, log] = [inRoot("publications.mjs"), inRoot("publications.jsonl")]
       fs.writeFileSync(recorder, `import fs from "node:fs"
 import path from "node:path"

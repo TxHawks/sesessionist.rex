@@ -6,7 +6,7 @@ import {
 import type { Stats } from "node:fs"
 import { join } from "node:path"
 import { realPath } from "../launch/paths.ts"
-import { nameOf, safe } from "./names.ts"
+import { compareNames, nameOf, safe } from "./names.ts"
 import type { Name } from "./names.ts"
 
 export interface Folder { path: string; real: string; name: Name; hidden: boolean }
@@ -25,7 +25,6 @@ const GUARDED = ["Desktop", "Documents", "Downloads", "Library", "Movies", "Musi
 /** Not looked into for more folders. */
 const SKIPPED = new Set(["node_modules", "dist", "build", "target", "vendor", "Library", "__pycache__", "__MACOSX", "coverage"])
 const MOST_ENTRIES = 5000
-const { compare } = new Intl.Collator("en", { sensitivity: "base", numeric: true })
 const EMPTY: Listing = { folders: [], files: [], unsorted: [], more: false }
 
 export type Disk = ReturnType<typeof createDisk>
@@ -145,10 +144,10 @@ function readFolder(path: string, most: number): Listing | undefined {
         const { name } = entry
         const at = within + name
         const link = entry.isSymbolicLink()
-        const kind = link ? statOf(at) : entry
-        if (kind?.isDirectory()) {
+        const isFolder = link ? statOf(at)?.isDirectory() : entry.isDirectory() // undefined: the link is broken
+        if (isFolder) {
           folders.push({ path: at, real: link ? canonical(at) : reallyWithin + name, name: nameOf(name), hidden: name.startsWith(".") })
-        } else if (kind && name !== ".DS_Store") files.push(safe(name))
+        } else if (isFolder !== undefined && name !== ".DS_Store") files.push(safe(name))
       }
     } finally {
       directory.closeSync()
@@ -160,8 +159,9 @@ function readFolder(path: string, most: number): Listing | undefined {
   const sort = () => {
     if (sorted) return
     sorted = true
-    folders.sort((a, b) => Number(a.hidden) - Number(b.hidden) || compare(a.name.shown, b.name.shown))
-    files.sort((a, b) => Number(a.startsWith(".")) - Number(b.startsWith(".")) || compare(a, b))
+    folders.sort((a, b) => Number(a.hidden) - Number(b.hidden) || compareNames(a.name.plain, b.name.plain))
+    const plain = new Map(files.map((file) => [file, nameOf(file).plain]))
+    files.sort((a, b) => Number(a.startsWith(".")) - Number(b.startsWith(".")) || compareNames(plain.get(a)!, plain.get(b)!))
   }
   return {
     unsorted: folders, more,

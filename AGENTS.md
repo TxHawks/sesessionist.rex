@@ -19,12 +19,14 @@ each fact lives in one page, and the messages quoted in `troubleshooting.md` fol
   and then becomes the login shell, unless it closes its session after a switch or no
   shell can be run. `libexec/startup` is a link to it, the path for
   users' settings and wrappers.
-- Both entries source `libexec/runtime.sh`, which picks the runtime (`$SESESSIONIST_RUNTIME`,
-  else Node ≥ 24 or Bun from PATH/Homebrew) and execs `dist/sesessionist.mjs`
+- Both entries source `libexec/runtime.sh`, which execs the native build, `dist/sesessionist`, if
+  it's there, or picks the runtime (`$SESESSIONIST_RUNTIME`, else Node ≥ 24 or Bun from
+  PATH/Homebrew) and execs `dist/sesessionist.mjs`
   (`… startup` for the Startup command). On failure they print a message and wait for
   Enter, because the floating pane would otherwise vanish.
 - `src/` TypeScript app, started by `src/main.ts`:
-  - `app/` command line, context, the controller (main loop, waits, messages), a draft's steps
+  - `app/` command line, context, the controller (main loop, messages), `display.ts` (the screen
+    that's shown, waits, keys), a draft's steps
     and the way back to one (`steps.ts`), and in `hooks/` one file per feature flow
   - `ui/` the screens. `frame.ts` draws what's around them all: rail, bar, details, footer.
     `draw.ts` has the colours, the pen and the pictures of layouts, and knows no places. Each
@@ -47,11 +49,14 @@ each fact lives in one page, and the messages quoted in `troubleshooting.md` fol
   themselves say preset, as the code, the IDs and the history file do.
 - `dist/sesessionist.mjs` the **committed** bundle Rex runs. This is the final packaging:
   no build step, `node_modules` or download at install.
+- `dist/sesessionist` the native build, not committed. See [The native build](#the-native-build).
 - `THIRD_PARTY_NOTICES.md` covers what the bundle contains (`tui`, and the Unicode data in it).
   Update it when `tui` is upgraded or another package gets bundled.
 - `test/unit/*.test.ts`, `test/lua/*_test.lua`, `test/e2e/*.test.ts`, and in `test/support/`
   what they share: fixtures, a terminal, and reading a screen (`screen.ts`) or a sheet (`sheet.ts`).
-- `scripts/build.mjs` makes the bundle.
+- `scripts/build.mjs` makes the bundle, `scripts/build-native.sh` the native build.
+- `.github/workflows/release.yml` tests every push to `main` and releases its native build as
+  `build-<commit>`. `libexec/fetch-native` downloads that, as the `build` of a user's Amber entry.
 
 ## Commands
 
@@ -66,15 +71,39 @@ Use pnpm, not npm. Arguments for a script follow its name without a `--`, which 
 - `pnpm run typecheck`, `pnpm test` (unit), `pnpm run test:lua`, `pnpm run test:e2e` (builds first).
   They need Node ≥ 24, `git`, `luajit` (or `LUAJIT=/path`) and `python3` (pseudo-terminal).
 - `pnpm run check` all of the above; `check:bundle` runs first because `test:e2e` rebuilds `dist/`.
+- `pnpm run build:native`, and `pnpm run test:e2e:native`, which builds it and runs the same tests with
+  it. They need the packages that [The native build](#the-native-build) says.
 
 ## Dependencies
 
-Always install with `--no-optional`: `tui` → `scriptc` lists a 227 MB native CLI
-(`@scriptc/cli-*`) as an optional dependency that only `tui build` uses. Without optional
-packages, the toolchain is pure JavaScript: **esbuild-wasm** (not `esbuild`, whose binary is an
+Always install with `--no-optional`, except to make [the native build](#the-native-build): `tui` →
+`scriptc` lists a 227 MB native CLI (`@scriptc/cli-*`) as an optional dependency that only
+`tui build` uses. Without optional packages, the toolchain is pure JavaScript: **esbuild-wasm** (not `esbuild`, whose binary is an
 optional package) and **TypeScript 6.0.x** (TypeScript 7 ships its compiler as optional
 platform packages). `pnpm-lock.yaml` still records the optional packages. `tui` is pinned
 to exactly 0.5.3. Install only inside this directory.
+
+## The native build
+
+`tui build` compiles `src/` with `scriptc` into an executable of about 10 MB, for macOS on Apple silicon.
+It isn't Node: it accepts a part of TypeScript, and runs some of that differently.
+
+- To make it, copy the checkout to a new `mktemp -d /tmp/…` directory and install there with
+  `pnpm install --frozen-lockfile`. It needs macOS 15 and clang from the Xcode Command Line Tools.
+  `pnpm exec tui check src/main.ts` only lists what doesn't compile, and warns of what can differ.
+- The launcher uses it unless the bundle is newer. So `pnpm run build` puts the bundle back in use.
+- Run `test:e2e:native` after changes in `src/`: the unit tests and `tsc` know nothing of this. These
+  compiled, and failed there:
+  - **An object is copied when its type changes** (warning SC6001), and the copy has only the new
+    type's fields. A narrower type, also an inferred one, loses the others: annotate it. `===`, `indexOf`
+    and writes don't see the original.
+  - The same goes for what a generic function gets when it's in another function or behind an interface.
+    That's why `AppApi` and `Display` are classes. Don't take their methods off the object.
+  - `process.env` given to a function is a copy. Write to `process.env` itself.
+  - `Intl` and `toLocaleString` need a 7 MB file next to the executable. The build script refuses them.
+  - `spawn` passes on no descriptors above 2.
+- The tests' recorder of publications (`test/support/fixture.ts`) can't be loaded into it. "Exactly
+  once" is only tested with the bundle.
 
 ## Writing code and tests
 

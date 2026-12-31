@@ -99,7 +99,7 @@ class HeldDirectory {
     try {
       this.#fd = openSync(path, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW)
     } catch (error) {
-      const { code } = error as NodeJS.ErrnoException
+      const code = (error as NodeJS.ErrnoException).code
       if (code === "ELOOP" || code === "ENOTDIR") throw new Error(unsafeDirectory(path, "job")) // a link, or no directory
       throw new Error(`Couldn't open the job directory ${path}: ${systemReason(error)}`)
     }

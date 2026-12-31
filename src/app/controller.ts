@@ -3,8 +3,6 @@
 // The controller doesn't touch the terminal. main.ts gives `view` and `keys` to tui, and exits with
 // the code that `run()` resolves to; tests give them to createTestApp.
 import { basename } from "node:path"
-import { setImmediate as nextTurn } from "node:timers/promises"
-import { createTextEditing, matchesShortcut } from "tui"
 import type { Frame, Key } from "tui"
 import { catalogRows } from "../catalog/rows.ts"
 import type { FsProbe, Row } from "../catalog/rows.ts"
@@ -21,16 +19,15 @@ import { createHome } from "../ui/home.ts"
 import { TITLE } from "../ui/list.ts"
 import { createMessage, messageText } from "../ui/message.ts"
 import type { MessageAction } from "../ui/message.ts"
-import { isSheet } from "../ui/sheet.ts"
-import { createWait } from "../ui/wait.ts"
 import { HomeWorktreeSources, preview } from "../worktrees/discover.ts"
-import type { AppApi, AppContext, MessageLines, Screen, Snapshot, Waited, WaitOptions } from "./api.ts"
+import { AppApi } from "./api.ts"
+import type { AppContext, MessageLines, Snapshot } from "./api.ts"
+import { Display } from "./display.ts"
 import { hooks as features } from "./hooks/index.ts"
 import type { Hooks } from "./hooks/index.ts"
 
 const DAMAGED = "Ignoring damaged or incompatible session state; origins are unknown."
 const UNREADABLE = "Couldn't read or verify session state; origins are unknown."
-const HINT_DELAY_MS = 500
 const FOCUS_TIMEOUT_MS = 5000
 
 export interface Controller {
@@ -49,115 +46,6 @@ export interface ControllerOptions {
 }
 
 export function createController(context: AppContext, options: ControllerOptions = {}): Controller {
-  // ---- The screen on display ----
-
-  let screen: Screen<never> | undefined
-  let live = false // whether it takes keys: from show() until it has a result
-  let drawn: Screen<never> | undefined // it, or the one before it while a wait's hint isn't due
-  let under: Screen<never> | undefined // the last one drawn that isn't a sheet: sheets are drawn over it
-  let ending = false
-  let typed: Key[] = [] // while no screen took keys, since the last wait
-  let waited: Key[] | undefined // up to the end of the last wait; undefined if there was none since the last screen
-  let frame: Frame | undefined
-  const redraw = () => frame?.redraw()
-
-  function show<T>(next: Screen<T>): Promise<T> {
-    // After the end, nothing more is shown, and whoever asked never continues.
-    if (ending) return new Promise(() => {})
-    draw(next)
-    const result = open(next)
-    replay(next)
-    return result
-  }
-
-  function draw(next: Screen<unknown>) {
-    drawn = next as Screen<never>
-    if (!isSheet(next)) under = drawn
-    redraw()
-  }
-
-  /** Give it the keys, until it has a result. */
-  function open<T>(next: Screen<T>): Promise<T> {
-    closeScreen()
-    screen = next as Screen<unknown> as Screen<never>
-    live = true
-    return new Promise((resolve) => {
-      next.open((result) => {
-        if (!live || (screen as unknown) !== next) return
-        closeScreen()
-        resolve(result)
-      })
-    })
-  }
-
-  /**
-   * Give the screen the keys typed before it was there. After a wait, only those that type in its field or move its
-   * highlight, up to the first one that could do more. A review has no use for them, but a confirmation would.
-   */
-  function replay(next: Screen<unknown>) {
-    const [ahead, afterWait] = [[...waited ?? [], ...typed], waited !== undefined]
-    typed = []
-    waited = undefined
-    if (next.ignoresTypeAhead || (afterWait && isSheet(next))) return
-    for (const key of ahead) {
-      if (afterWait && (isCommand(key) || next.decides?.(key))) return
-      if (!afterWait || isTyping(key)) keys(key)
-    }
-  }
-
-  /** The screen stays drawn until the next one, but takes no keys. */
-  function closeScreen() {
-    if (live) screen?.close?.()
-    live = false
-  }
-
-  function keys(key: Key): boolean {
-    // Suspending would stop a pane that no shell can continue.
-    if (ending || matchesShortcut(key, "ctrl+z")) return true
-    const ahead = live ? waited : typed // a live screen is either a wait, or there's no `waited`
-    const taken = live && screen!.keys(key)
-    if (!taken && matchesShortcut(key, "ctrl+c")) void dismiss()
-    else if (!key.mouse) ahead?.push(key)
-    return true
-  }
-
-  // ---- Waiting ----
-
-  let pending: { abort: AbortController; settled: Promise<unknown>; unwinds: boolean } | undefined
-
-  async function wait<T>({ hint, task, delayMs = HINT_DELAY_MS, unwinds = false }: WaitOptions<T>): Promise<Waited<T>> {
-    if (ending) return new Promise(() => {})
-    // Esc before the request was sent: don't send it.
-    const escaped = !unwinds && typed.some((key) => matchesShortcut(key, "escape"))
-    waited = escaped ? [] : [...waited ?? [], ...typed]
-    typed = []
-    if (escaped) return { dismissed: true }
-
-    const waiting = createWait({ hint, delayMs, unwinds, onHint: () => draw(waiting) })
-    if (waiting.hinted) draw(waiting) // else the screen before stays on display until then
-    const stopped = open(waiting)
-    const abort = new AbortController()
-    const work = task(abort.signal)
-    const settled = work.then(() => {}, () => {})
-    pending = { abort, settled, unwinds }
-    try {
-      const answer = await Promise.race([
-        work.then((value): Waited<T> => ({ dismissed: false, value })),
-        stopped.then((): Waited<T> => ({ dismissed: true })),
-      ])
-      if (answer.dismissed) {
-        waited = []
-        abort.abort()
-        // An abandoned job is marked as such in the same turn; only a task that unwinds is worth waiting for.
-        await (unwinds ? settled : Promise.race([settled, nextTurn()]))
-      }
-      return answer
-    } finally {
-      pending = undefined
-      closeScreen()
-    }
-  }
-
   // ---- Ending ----
 
   let returnBlock = context.returnBlock
@@ -165,13 +53,11 @@ export function createController(context: AppContext, options: ControllerOptions
   const finished = new Promise<number>((resolve) => (finish = resolve))
 
   function end(code: number, restoreFocus: boolean): Promise<never> {
-    if (!ending) {
-      ending = true
-      closeScreen()
+    if (display.end()) {
       const block = restoreFocus ? returnBlock : undefined
       void (async () => {
         // Ctrl-C again, while cancelled work is still undoing what it did.
-        if (pending?.unwinds) await pending.settled
+        await display.unwound()
         // Best effort: a closed opening block has no substitute.
         if (block !== undefined) await runRex(context.rex, ["focus", "-s", context.hostSession, block], { timeoutMs: FOCUS_TIMEOUT_MS })
         finish(code)
@@ -180,12 +66,20 @@ export function createController(context: AppContext, options: ControllerOptions
     return new Promise(() => {})
   }
   const dismiss = (code = 0) => end(code, true)
+  const display = new Display(() => void dismiss())
 
   // ---- Messages ----
 
   async function message(lines: MessageLines, actions: readonly MessageAction[], exitCode = 1): Promise<MessageAction> {
-    const result = await show(createMessage(lines, actions))
-    return result === "dismiss" ? dismiss(exitCode) : result
+    const result = await display.show(createMessage(lines, actions))
+    if (result === "dismiss") await dismiss(exitCode)
+    return result as MessageAction
+  }
+
+  /** Without actions, a message can only be dismissed. */
+  async function fail(lines: MessageLines, exitCode?: number): Promise<never> {
+    await message(lines, [], exitCode)
+    return dismiss(exitCode)
   }
 
   // ---- The catalog snapshot ----
@@ -268,9 +162,9 @@ export function createController(context: AppContext, options: ControllerOptions
     preview: (source: string, root: string | undefined, signal: AbortSignal) => preview(source, root, signal, shortPath),
     git: (folder: string) => finder.git(folder),
     shortPath,
-    redraw,
+    redraw: () => display.redraw(),
   }
-  const home = createHome({ ...lists, rows: () => rows.home, ...(context.startup && { startup: context.startup }) })
+  const home = createHome({ ...lists, rows: () => rows.home, ...(context.startup !== undefined && { startup: context.startup }) })
   const history = createHistory({ ...lists, rows: () => rows.history })
 
   // The ad hoc draft belongs to the last thing chosen on home or in Edit MRU (B15).
@@ -308,7 +202,7 @@ export function createController(context: AppContext, options: ControllerOptions
     refresh()
     let list = home
     for (;;) {
-      const { key, row } = await show(list)
+      const { key, row } = await display.show(list)
       switch (key) {
         case "enter":
           if (row) await choose(row)
@@ -335,68 +229,39 @@ export function createController(context: AppContext, options: ControllerOptions
           if (row?.origin) await editHistory({ op: "remove", origin: row.origin }, row)
           break
         case "ctrl+x":
-          if ((await show(confirmClear())) === "clear") await editHistory({ op: "clear" })
+          if ((await display.show(confirmClear())) === "clear") await editHistory({ op: "clear" })
           break
       }
     }
   }
 
-  // Without actions, a message can only be dismissed.
-  const fail: AppApi["fail"] = (lines, { exitCode } = {}) => message(lines, [], exitCode) as Promise<never>
-
-  const app: AppApi = {
+  const app = new AppApi(display, {
     context,
     snapshot,
     hooks: { ...features, ...options.hooks },
-    show,
-    redraw,
-    wait,
-    async explain(...lines) {
-      const result = await show(createMessage(lines, [], { explains: true }))
+    async explain(lines) {
+      const result = await display.show(createMessage(lines, [], { explains: true }))
       if (result === "dismiss") await dismiss()
     },
-    error: async <A extends MessageAction>(lines: MessageLines, actions: readonly A[]) => (await message(lines, actions)) as A,
+    message: (lines, actions) => message(lines, actions),
     fail,
     releaseFocus() { returnBlock = undefined },
-    dismiss,
-    exit: (code = 0) => end(code, false),
+    end,
     notifyDamage,
-  }
+  })
 
   return {
-    view(at) {
-      frame = at
-      if (drawn && isSheet(drawn)) drawn.drawOver(at, under)
-      else drawn?.view(at)
-    },
-    keys,
+    view: (frame) => display.view(frame),
+    keys: (key) => display.keys(key),
     run() {
       mainLoop().catch((error: unknown) => fail(["The launcher failed.", errorText(error)]))
       return finished
     },
-    async hangUp() {
-      ending = true
-      pending?.abort.abort()
-      await pending?.settled
-    },
+    hangUp: () => display.hangUp(),
   }
 }
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
-
-const MOVES = ["up", "down", "pageup", "pagedown", "ctrl+p", "ctrl+n"]
-const editing = createTextEditing()
-
-/** Whether a key only edits the text or moves the highlight, unless the screen `decides` otherwise. */
-const isTyping = (key: Key): boolean => MOVES.some((name) => matchesShortcut(key, name)) ||
-  editing.edit({ value: "a b", cursor: 1 }, key) !== null // in the middle, where every key that edits has something to do
-
-/**
- * Whether a key may choose, end or change something on some screen, or lead to another. F1 and ⇧ ↓ don't, nor does what
- * the terminal itself reports.
- */
-const isCommand = (key: Key): boolean =>
-  !isTyping(key) && (key.ctrl || key.alt || ["enter", "newline", "escape", "tab"].includes(key.name))
 
 function stateWarning({ status, path }: StateRead): string[] {
   if (status === "damaged") {

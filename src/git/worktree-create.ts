@@ -123,8 +123,8 @@ export class Reservation {
   checkoutLeft(): string | undefined {
     if (!this.isCheckout) return undefined
     const cwd = this.handle ?? this.path
-    const { status, stdout } = spawnSync("/bin/pwd", ["-P"], { cwd, encoding: "utf8" })
-    return status === 0 ? stdout.replace(/\n$/, "") : this.path
+    const pwd = spawnSync("/bin/pwd", ["-P"], { cwd, encoding: "utf8" })
+    return pwd.status === 0 ? pwd.stdout.replace(/\n$/, "") : this.path
   }
 
   /** Remove the directory if it's still ours and empty. */

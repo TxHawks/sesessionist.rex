@@ -278,7 +278,7 @@ const VALUED = new Set(["worktree", "HEAD", "branch", "locked", "prunable"])
 
 /** Strictly parse `worktree list --porcelain -z` into attribute maps. */
 function parseRecords(raw: Buffer): WorktreeRecord[] {
-  if (raw.length < 2 || raw.at(-1) !== 0 || raw.at(-2) !== 0) throw new Malformed("unterminated")
+  if (raw.length < 2 || raw[raw.length - 1] !== 0 || raw[raw.length - 2] !== 0) throw new Malformed("unterminated")
   const records: WorktreeRecord[] = []
   let record: WorktreeRecord | undefined
   for (let start = 0; start < raw.length;) {

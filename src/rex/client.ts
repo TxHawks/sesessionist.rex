@@ -110,11 +110,10 @@ export function runArgv(argv: string[], opts: { timeoutMs?: number } = {}): Prom
 function decode(chunks: Buffer[]): { text: string; valid: boolean } {
   const bytes = Buffer.concat(chunks)
   // ignoreBOM keeps a byte order mark in the text; parseSessionList allows one.
-  const options = { ignoreBOM: true }
   try {
-    return { text: new TextDecoder("utf-8", { ...options, fatal: true }).decode(bytes), valid: true }
+    return { text: new TextDecoder("utf-8", { ignoreBOM: true, fatal: true }).decode(bytes), valid: true }
   } catch {
-    return { text: new TextDecoder("utf-8", options).decode(bytes), valid: false }
+    return { text: new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes), valid: false }
   }
 }
 

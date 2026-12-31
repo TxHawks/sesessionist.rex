@@ -7,7 +7,7 @@
 // the parent of the link's target. Reasons are plain text, one line per "\n";
 // a path with unprintable characters appears in them quoted and escaped.
 
-import { execFile } from "node:child_process"
+import { spawn } from "node:child_process"
 import {
   accessSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readlinkSync, statSync,
   type Stats,
@@ -232,8 +232,8 @@ export function createDirectory(
     return { ok: false, reason: describeError(error, current.path) }
   }
   try {
-    const { dev, ino, birthtimeMs } = lstatSync(current.path)
-    return { ok: true, path: current.path, identity: { dev, ino, birthtimeMs } }
+    const made = lstatSync(current.path)
+    return { ok: true, path: current.path, identity: { dev: made.dev, ino: made.ino, birthtimeMs: made.birthtimeMs } }
   } catch (error) {
     const reason = `Directory created: ${displayPath(current.path)}\n` +
       `Cannot verify it: ${describeError(error, current.path)}`
@@ -307,6 +307,7 @@ export function sameDirectory(path: string, identity: DirIdentity): boolean {
   return verifyCreatedDirectory(path, identity).ok
 }
 
+const MOST_OUTPUT = 64 * 1024 * 1024
 const ZOXIDE_MISSING = "zoxide not found on PATH."
 
 /** Run `zoxide query --list` for parseZoxide. Finds zoxide on the PATH in `env`. */
@@ -314,21 +315,26 @@ export function queryZoxide(
   opts: { env?: NodeJS.ProcessEnv; signal?: AbortSignal } = {},
 ): Promise<RunResult | { spawnError: string }> {
   return new Promise((resolve) => {
-    const options = {
-      env: opts.env ?? process.env, signal: opts.signal, maxBuffer: 64 * 1024 * 1024, encoding: "utf8" as const,
-    }
-    const child = execFile("zoxide", ["query", "--list"], options, (error, stdout, stderr) => {
-      process.off("exit", stop)
-      if (!error) resolve({ code: 0, stdout, stderr })
-      else if (typeof error.code === "number") resolve({ code: error.code, stdout, stderr })
-      else if (!error.code && error.signal) {
-        resolve({ code: 128 + osConstants.signals[error.signal], stdout, stderr }) // as a shell reports it
-      } else resolve({ spawnError: error.message })
+    const child = spawn("zoxide", ["query", "--list"], {
+      env: opts.env ?? process.env, signal: opts.signal, stdio: ["ignore", "pipe", "pipe"],
     })
     // One that hangs mustn't outlive the launcher, however that ends.
     const stop = () => void child.kill()
     process.once("exit", stop)
-    child.stdin?.end()
+    let [stdout, stderr] = ["", ""]
+    child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+      stdout += chunk
+      if (stdout.length > MOST_OUTPUT) stop()
+    })
+    child.stderr.setEncoding("utf8").on("data", (chunk: string) => { stderr += chunk })
+    child.on("error", (error) => {
+      process.off("exit", stop)
+      resolve({ spawnError: error.message }) // it isn't there, or the signal has stopped it
+    })
+    child.on("close", (code, signal) => {
+      process.off("exit", stop)
+      resolve({ code: code ?? 128 + osConstants.signals[signal!], stdout, stderr }) // a signal as a shell reports it
+    })
   })
 }
 

@@ -35,7 +35,7 @@ export async function switchToRunning(app: AppApi, { sessionId, verify }: Switch
   if (checked.dismissed) return app.dismiss()
   if (decide("lookup", checked.value.status) !== "proceed") return app.fail(checked.value.lines)
 
-  const payload: SwitchPayload = { rex, sessionId, state, ...(origin && { origin }) }
+  const payload: SwitchPayload = { rex, sessionId, state, ...(origin !== undefined && { origin }) }
   const answer = await app.wait({
     hint: `Waiting for app switch to ${sessionId}.`,
     task: (signal) => requestSwitch(app, payload, signal),

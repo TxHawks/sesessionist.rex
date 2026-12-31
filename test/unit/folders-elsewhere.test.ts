@@ -26,7 +26,7 @@ test("bits of a path find a folder from anywhere, also with levels left out", as
   const { at, search } = await looked(t, "code/vex/fe/", "code/vex/be/", "code/misc/fe/", "code/vex/apps/web/")
   const folder = at("notes")
   const { folders: [first], total } = search({ folder, text: "v/fe" })
-  assert.deepEqual(first, { path: at("code/vex/fe"), shown: "~/code/vex/fe", matched: new Set([7, 11, 12]) })
+  assert.deepEqual({ ...first, matched: first?.matched() }, { path: at("code/vex/fe"), shown: "~/code/vex/fe", matched: new Set([7, 11, 12]) })
   assert.equal(total, 1)
   assert.deepEqual(shown(search({ folder, text: "vex/web" })), ["~/code/vex/apps/web"])
   assert.deepEqual(shown(search({ folder, text: "v web" })), ["~/code/vex/apps/web"])
@@ -81,18 +81,18 @@ test("case doesn't count, and an accent only if it's typed", (t) => {
   assert.deepEqual(shown(search({ folder: home, text: "æo" })), ["ÆON"])
   make("İstanbul/")
   const [found] = search({ folder: home, text: "İSTAN" }).folders
-  assert.deepEqual([found?.shown, found?.matched], ["İstanbul", new Set([0, 1, 2, 3, 4])])
+  assert.deepEqual([found?.shown, found?.matched()], ["İstanbul", new Set([0, 1, 2, 3, 4])])
 })
 
 test("offsets of what matched fit the shown text, with accents and wide characters", async (t) => {
   const { home, at, make, search } = await looked(t, "code/日本 café 🎉fe/", "code/bad\nna\u202eme/")
   make("日本 cafe\u0301/") // decomposed, as the Finder writes it
   const [here, there] = search({ folder: home, text: "café" }).folders
-  assert.deepEqual(here, { path: at("日本 cafe\u0301"), shown: "日本 café", from: home, matched: new Set([3, 4, 5, 6]) })
+  assert.deepEqual({ ...here, matched: here?.matched() }, { path: at("日本 cafe\u0301"), shown: "日本 café", from: home, matched: new Set([3, 4, 5, 6]) })
   assert.deepEqual(search({ folder: home, text: "日本 CAFÉ" }).creation, { state: "exists", folder: home, name: "日本 café" })
-  assert.deepEqual([there!.shown, there!.matched], ["~/code/日本 café 🎉fe", new Set([10, 11, 12, 13])])
+  assert.deepEqual([there!.shown, there!.matched()], ["~/code/日本 café 🎉fe", new Set([10, 11, 12, 13])])
   const [party] = search({ folder: home, text: "🎉f" }).folders
-  assert.deepEqual([...party!.matched].map((unit) => party!.shown[unit]).join(""), "🎉f")
+  assert.deepEqual([...party!.matched()].map((unit) => party!.shown[unit]).join(""), "🎉f")
   const [bad] = search({ folder: home, text: "bad" }).folders
   assert.deepEqual([bad!.shown, bad!.path], ["~/code/bad\ufffdna\ufffdme", at("code/bad\nna\u202eme")])
 })

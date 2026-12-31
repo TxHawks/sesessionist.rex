@@ -1,8 +1,14 @@
 # Runtime finder, sourced (not executed) by bin/sesessionist and
 # bin/sesessionist-startup. POSIX sh.
 #
-#   sst_run ROOT [ARGS...]   exec RUNTIME ROOT/dist/sesessionist.mjs ARGS...
+#   sst_run ROOT [ARGS...]   exec ROOT/dist/sesessionist ARGS..., the native build, if it can be used, else
+#                            RUNTIME ROOT/dist/sesessionist.mjs ARGS...
 #   sst_fail MESSAGE         print MESSAGE, wait for Enter on a terminal, exit 1
+#
+# The native build isn't committed: libexec/fetch-native downloads it. It needs no
+# runtime. SESESSIONIST_RUNTIME asks for the bundle, so then it isn't used. Nor is
+# it if the bundle is newer: an update brings a new bundle, and the build it finds
+# there is of the version before.
 #
 # RUNTIME is $SESESSIONIST_RUNTIME when set (an absolute path or a command
 # name; it must work, there is no fallback), else the first usable of: node on
@@ -81,8 +87,13 @@ sst_find_runtime() {
 }
 
 sst_run() {
+	sst_native=$1/dist/sesessionist
 	sst_bundle=$1/dist/sesessionist.mjs
 	shift
+	if [ -z "${SESESSIONIST_RUNTIME-}" ] && [ -f "$sst_native" ] && [ -x "$sst_native" ] &&
+		! [ "$sst_bundle" -nt "$sst_native" ]; then
+		exec "$sst_native" "$@"
+	fi
 	[ -f "$sst_bundle" ] || sst_fail "The bundle is missing: $sst_bundle"
 	sst_find_runtime
 	exec "$sst_runtime" "$sst_bundle" "$@"

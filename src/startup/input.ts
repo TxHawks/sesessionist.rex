@@ -22,8 +22,8 @@ export interface TerminalSize {
  */
 export function terminalSize(): TerminalSize | undefined {
   const [file = "", ...args] = ignoringInterrupts(["/bin/stty", "size"])
-  const { status, stdout } = spawnSync(file, args, { stdio: ["inherit", "pipe", "ignore"], encoding: "utf8" })
-  const size = status === 0 ? /^(\d+) (\d+)\n$/.exec(stdout) : null
+  const stty = spawnSync(file, args, { stdio: ["inherit", "pipe", "ignore"], encoding: "utf8" })
+  const size = stty.status === 0 ? /^(\d+) (\d+)\n$/.exec(stty.stdout) : null
   return size ? { rows: Number(size[1]), columns: Number(size[2]) } : undefined
 }
 
@@ -74,7 +74,7 @@ export const PYTHON_PROBE: readonly string[] = ["python3", "-I", "-c", PYTHON]
 export function starterIsIdle(foreground: number, probes = [PERL_PROBE, PYTHON_PROBE]): boolean {
   for (const probe of probes) {
     const [file = "", ...args] = ignoringInterrupts([...probe, String(foreground)])
-    const { status } = spawnSync(file, args, { stdio: ["inherit", "ignore", "ignore"] })
+    const status = spawnSync(file, args, { stdio: ["inherit", "ignore", "ignore"] }).status
     if (status === 0 || status === BUSY) return status === 0
   }
   return false

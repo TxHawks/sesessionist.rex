@@ -1,4 +1,4 @@
-// What the controller offers to features (src/app/hooks/*). This file has types only.
+// What the controller offers to features (src/app/hooks/*).
 //
 // A feature is an async function that shows screens and waits for requests:
 //
@@ -34,6 +34,7 @@
 import type { Frame, Key } from "tui"
 import type { Association, Definitions, RunningSession } from "../types.ts"
 import type { RexEnv } from "../rex/client.ts"
+import type { Display } from "./display.ts"
 import type { Hooks } from "./hooks/index.ts"
 
 /** Set up once, before the first screen. */
@@ -70,9 +71,13 @@ export interface Snapshot {
 }
 
 /** A screen for `show`. src/ui/list.ts makes most of them. */
-export interface Screen<T> {
+export interface Screen<T> extends ShownScreen {
   /** It's on display from now on. Call `done` once, when it has a result. */
   open(done: (result: T) => void): void
+}
+
+/** A screen without its result. */
+export interface ShownScreen {
   /** It has a result, or something else is shown. It may still be drawn, and may be opened again. */
   close?(): void
   /** Draw all of `frame.rect`. Call `app.redraw()` when something other than a key changes it. */
@@ -86,6 +91,8 @@ export interface Screen<T> {
    * it, removes something or goes somewhere. The controller then doesn't replay it after a wait.
    */
   decides?(key: Key): boolean
+  /** Only sheets have this (src/ui/sheet.ts): draw it over `under`, dimmed, or over an empty frame, as `view` does. */
+  drawOver?(frame: Frame, under?: ShownScreen): void
 }
 
 export interface WaitOptions<T> {
@@ -111,16 +118,45 @@ export type Waited<T> = { dismissed: false; value: T } | { dismissed: true }
 /** Lines for a message. Each may have several; empty and undefined ones are left out. Controls are removed. */
 export type MessageLines = readonly (string | undefined)[]
 
-export interface AppApi {
+/** How the controller does what AppApi offers besides screens and waits. `end` focuses the opening block if `restoreFocus`. */
+export interface AppParts {
+  context: AppContext
+  snapshot: Snapshot
+  hooks: Hooks
+  explain(lines: MessageLines): Promise<void>
+  message(lines: MessageLines, actions: readonly ("back" | "retry")[]): Promise<"back" | "retry">
+  fail(lines: MessageLines, exitCode?: number): Promise<never>
+  releaseFocus(): void
+  end(exitCode: number, restoreFocus: boolean): Promise<never>
+  notifyDamage(): boolean
+}
+
+/** A class, not an interface, because of `show` and `wait`: see display.ts. */
+export class AppApi {
   readonly context: AppContext
   readonly snapshot: Snapshot
   /** The other features. Call them through this, not by import, so that a test can replace them. */
   readonly hooks: Hooks
+  readonly #display: Display
+  readonly #parts: AppParts
+
+  constructor(display: Display, parts: AppParts) {
+    this.context = parts.context
+    this.snapshot = parts.snapshot
+    this.hooks = parts.hooks
+    this.#display = display
+    this.#parts = parts
+  }
 
   /** Put a screen on display and wait for its result. */
-  show<T>(screen: Screen<T>): Promise<T>
+  show<T>(screen: Screen<T>): Promise<T> {
+    return this.#display.show(screen)
+  }
+
   /** Draw the screen again. */
-  redraw(): void
+  redraw(): void {
+    this.#display.redraw()
+  }
 
   /**
    * Wait for a request, with a hint once it takes a while (A63). A lone Esc or Ctrl-C stops the
@@ -128,31 +164,51 @@ export interface AppApi {
    * wait is dismissed. Rejects if the task does. What a dismissal means is up to you: usually
    * `return app.dismiss()`.
    */
-  wait<T>(options: WaitOptions<T>): Promise<Waited<T>>
+  wait<T>(options: WaitOptions<T>): Promise<Waited<T>> {
+    return this.#display.wait(options)
+  }
 
   /** An explanation, closed with Esc, b or Enter. */
-  explain(...lines: MessageLines): Promise<void>
+  explain(...lines: MessageLines): Promise<void> {
+    return this.#parts.explain(lines)
+  }
+
   /**
    * An error with actions: "back" offers `b back`, which Enter does too, "retry" `r retry`. Dismissing it ends the
    * launcher with exit 1.
    */
-  error<A extends "back" | "retry">(lines: MessageLines, actions: readonly A[]): Promise<A>
+  async error<A extends "back" | "retry">(lines: MessageLines, actions: readonly A[]): Promise<A> {
+    return (await this.#parts.message(lines, actions)) as A
+  }
+
   /** An error, or a warning kept on display, that can only be dismissed. Then the launcher exits with 1, or `exitCode`. */
-  fail(lines: MessageLines, options?: { exitCode?: number }): Promise<never>
+  fail(lines: MessageLines, options: { exitCode?: number } = {}): Promise<never> {
+    return this.#parts.fail(lines, options.exitCode)
+  }
 
   /**
    * From here on, dismissing the launcher doesn't focus the opening block again. Call it before
    * sending a request that changes the focus, because it may take effect later (A87).
    */
-  releaseFocus(): void
+  releaseFocus(): void {
+    this.#parts.releaseFocus()
+  }
+
   /** The user is leaving: focus the opening block, unless released, and exit (A13). Default code 0. */
-  dismiss(exitCode?: number): Promise<never>
+  dismiss(exitCode = 0): Promise<never> {
+    return this.#parts.end(exitCode, true)
+  }
+
   /** The launcher has done its work: exit without asking for focus. Default code 0. */
-  exit(exitCode?: number): Promise<never>
+  exit(exitCode = 0): Promise<never> {
+    return this.#parts.end(exitCode, false)
+  }
 
   /**
    * Send a desktop notification that the session state was damaged, once per damaged file (A50, A80). Call it when a
    * save returned `damaged`. Returns false if the user had already been told, on home or before.
    */
-  notifyDamage(): boolean
+  notifyDamage(): boolean {
+    return this.#parts.notifyDamage()
+  }
 }

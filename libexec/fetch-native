@@ -1,0 +1,35 @@
+#!/bin/sh
+# Download the native build of this checkout's commit into dist/sesessionist. It's for the `build` of the plugin's
+# entry in the user's Amber configuration:
+#
+#   { "TxHawks/sesessionist.rex", build = "libexec/fetch-native", opts = { … } }
+#
+# Without that file the launcher runs dist/sesessionist.mjs, with Node or Bun. Amber doesn't load a plugin whose build
+# failed, so when there's nothing to download this says so, and succeeds.
+set -u
+
+RELEASES=https://github.com/TxHawks/sesessionist.rex/releases/download
+ASSET=sesessionist-macos-arm64.tar.gz
+
+without() {
+	echo "$1 The launcher runs with Node or Bun instead." >&2
+	exit 0
+}
+
+root=$(cd "$(dirname "$0")/.." && pwd -P) || exit 1
+[ "$(uname -s) $(uname -m)" = "Darwin arm64" ] || without "There's a native build only for Macs with Apple silicon."
+commit=$(git -C "$root" rev-parse --verify HEAD) || without "Couldn't tell which commit this is."
+
+# In dist/, so that the last step is a rename: a launcher that opens meanwhile finds a whole file.
+new=$(mktemp -d "$root/dist/.native.XXXXXX") || exit 1
+trap 'rm -rf "$new"' EXIT
+trap 'exit 1' HUP INT TERM
+
+curl -fsSL --retry 2 --connect-timeout 10 --max-time 300 -o "$new/$ASSET" "$RELEASES/build-$commit/$ASSET" ||
+	without "Couldn't download the native build of $commit. If it was pushed just now, run \`amber build TxHawks/sesessionist.rex\` in a few minutes."
+tar -xzf "$new/$ASSET" -C "$new" sesessionist || without "The downloaded native build is damaged."
+"$new/sesessionist" --help >/dev/null || without "The native build doesn't run here; it needs macOS 14 or later."
+
+# Not older than the bundle, or libexec/runtime.sh takes it for a leftover.
+touch "$new/sesessionist" && mv -f "$new/sesessionist" "$root/dist/sesessionist" || exit 1
+echo "Installed the native build of $commit."

@@ -33,6 +33,7 @@
 //   is opened or refreshed, or for a session without a known origin.
 import { randomBytes } from "node:crypto"
 import fs from "node:fs"
+import type { BigIntStats } from "node:fs"
 import { homedir } from "node:os"
 import { basename, dirname, isAbsolute, join, resolve } from "node:path"
 import type { Association, Origin, StateDoc, StateRead } from "../types.ts"
@@ -202,7 +203,7 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 const code = (error: unknown) => (error as NodeJS.ErrnoException).code
 
 /** What is at `path` itself, or null if nothing is. Throws if that can't be told. */
-function lstat(path: string): fs.BigIntStats | null {
+function lstat(path: string): BigIntStats | null {
   // Only ENOENT establishes absence. A dangling symlink is present but
   // unreadable, and an unsearchable parent may hide an existing document.
   try {
@@ -261,7 +262,7 @@ interface Place {
   /** The nearest directory on the way there that exists, by its physical path: the state directory itself if nothing's `missing`. */
   nearest: string
   /** What was at `nearest` before anything was checked; null if a link leads there, but nothing is there. */
-  seen: fs.BigIntStats | null
+  seen: BigIntStats | null
   /** The names to make in `nearest`, each inside the one before. */
   missing: string[]
 }
@@ -301,7 +302,7 @@ function hold(path: string, made?: string[], first?: { place?: Place }): HeldDir
   try {
     if (seen === null) throw new Error(`A symbolic link leads to ${nearest}, which doesn't exist.`)
     held = new HeldDirectory(nearest)
-    if (!held.is(seen)) throw new Error(`${nearest} was replaced while it was being opened.`)
+    if (!held.is(seen.dev, seen.ino)) throw new Error(`${nearest} was replaced while it was being opened.`)
     for (const name of missing) {
       if (held.make(name)) made?.push(join(held.path, name))
       const inner = held.inside(name)

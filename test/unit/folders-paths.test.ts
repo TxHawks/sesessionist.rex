@@ -38,7 +38,8 @@ test("a path can start at home, at the root or in the parent, wherever the user 
     assert.equal(near.length, 1, text)
     return near[0]!
   }
-  assert.deepEqual(only("~/co/v/fe"), { path: at("code/vex/fe"), shown: "~/code/vex/fe", from: home, matched: new Set([2, 3, 7, 11, 12]) })
+  const found = only("~/co/v/fe")
+  assert.deepEqual({ ...found, matched: found.matched() }, { path: at("code/vex/fe"), shown: "~/code/vex/fe", from: home, matched: new Set([2, 3, 7, 11, 12]) })
   assert.deepEqual([only("../co/vex").path, only("../co/vex").shown], [at("code/vex"), "~/code/vex"])
   assert.equal(only(`${home}/code/ve`).path, at("code/vex"))
   assert.equal(only(`${home}/code/ve`).from, "/")

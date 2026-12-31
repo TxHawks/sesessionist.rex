@@ -206,7 +206,7 @@ export function createCatalogLook({ definitions, git, preview, redraw, shortPath
   return {
     row: (row: Row, query: string) => rowInk(row, query, glance(row)),
     about({ row, query }: ListView<Row>): Pick<ListSurroundings, "rest" | "notices" | "details" | "enter"> {
-      const text = worktree.text(row)
+      const text = worktree.text(row?.worktree)
       const notices = warning()
       const known = row && {
         row, query, git: text, glance: glance(row), preset: presetOf(row, definitions), unsure: notices.length > 0, shortPath,

@@ -207,14 +207,14 @@ export function createList<R>(options: ListOptions<R>): ListScreen<R> {
   function view(frame: Frame) {
     redraw = frame.redraw
     const all = current()
-    const { chosen, lead, note, rest, details, ...content } =
-      options.frame.around({ row: all[index], rows: all, query, busy, press: end })
+    const around = options.frame.around({ row: all[index], rows: all, query, busy, press: end })
+    const { details } = around
     const says = options.rows && all.length === 0 && !busy ? options.empty?.() ?? "No matches" : undefined
     pane.draw(frame, {
-      ...content,
+      ...around,
       bar: {
-        chosen, lead, note: busyNote ? [{ text: "Loading…", tone: "dim" }] : note,
-        field: hasField ? { text: query, cursor, ghost: options.ghost?.(), rest } : undefined,
+        chosen: around.chosen, lead: around.lead, note: busyNote ? [{ text: "Loading…", tone: "dim" }] : around.note,
+        field: hasField ? { text: query, cursor, ghost: options.ghost?.(), rest: around.rest } : undefined,
       },
       body: options.rows && says === undefined ? drawBody : undefined,
       details: says === undefined ? details && { of: highlighted, ...details }

@@ -192,7 +192,7 @@ async function rememberFetchedTip(common: string, ref: string, previous: Tip | n
   try {
     if (previous?.reason) throw new RefChanged(ref)
     const from = previous?.oid ?? "0".repeat(commit.length)
-    await withLockedRef(common, ref, { update: commit, from }, async () => {}, signal)
+    await withLockedRef(common, ref, { update: commit, from }, async () => null, signal)
   } catch (error) {
     if (!(error instanceof Refusal)) throw error
     const outcome = error instanceof RefUnconfirmed ? error.message : `Could not update ${ref}; existing refs were left alone.`

@@ -16,7 +16,7 @@ any other folder, create a Git worktree for a branch, and clone a repository fro
 | Rex on macOS, with its [`rex` command](docs/guide/configuration.md#how-external-tools-are-found) | Everything. It has only been used with Rex 1.1.0-preview.4. |
 | [Amber](https://github.com/rawnly/amber), a plugin manager for Rex | Installing and loading SE/SESSION/IST |
 | Git | Installing with Amber, cloning, and sessions in Git repositories. Listing worktrees and branches needs Git 2.36, and fetching the latest branches after cloning needs 2.41. |
-| Node 24 or later, or a Bun that's compatible with it | Running the launcher. See [which one it uses](docs/guide/configuration.md#runtime). |
+| Node 24 or later, or a Bun that's compatible with it | Running the launcher. See [which one it uses](docs/guide/configuration.md#runtime). A Mac with Apple silicon can do without, with the [native build](docs/guide/configuration.md#native-build). |
 | **Remote Control** on, in Rex Settings → General | Switching the app to a session. The launcher never changes this setting. |
 | A [Nerd Font](https://www.nerdfonts.com), version 3 | The icons |
 | SSH access to GitHub (optional) | [Cloning from GitHub](docs/guide/new-sessions.md#clone-from-github). The launcher gives Git an SSH address even if you enter an HTTPS one. |
@@ -174,6 +174,9 @@ pnpm run check                                 # checks dist/ and the types, the
 it is: after any change in `src/` or to `scripts/build.mjs`, build, and commit both together. Install
 with pnpm, as npm leads to a different `dist/`.
 
+Every push to `main` is tested and released with a [native build](docs/guide/configuration.md#native-build)
+by [GitHub Actions](.github/workflows/release.yml). To make one yourself, see [AGENTS.md](AGENTS.md#the-native-build).
+
 No environment variable is required. If `luajit` isn't found, set `LUAJIT` to its path. The launcher
 itself reads [a few others](docs/guide/configuration.md#environment-variables).
 
@@ -194,4 +197,5 @@ limits to keep to while a real Rex is running.
 
 MIT, see [LICENSE](LICENSE). The bundle in `dist/` also contains
 [tui](https://github.com/vercel-labs/tui) by Vercel Labs (Apache License 2.0) and data from the
-Unicode Character Database. Their terms are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Unicode Character Database. Their terms are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The
+native build contains more, whose licences are in its release archive.

@@ -5,6 +5,7 @@
 //
 // It's bound when it's opened. Whether that's the directory that was seen before is for the caller to ask (`is`).
 import fs from "node:fs"
+import type { BigIntStats } from "node:fs"
 import { join } from "node:path"
 
 const { O_RDONLY, O_DIRECTORY, O_NOFOLLOW } = fs.constants
@@ -15,7 +16,7 @@ export class HeldDirectory {
   /** Whether a path leads to the directory itself, wherever it's moved. */
   readonly pinned: boolean
   readonly #fd: number
-  readonly #info: fs.BigIntStats
+  readonly #info: BigIntStats
   readonly #self: string
 
   /** Hold what's at `path`: a directory, not a link to one. `through` is another way there. */
@@ -27,15 +28,16 @@ export class HeldDirectory {
     this.pinned = this.isAt(this.#self)
   }
 
-  /** Is it this directory that was seen? */
-  is({ dev, ino }: fs.BigIntStats): boolean {
+  /** Is it this directory that was seen, by its device and inode? */
+  is(dev: bigint, ino: bigint): boolean {
     return dev === this.#info.dev && ino === this.#info.ino
   }
 
   /** Does `path` lead to this directory now? */
   isAt(path: string): boolean {
     try {
-      return this.is(fs.statSync(path, { bigint: true }))
+      const info = fs.statSync(path, { bigint: true })
+      return this.is(info.dev, info.ino)
     } catch {
       return false
     }

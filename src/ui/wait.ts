@@ -1,4 +1,4 @@
-// The screen shown while a request is pending (A63). The controller's wait() owns the request.
+// The screen shown while a request is pending (A63). The display's wait() owns the request.
 import type { EventEmitter } from "node:events"
 import type { Key } from "tui"
 import { messageText } from "./message.ts"
@@ -10,7 +10,7 @@ const TURN_MS = 100
 
 export interface WaitScreen extends Sheet<void> {
   /** Whether the hint shows yet. Until then, keep the previous screen on display. */
-  readonly hinted: boolean
+  hinted(): boolean
 }
 
 /**
@@ -37,7 +37,7 @@ export function createWait(opts: { hint: string | readonly string[]; delayMs: nu
   }
   return {
     ...sheet,
-    get hinted() { return hinted },
+    hinted: () => hinted,
     open(resolve) {
       sheet.open(resolve)
       if (hinted) return spin()
@@ -64,10 +64,11 @@ const END_INTERVAL_MS = 50
 export function cancelAtInputEnd(input: Pick<EventEmitter, "on" | "off">, keys: (key: Key) => boolean): () => void {
   let timer: NodeJS.Timeout | undefined
   const ended = () => { timer ??= setInterval(() => keys(CTRL_C), END_INTERVAL_MS) }
-  const events = ["end", "error"] // a terminal that was hung up may fail to read instead
-  for (const event of events) input.on(event, ended)
+  input.on("end", ended)
+  input.on("error", ended) // a terminal that was hung up may fail to read instead
   return () => {
-    for (const event of events) input.off(event, ended)
+    input.off("end", ended)
+    input.off("error", ended)
     clearInterval(timer)
   }
 }

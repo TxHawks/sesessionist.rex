@@ -3,7 +3,8 @@ import { verifySelectedCheckout } from "../../git/worktree-create.ts"
 import { createWorktreeChooser } from "../../ui/worktree.ts"
 import { chooserRows } from "../../worktrees/choices.ts"
 import type { EmptySourceSnapshot } from "../../worktrees/choices.ts"
-import type { Destination, DestinationSnapshot } from "../../worktrees/discover.ts"
+import type { SelectedSnapshot } from "../../git/branches.ts"
+import type { Destination } from "../../worktrees/discover.ts"
 import type { Back, Draft } from "../../ui/draft.ts"
 import type { AppApi } from "../api.ts"
 
@@ -15,8 +16,8 @@ export interface WorktreeRequest extends Draft {
 
 /** What to launch in. It's bound to the directory that was displayed, so check it again before each launch. */
 export type WorktreeChoice =
-  /** A checkout: revalidateCheckout(source, snapshot.path, snapshot.branch, snapshot). */
-  | { kind: "checkout"; snapshot: DestinationSnapshot }
+  /** A checkout: verifySelectedCheckout(source, snapshot), which needs the repository it was bound to, too. */
+  | { kind: "checkout"; snapshot: SelectedSnapshot }
   /** "Open this folder directly": revalidateEmptySource(source, snapshot.identity). */
   | { kind: "source"; snapshot: EmptySourceSnapshot }
 

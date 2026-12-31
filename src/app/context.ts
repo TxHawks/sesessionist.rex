@@ -45,8 +45,8 @@ export function createContext(args: LauncherArgs, env: NodeJS.ProcessEnv, argv0:
       jobs: { dir: privateDirectory(env), argv0 },
       hostSession: args.hostSession,
       ...(args.returnBlock !== undefined && { returnBlock: args.returnBlock }),
-      ...(env.REX_BLOCK && { launcherBlock: env.REX_BLOCK }),
-      ...(args.startup && { startup: args.startup }),
+      ...(env.REX_BLOCK !== undefined && env.REX_BLOCK !== "" && { launcherBlock: env.REX_BLOCK }),
+      ...(args.startup !== undefined && { startup: args.startup }),
     },
   }
 }

@@ -97,7 +97,7 @@ export function createBranchList(app: AppApi, repository: ListedRepository,
   const list = createList<Item>({
     ghost: () => names ? "Which branch? A new name makes a new one" : "Which branch?",
     query: last?.kind === "new" ? last.name ?? "" : "",
-    ...(last && { highlight: itemKey(last) }),
+    ...(last !== undefined && { highlight: itemKey(last) }),
     rows: itemsFor,
     start(items, query) {
       const text = withoutSpaces(query)
@@ -383,7 +383,8 @@ export async function gitWork<T>(app: AppApi, hint: string, work: (signal: Abort
       throw error
     }),
   })
-  return waited.dismissed ? app.dismiss() : waited.value
+  if (waited.dismissed) return app.dismiss()
+  return waited.value
 }
 
 // ---- Their screens ------------------------------------------------------------
@@ -403,7 +404,7 @@ function createReview(app: AppApi, repository: ListedRepository, branch: string,
                       says: (view: DraftView) => { lead: Ink; details: Details; enter: Ink }): Screen<"enter" | Back> {
   const view = viewDraft(app, repository)
   const { lead, ...said } = says(view)
-  const list = createList<never>({
+  const list = createList<string>({
     shortcuts: ["escape"],
     enterWithoutRow: true,
     frame: { field: false, around: ({ press }) =>
@@ -416,9 +417,9 @@ function createReview(app: AppApi, repository: ListedRepository, branch: string,
 }
 
 /** An exact name, which Enter looks up: of any branch, also one that isn't listed. */
-function createBranchField(app: AppApi, repository: ListedRepository, text: string): ListScreen<never> {
+function createBranchField(app: AppApi, repository: ListedRepository, text: string): ListScreen<string> {
   const view = viewDraft(app, repository)
-  return createList<never>({
+  return createList<string>({
     query: text,
     ghost: () => "Enter the exact branch name",
     shortcuts: ["escape"],
@@ -437,10 +438,10 @@ function createBranchField(app: AppApi, repository: ListedRepository, text: stri
 
 /** Another name for the checkout's directory, after a `problem` with `child`. */
 function createDirectoryField(app: AppApi, repository: ListedRepository,
-                              { branch, note, child, problem }: NewCheckout & { problem: string }): ListScreen<never> {
+                              { branch, note, child, problem }: NewCheckout & { problem: string }): ListScreen<string> {
   const view = viewDraft(app, repository)
   const { baseName, listing: { container } } = repository
-  return createList<never>({
+  return createList<string>({
     query: child,
     ghost: () => "A name for the worktree's folder",
     shortcuts: ["escape"],

@@ -133,10 +133,13 @@ test("looking stops when aborted, also while zoxide hangs, and reports nothing a
   const abort = new AbortController()
   let reports = 0
   const looking = found.look(() => reports++, abort.signal)
-  setTimeout(() => abort.abort(), 400)
+  const pidOf = () => existsSync(at("pid")) ? Number(readFileSync(at("pid"), "utf8")) : 0
+  for (let tries = 0; !pidOf() && tries < 1000; tries++) await sleep(10)
+  const pid = pidOf()
+  assert.ok(pid, "zoxide was started")
+  abort.abort()
   await looking
   assert.deepEqual([reports, found.index().done, found.index().folders], [0, false, 0])
-  const pid = Number(readFileSync(at("pid"), "utf8"))
   const runs = () => {
     try {
       return process.kill(pid, 0)

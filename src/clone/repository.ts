@@ -246,6 +246,11 @@ class HeldDirectory {
     return new HeldDirectory(this.at(name), join(this.shown, name), this.pinned)
   }
 
+  /** Its identity, as `stat -f %d:%i` prints it. */
+  get id(): string {
+    return `${this.#info.dev}:${this.#info.ino}`
+  }
+
   get #self(): string {
     return process.platform === "darwin" ? `/.vol/${this.#info.dev}/${this.#info.ino}` : `/proc/${process.pid}/fd/${this.fd}`
   }
@@ -282,10 +287,10 @@ class HeldDirectory {
 
   /** Refuse a directory that can't be the one mkdtemp has just made. */
   requireNew(): void {
-    const { uid, mode } = this.#info
-    if (uid !== BigInt(process.geteuid!())) throw new Refusal("It belongs to another user.")
+    const info = this.#info
+    if (info.uid !== BigInt(process.geteuid!())) throw new Refusal("It belongs to another user.")
     // Linux passes a parent's setgid bit on.
-    if ((mode & 0o5777n) !== 0o700n) throw new Refusal("Its permissions aren't 0700.")
+    if ((info.mode & 0o5777n) !== 0o700n) throw new Refusal("Its permissions aren't 0700.")
     if (readdirSync(this.at()).length > 0) throw new Refusal("It isn't empty.")
   }
 
@@ -298,14 +303,14 @@ class HeldDirectory {
 
   /** Options that run Git in the directory itself. By its name, Git refuses to run once that is another directory's. */
   get inside(): Pick<GitOptions, "cwd" | "cwdIdentity"> {
-    return this.pinned ? { cwd: this.#self } : { cwd: this.path, cwdIdentity: `${this.#info.dev}:${this.#info.ino}` }
+    return this.pinned ? { cwd: this.#self } : { cwd: this.path, cwdIdentity: this.id }
   }
 
   /** Where it is now, as far as can be told. */
   get location(): string {
     if (this.pinned) {
-      const { status, stdout } = spawnSync("/bin/pwd", ["-P"], { cwd: this.#self, env: {}, encoding: "utf8" })
-      if (status === 0) return stdout.replace(/\n$/, "")
+      const pwd = spawnSync("/bin/pwd", ["-P"], { cwd: this.#self, env: {}, encoding: "utf8" })
+      if (pwd.status === 0) return pwd.stdout.replace(/\n$/, "")
     }
     return this.shown
   }
@@ -326,8 +331,17 @@ function requireUnchanged(parent: HeldDirectory): void {
 
 const PERL = "/usr/bin/perl"
 
-// renameatx_np(3, from, 4, to, RENAME_EXCL), on inherited directory descriptors. Prints 0, or errno and its description.
-const RENAME_EXCL = 'print syscall(488, 3, $ARGV[0], 4, $ARGV[1], 4) == 0 ? 0 : ($! + 0) . " $!"'
+// renameatx_np(from's directory, from, to's directory, to, RENAME_EXCL). It opens the two directories itself, because the
+// native build can't hand open ones to a program, and goes on only if they are the held ones: `device:inode`. Prints 0, or
+// errno and its description, or nothing if one of them isn't. 0x100000 is O_DIRECTORY.
+const RENAME_EXCL = `sub held {
+  sysopen(my $directory, $_[0], 0x100000) or exit;
+  my @at = stat $directory;
+  "$at[0]:$at[1]" eq $_[1] or exit;
+  $directory
+}
+my ($from, $to) = (held(@ARGV[0, 1]), held(@ARGV[3, 4]));
+print syscall(488, fileno $from, $ARGV[2], fileno $to, $ARGV[5], 4) == 0 ? 0 : ($! + 0) . " $!"`
 
 function appeared(destination: string): Refusal {
   return new Refusal(`Destination appeared while cloning and was left as it is: ${displayPath(destination)}`)
@@ -344,9 +358,9 @@ function renameExclusive({ stage, name, parent, leaf, perl }: Move): boolean {
   if (process.platform !== "darwin") return false   // the system call number is macOS's
   const destination = join(parent.shown, leaf)
   // An empty environment: PERL5OPT and the like can't change the script, and the description is in English.
-  const { stdout } = spawnSync(perl, ["-e", RENAME_EXCL, "--", name, leaf],
-    { cwd: "/", env: {}, encoding: "utf8", stdio: ["ignore", "pipe", "ignore", stage.fd, parent.fd] })
-  const answer = /^(\d+)(?: (.+))?$/.exec(stdout ?? "")
+  const renamed = spawnSync(perl, ["-e", RENAME_EXCL, "--", stage.at(), stage.id, name, parent.at(), parent.id, leaf],
+    { cwd: "/", env: {}, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })
+  const answer = /^(\d+)(?: (.+))?$/.exec(renamed.stdout ?? "")
   if (!answer) return false   // perl is missing or broken
   const errno = Number(answer[1])
   if (errno === 0) return true
@@ -387,7 +401,8 @@ function publish(move: Move): void {
 // --- Cleanup ---
 
 // Processes of a killed Git can still finish a write; retry a directory that isn't empty yet.
-const REMOVAL = { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }
+const RETRIES = 5
+const RETRY_MS = 50
 
 function requireOwnStage(stage: HeldDirectory): void {
   if (!stage.inPlace) throw new Refusal("It was moved or replaced")
@@ -460,23 +475,31 @@ function requireInPlace(stage: HeldDirectory): void {
   if (!stage.inPlace) throw new Refusal("The temporary clone was moved or replaced while cloning.")
 }
 
-/** Make container, an empty directory of stage, a bare container of identity. Each Git started is passed to `running`. */
+/** Make container, an empty directory of stage, a bare container of identity. It calls `started` as each Git has started. */
 async function fill(container: HeldDirectory, stage: HeldDirectory, identity: string,
-                    running: <T>(git: Promise<T>) => Promise<T>, signal?: AbortSignal): Promise<void> {
+                    started: () => void, signal?: AbortSignal): Promise<void> {
   const ssh = sshAddress(identity)
   try {
-    const options = await withoutHooks(container, ssh, (gitDir) => running(noHooks(gitDir, { signal })))
+    const options = await withoutHooks(container, ssh, (gitDir) => {
+      const listing = noHooks(gitDir, { signal })
+      started()
+      return listing
+    })
     requireInPlace(stage)
     // The remote is named origin even if the user's configuration prefers another name.
-    await running(gitChecked([...options, "-c", "clone.defaultRemoteName=origin", "clone", "--bare", "--template=",
-      "--", ssh, ".bare"], { ...container.inside, allowTransport: true, signal }))
+    const cloning = gitChecked([...options, "-c", "clone.defaultRemoteName=origin", "clone", "--bare", "--template=",
+      "--", ssh, ".bare"], { ...container.inside, allowTransport: true, signal })
+    started()
+    await cloning
   } catch (error) {
     if (!(error instanceof Refusal)) throw error
     throw new Refusal(`Couldn't clone ${identity} from github.com: ${error.message}`)
   }
   step(join(container.shown, ".git"), () => writeFileSync(container.at(".git"), "gitdir: ./.bare\n", { flag: "wx" }))
-  await running(gitChecked(["--git-dir=.bare", "config", "--local", "--replace-all", "remote.origin.fetch", ORIGIN_FETCH],
-    { ...container.inside, signal }))
+  const configuring = gitChecked(["--git-dir=.bare", "config", "--local", "--replace-all", "remote.origin.fetch", ORIGIN_FETCH],
+    { ...container.inside, signal })
+  started()
+  await configuring
 }
 
 /** Clone in stage, publish the result as parent's entry leaf, and remove stage whatever happens. */
@@ -486,7 +509,7 @@ async function cloneThrough(stage: HeldDirectory, parent: HeldDirectory, leaf: s
   const discardOnExit = () => {
     if (stage.deleted) return
     try {
-      for (const path of contents(stage)) rmSync(path, REMOVAL)
+      for (const path of contents(stage)) rmSync(path, { recursive: true, force: true, maxRetries: RETRIES, retryDelay: RETRY_MS })
       removeEmptied(stage)
     } catch (error) {
       try {
@@ -499,17 +522,16 @@ async function cloneThrough(stage: HeldDirectory, parent: HeldDirectory, leaf: s
   const discard = async (outcome: string) => {
     if (stage.deleted) return
     try {
-      for (const path of contents(stage)) await rm(path, REMOVAL)
+      for (const path of contents(stage)) await rm(path, { recursive: true, force: true, maxRetries: RETRIES, retryDelay: RETRY_MS })
       removeEmptied(stage)
     } catch (error) {
       throw new Refusal(`${outcome}\n${leftBehind(stage, error)}`)
     }
   }
-  const running = <T>(git: Promise<T>): Promise<T> => {
+  const started = () => {
     // Exit listeners run in order. Follow the runner's, added as Git started, which kills Git.
     process.off("exit", discardOnExit)
     process.on("exit", discardOnExit)
-    return git
   }
 
   let container: HeldDirectory | undefined
@@ -518,7 +540,7 @@ async function cloneThrough(stage: HeldDirectory, parent: HeldDirectory, leaf: s
       mkdirSync(stage.at("container"), { mode: 0o700 })
       return stage.child("container")
     })
-    await fill(container, stage, identity, running, signal)
+    await fill(container, stage, identity, started, signal)
     signal?.throwIfAborted()
     requireUnchanged(parent)
     requireInPlace(stage)

@@ -100,10 +100,10 @@ export function checkName(text: string, labels: readonly string[]): TypedName {
 }
 
 /** The session's name, taken as it is. Its result has the key "enter", "escape" or a step to go back to, and the text. */
-export function createNameField(app: AppApi, { draft, text }: { draft: Partial<Draft>; text: string }): ListScreen<never> {
+export function createNameField(app: AppApi, { draft, text }: { draft: Partial<Draft>; text: string }): ListScreen<string> {
   const view = viewDraft(app, draft)
   const { labels } = app.snapshot
-  return createList<never>({
+  return createList<string>({
     query: text,
     ghost: () => "A name for the session",
     shortcuts: ["escape"],

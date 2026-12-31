@@ -1,6 +1,6 @@
 // What you'd get, or have: a session's name, its folder, its layout and a picture of that. The details of home's and Edit
 // MRU's rows say it, and those of a launch in the making (src/ui/draft.ts).
-import type { Row } from "../catalog/rows.ts"
+import type { WorktreeSource } from "../catalog/rows.ts"
 import { sanitize } from "../catalog/text.ts"
 import type { Preset } from "../types.ts"
 import { layoutSize, markMatches } from "./draw.ts"
@@ -78,8 +78,7 @@ export type WorktreePreview = (source: string, root: string | undefined, signal:
 
 /** What Git says of a row's source, asked for only while it's highlighted, and given up when the highlight moves (A44). */
 export function createWorktreeLine(preview: WorktreePreview, redraw: () => void) {
-  type Asked = Pick<Row, "worktree">
-  let row: Asked | undefined
+  let asked: WorktreeSource | undefined
   let text = ""
   let request: AbortController | undefined // while one is pending
 
@@ -87,19 +86,19 @@ export function createWorktreeLine(preview: WorktreePreview, redraw: () => void)
     request?.abort()
   }
   return {
-    /** The answer, or … until it's there, or — if there's nothing to say. Without a row, nothing is asked any more. */
-    text(next: Asked | undefined): string {
-      if (next?.worktree === undefined) {
+    /** The answer, or … until it's there, or — if there's nothing to ask. Then nothing is asked any more. */
+    text(next: WorktreeSource | undefined): string {
+      if (next === undefined) {
         stop()
-        row = undefined
+        asked = undefined
         return "—"
       }
-      if (next === row) return text // rows are new objects after a refresh, which asks again
+      if (next === asked) return text // a row has a new one after a refresh, which asks again
       stop()
-      row = next
+      asked = next
       text = "…"
       const mine = (request = new AbortController())
-      const { source, root } = next.worktree
+      const { source, root } = next
       preview(source, root, mine.signal).catch(() => "—").then((answer) => {
         if (mine.signal.aborted) return
         request = undefined
@@ -111,7 +110,7 @@ export function createWorktreeLine(preview: WorktreePreview, redraw: () => void)
     stop,
     /** Ask again for an answer that stop() gave up. */
     resume() {
-      if (request?.signal.aborted) row = undefined
+      if (request?.signal.aborted) asked = undefined
     },
   }
 }

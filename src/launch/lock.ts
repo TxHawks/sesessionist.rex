@@ -157,15 +157,15 @@ export async function withCreationLock<T>(
 ): Promise<{ ok: true; value: T } | { ok: false; message: string; aborted?: true }> {
   const { dir = lockDirectory(), signal, timeoutMs = 5000, retryMs = 100 } = opts
   const checked = checkServer(server)
-  if (!checked.ok) return checked
+  if (!checked.ok) return { ok: false, message: checked.message }
   let key
   try {
     key = lockKey(server)
   } catch {
     return { ok: false, message: `REX_SERVER must name the local unix server (got: '${server}').` }
   }
-  const aborted = { ok: false, message: "Stopped waiting for the launch lock.", aborted: true } as const
-  if (signal?.aborted) return aborted
+  const stopped = "Stopped waiting for the launch lock."
+  if (signal?.aborted) return { ok: false, message: stopped, aborted: true }
   const unsafe = preparePrivateDirectory(dir, "launch lock")
   if (unsafe !== undefined) return { ok: false, message: unsafe }
 
@@ -189,7 +189,8 @@ export async function withCreationLock<T>(
   } catch (error) {
     // Synchronously after an abort: the launcher may be about to exit.
     rmSync(prepared, { recursive: true, force: true })
-    return signal?.aborted ? aborted : { ok: false, message: `Couldn't open the launch lock: ${systemReason(error)}` }
+    if (signal?.aborted) return { ok: false, message: stopped, aborted: true }
+    return { ok: false, message: `Couldn't open the launch lock: ${systemReason(error)}` }
   }
 
   try {
@@ -204,7 +205,7 @@ function publish(prepared: string, lock: string): boolean {
     renameSync(prepared, lock)
     return true
   } catch (error) {
-    const { code } = error as NodeJS.ErrnoException
+    const code = (error as NodeJS.ErrnoException).code
     if (code === "ENOTEMPTY" || code === "EEXIST") return false
     throw error
   }
@@ -294,6 +295,7 @@ function processStart(pid: number): string | null {
       env: { PATH: "/bin:/usr/bin", LC_ALL: "C", TZ: "UTC" },
       stdio: ["ignore", "pipe", "ignore"],
     })
-    return (ps.status === 0 && ps.stdout.trim()) || null
+    const started = ps.status === 0 ? ps.stdout.trim() : ""
+    return started === "" ? null : started
   }
 }

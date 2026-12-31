@@ -31,12 +31,12 @@ export function createWorktreeChooser(app: AppApi, draft: Draft, { rows, summary
       return view.details({ session, facts: [{ label: "Git", ink: [{ text: noteOf(row), tone: "dim" }] }] })
     }
     const { runningSessionId: runs, branch, commit, unavailable, snapshot } = row
-    const { state, target } = matched(row, query) ?? {}
+    const found = matched(row, query)
     const before = wordsBefore(row)
-    const git = markMatches<Span>([{ text: row.state.slice(0, before), tone: "dim" }, { text: row.state.slice(before), tone: "branch" }], state)
+    const git = markMatches<Span>([{ text: row.state.slice(0, before), tone: "dim" }, { text: row.state.slice(before), tone: "branch" }], found?.state)
     return view.details({
       ...(runs === undefined ? { session: row.sessionName } : view.runningSession(runs)),
-      folder: snapshot?.target ?? row.target, found: target, branch,
+      folder: snapshot?.target ?? row.target, found: found?.target, branch,
       facts: [{ label: "Git", ink: [...git, { text: commit ? ` at ${commit}` : "", tone: "dim" }] }],
       ...(unavailable !== undefined && { why: [{ text: row.status, tone: "hot" }] }),
     })
@@ -91,10 +91,10 @@ export function createWorktreeChooser(app: AppApi, draft: Draft, { rows, summary
  * Where the filter matched a row's texts, or undefined if it doesn't. Its action is searched, too. That isn't marked,
  * because the screen only has it in other words.
  */
-function matched(row: ChooserRow, query: string) {
+function matched(row: ChooserRow, query: string): { leaf: Set<number>; state?: Set<number>; target?: Set<number> } | undefined {
   const texts = row.kind === "checkout" ? [row.leaf, row.state, row.target, row.label] : [row.label]
   const [leaf, state, target] = matchPositions(texts, query) ?? []
-  return leaf && { leaf, state, target }
+  return leaf === undefined ? undefined : { leaf, state, target }
 }
 
 /** Beside a checkout is its branch, and beside another row a few words about it. */
@@ -104,13 +104,13 @@ const noteOf = ({ kind, branch, state }: ChooserRow): string => kind === "create
 const wordsBefore = ({ branch }: ChooserRow): number => branch === undefined ? 0 : ON_BRANCH.length
 
 function rowInk(row: ChooserRow, query: string): RowInk {
-  const { leaf, state = new Set<number>() } = matched(row, query) ?? {}
+  const found = matched(row, query)
   if (row.kind !== "checkout") {
     const icon: Span = row.kind === "create" ? { text: "\u{f067}", tone: "hot" } : { text: "\u{f07b}", tone: "dim" }
-    return { icon, name: markMatches<Span>([{ text: row.leaf }], leaf), note: [{ text: noteOf(row), tone: "dim" }] }
+    return { icon, name: markMatches<Span>([{ text: row.leaf }], found?.leaf), note: [{ text: noteOf(row), tone: "dim" }] }
   }
-  const hits = new Set([...state].map((at) => at - wordsBefore(row)))
-  return checkoutInk(row.leaf, leaf, markMatches<Span>([{ text: noteOf(row), tone: "branch" }], hits),
+  const hits = new Set([...found?.state ?? new Set<number>()].map((at) => at - wordsBefore(row)))
+  return checkoutInk(row.leaf, found?.leaf, markMatches<Span>([{ text: noteOf(row), tone: "branch" }], hits),
     { runs: row.runningSessionId !== undefined, refused: row.unavailable !== undefined })
 }
 

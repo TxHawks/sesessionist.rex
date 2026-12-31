@@ -233,7 +233,7 @@ export function createCloneForm(app: AppApi, presetId?: string): CloneForm {
    * for its place over the field: why the name can't be one, and where there's no picture anyway, that it's taken.
    */
   function why(columns: number): Ink | undefined {
-    const [problem] = (told ? FIELDS : ["name"] as const).flatMap((field) => check(field).problem ?? [])
+    const problem = (told ? FIELDS : ["name"] as const).map((field) => check(field).problem).find((said) => said !== undefined)
     if (problem !== undefined) return [{ text: problem, tone: "hot" }]
     const { note } = check("name")
     return columns < DETAILS_FROM && note?.matters ? [note] : undefined

@@ -19,7 +19,7 @@ export interface Found {
   /** Safe to draw: a name, the path from `from`, or a whole path. */
   shown: string
   /** Offsets in `shown` of what was typed, for `markMatches`. */
-  matched: ReadonlySet<number>
+  matched: () => ReadonlySet<number>
   /**
    * The folder it was found from, level by level: the user's own, home for `~/…`, or `/`. Without it, it's from elsewhere.
    */
@@ -234,9 +234,7 @@ export function createSearch({ home, disk, known, written }: SearchOptions) {
   const finish = ({ path, shown, marks }: Candidate, from?: string): Found => ({
     path, shown, ...(from !== undefined && { from }),
     // Worked out when a row is drawn: there can be thousands that aren't.
-    get matched() {
-      return new Set(marks.flatMap(({ offset, name, part, fit }) => matchedIn(name, part, fit).map((at) => offset + at)))
-    },
+    matched: () => new Set(marks.flatMap(({ offset, name, part, fit }) => matchedIn(name, part, fit).map((at) => offset + at))),
   })
 
   return {
@@ -247,7 +245,7 @@ export function createSearch({ home, disk, known, written }: SearchOptions) {
       disk.open(folder)
       if (text === "") {
         const folders = disk.list(folder).folders.filter((child) => isListed(child, text, hidden))
-          .map(({ path, name }): Found => ({ path, shown: name.shown, matched: new Set(), from: folder }))
+          .map(({ path, name }): Found => ({ path, shown: name.shown, matched: () => new Set(), from: folder }))
         return { spot, folders, total: folders.length }
       }
 
@@ -268,7 +266,7 @@ export function createSearch({ home, disk, known, written }: SearchOptions) {
       const distant = away.slice(0, awayFirst && here.length > 0 ? MOST_ELSEWHERE_FIRST : MOST_ELSEWHERE).map((at) => finish(at))
       return {
         spot, folders: awayFirst ? [...distant, ...nearby] : [...nearby, ...distant], total: here.length + away.length,
-        ...(creation && { creation }),
+        ...(creation !== undefined && { creation }),
       }
     },
 

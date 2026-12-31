@@ -1,4 +1,4 @@
-// Entry point of the bundle: the launcher in its pane, its detached jobs, and the Startup command.
+// Entry point of the bundle and of the native build: the launcher in its pane, its detached jobs, and the Startup command.
 import { runApp } from "tui"
 import { USAGE, parseArgs } from "./app/args.ts"
 import type { LauncherArgs } from "./app/args.ts"
@@ -12,6 +12,9 @@ import { cancelAtInputEnd } from "./ui/wait.ts"
 // An Esc is the start of another key if a byte follows this soon (A63).
 const keyDelays = { escapeDelay: 50 }
 const mouse = { motion: false }
+
+/** What runs this program again: a runtime with the bundle, or the native build, where scriptc sets argv[0]. */
+const ITSELF = process.argv[0] === "scriptc" ? [process.execPath] : [process.execPath, process.argv[1]!]
 
 async function main(argv: string[]): Promise<void> {
   const command = parseArgs(argv)
@@ -35,8 +38,9 @@ async function main(argv: string[]): Promise<void> {
 
 async function runLauncher(args: LauncherArgs): Promise<number> {
   process.env.PATH = toolPath(process.env)
-  const created = createContext(args, process.env, [process.execPath, process.argv[1]!])
+  const created = createContext(args, process.env, ITSELF)
   if (!created.ok) return refuse(created.lines)
+  process.env.REX_SERVER = created.context.rex.server // the native build gave createContext a copy of process.env
   if (!hasTerminal()) return refuse(["The launcher needs a terminal."])
   const controller = createController(created.context, { terminal: (sequence) => void process.stdout.write(sequence) })
   const stopWatching = cancelAtInputEnd(process.stdin, controller.keys)

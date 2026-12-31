@@ -20,6 +20,9 @@ export type Selection =
   | { kind: "history-project"; origin: ProjectOrigin }    // Edit MRU only
   | { kind: "unavailable"; name: string; reason: string } // display text for the error screen
 
+/** Where to ask Git for worktrees, and the one a session runs in. */
+export interface WorktreeSource { source: string; root?: string }
+
 export interface Row {
   /** Unique in its list, and the same after a refresh even if availability changed. */
   key: string
@@ -41,7 +44,7 @@ export interface Row {
   session?: string
   /** What to ask Git about, lazily and for the highlighted row only (A44). Absent: nothing is asked.
    *  With `root`, describe that session root as a checkout of `source`; otherwise preview `source`. */
-  worktree?: { source: string; root?: string }
+  worktree?: WorktreeSource
   /** Absent for ad hoc rows, which have none. */
   id?: string
   unavailable?: string

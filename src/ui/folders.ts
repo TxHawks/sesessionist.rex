@@ -31,7 +31,7 @@ import type { Ink, Pen, RowInk, Span, Tone } from "./draw.ts"
 import { FOLDER_ICON, createPreview } from "./folder-preview.ts"
 import type { Subject } from "./folder-preview.ts"
 import { DETAILS_FROM, createFrame } from "./frame.ts"
-import type { Details, Entry, Hint, Section } from "./frame.ts"
+import type { Details, Entry, Fact, Hint, Section } from "./frame.ts"
 import { createRows } from "./list.ts"
 
 /** Where the user is on the screen. */
@@ -198,14 +198,15 @@ export function createFolders({ context, state, steps, layout, clones = false, c
   }
 
   /** Whether the clone's folder would be this one, by the name that's suggested. */
-  const isNamed = ({ path }: { path: string }): boolean => basename(path).toLowerCase() === clone?.name.toLowerCase()
+  const hasName = (path: string): boolean => basename(path).toLowerCase() === clone?.name.toLowerCase()
+  const isNamed = (found: Found): boolean => hasName(found.path)
   const isMade = (path: string): boolean => clone?.made?.has(path) === true
   const isThere = (found: Found): boolean => isNamed(found) || isMade(found.path)
   /**
    * The same for the folder that the user is in. By its name alone, `~/code` would be the
    * clone of a repository called code.
    */
-  const isOwn = (folder: string): boolean => isMade(folder) || (isNamed({ path: folder }) && isRepository(folder))
+  const isOwn = (folder: string): boolean => isMade(folder) || (hasName(folder) && isRepository(folder))
   const isRepository = (folder: string): boolean =>
     finder.git(folder) !== undefined || (isDirectory(join(folder, "objects")) && isTaken(join(folder, "HEAD"))) // a bare one
 
@@ -394,7 +395,7 @@ export function createFolders({ context, state, steps, layout, clones = false, c
   function note(): Ink {
     const { search, rows } = list()
     const { folders, done } = finder.index()
-    const count = (number: number) => number.toLocaleString("en")
+    const count = (number: number) => String(number).replace(/\B(?=(\d{3})+$)/g, ",")
     const text = !search ? plural(rows.length, "item") : done ? `${count(search.total)} of ${count(folders)} folders` : "still looking…"
     return [{ text, tone: "faint" }]
   }
@@ -512,7 +513,7 @@ export function createFolders({ context, state, steps, layout, clones = false, c
   function detailsOf(item: Item | undefined, columns: number): Details {
     const about = subject(item)
     const { creation, problem } = list()
-    const facts = about ? preview.facts(about) : ["Folder", "Git", "Inside"].map((label) => ({ label }))
+    const facts: Fact[] = about ? preview.facts(about) : ["Folder", "Git", "Inside"].map((label) => ({ label }))
     const why: Ink = problem !== undefined ? [{ text: problem, tone: "hot" }]
       : creation && creation.state !== "new" ? nothingNew(creation) : []
     const lines = problem !== undefined ? 2 : 1 // that the list surely has for it
@@ -595,7 +596,7 @@ export function createFolders({ context, state, steps, layout, clones = false, c
     const near = /^(~|\/|\.\.)/.test(state.text.trim()) ? "Folders" : `In ${finder.show(state.folder)}`
     const at = item && !isNew(item) ? rows.indexOf(item) : -1
     const scrolled = listRows.draw(pen, area, {
-      rows, at, still, ...(search && { heading: ({ from }: Found) => from === undefined ? "Elsewhere" : near }),
+      rows, at, still, heading: search === undefined ? undefined : ({ from }: Found) => from === undefined ? "Elsewhere" : near,
       drawRow(row, rect, index) {
         drawRow(pen, rect, rowInk(row), index === at)
         pen.hit(rect, () => select(row, true), { of: row.path, press: () => choose(row) })
@@ -606,7 +607,7 @@ export function createFolders({ context, state, steps, layout, clones = false, c
 
   function rowInk(row: Found): RowInk {
     const { kind, git, folders = [] } = glanceAt(row.path) ?? {}
-    const name = markMatches<Span>([{ text: row.shown, path: true }], row.matched)
+    const name = markMatches<Span>([{ text: row.shown, path: true }], row.matched())
     const opens = folders.some((folder) => state.hidden || !folder.startsWith("."))
     return {
       icon: kind ? { text: kind.glyph, hue: kind.hue } : { text: FOLDER_ICON, tone: "dim" }, name,
@@ -621,7 +622,7 @@ export function createFolders({ context, state, steps, layout, clones = false, c
    * if there's only one, and something else is highlighted.
    */
   function drawCreate(pen: Pen, area: Rect, creation: Creation, item: Item | undefined): number {
-    if (area.rows <= 1 && item !== creation) return 0
+    if (area.rows <= 1 && !(item && isNew(item))) return 0
     if (creation.state !== "new") {
       const width = area.columns - 5
       const ink = nothingNew(creation)

@@ -350,6 +350,25 @@ doesn't know the `runtime` option. If it can't find one by itself, set `SESESSIO
 a [wrapper](startup-command.md#use-it-from-a-wrapper). A variable set there doesn't reach the
 launcher: if that can't find one either, set the `runtime` option too.
 
+### Native build
+
+On a Mac with Apple silicon and macOS 14 or later, the launcher can also run without Node and Bun, as
+a program of its own that opens faster. Add this `build` to the plugin's entry, next to `opts`:
+
+```lua
+{ "TxHawks/sesessionist.rex", build = "libexec/fetch-native", opts = { … } }
+```
+
+Then run `rex config reload` and `amber build TxHawks/sesessionist.rex`. From then on, Amber downloads
+the build that belongs to the installed version whenever it updates the plugin.
+
+Each version's build is released a few minutes after the version itself. If it isn't there yet, or can't
+be used, `amber build` says so and the launcher runs with Node or Bun. Run the same command again later.
+
+With the `runtime` option or `SESESSIONIST_RUNTIME`, the launcher always uses the Node or Bun you chose.
+To go back without either, remove `build` from the entry, and `dist/sesessionist` from the plugin's
+directory.
+
 ## Environment variables
 
 The launcher reads these from its pane's environment, which comes from Rex's server, not from your

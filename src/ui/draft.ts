@@ -17,6 +17,7 @@ import type { Preset } from "../types.ts"
 import { enterMeans, preview } from "../worktrees/discover.ts"
 import type { Ink } from "./draw.ts"
 import type { Details, Hint, Section } from "./frame.ts"
+import type { WorktreeSource } from "../catalog/rows.ts"
 import { createWorktreeLine, outcome, pathInk, verb, word } from "./outcome.ts"
 import type { Outcome } from "./outcome.ts"
 
@@ -53,7 +54,8 @@ export const BACK: readonly Hint[] = [{ keys: "escape", does: "back", keep: 1 }]
 
 export type DraftView = ReturnType<typeof viewDraft>
 
-export function viewDraft({ context, snapshot, redraw }: Pick<AppApi, "context" | "snapshot" | "redraw">, draft: Partial<Draft>) {
+export function viewDraft(app: AppApi, draft: Partial<Draft>) {
+  const { context, snapshot } = app
   const { source, repository, asked } = draft
   const { presets } = context.definitions
   const shortPath = shortPaths(context)
@@ -63,8 +65,8 @@ export function viewDraft({ context, snapshot, redraw }: Pick<AppApi, "context" 
   const sessionName = (id: string) =>
     sanitize(snapshot.running.find(({ session_id }) => session_id === id)?.label ?? "") || sanitize(id)
 
-  const worktrees = createWorktreeLine(preview, redraw)
-  const asking = source === undefined ? undefined : { worktree: { source } }
+  const worktrees = createWorktreeLine(preview, () => app.redraw())
+  const asking: WorktreeSource | undefined = source === undefined ? undefined : { source }
 
   /** What Git says of the source: whether a worktree has to be chosen, or why it can't be launched in. */
   function ahead(): { means: ReturnType<typeof enterMeans>; refusal?: string } {

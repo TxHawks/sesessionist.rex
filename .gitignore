@@ -2,3 +2,6 @@ node_modules/
 spike/
 # dist/ is committed on purpose: the prebuilt bundle is what Rex runs.
 # `pnpm run check:bundle` verifies it matches the sources.
+# The native build is not: libexec/fetch-native downloads it from the releases.
+/dist/sesessionist
+/dist/.native.*

@@ -12,13 +12,13 @@
 //   })
 //
 // The result is that of the button that was clicked, or whose key was pressed. A sheet is a Screen like any other, for
-// app.show(). The controller knows by isSheet() to draw it over the screen before, which gets no keys or clicks. What
+// app.show(). The display knows by isSheet() to draw it over the screen before, which gets no keys or clicks. What
 // doesn't fit scrolls; the buttons are always there.
 //
 // Text typed over a wait goes to the next screen's field, but never to a sheet: see src/app/api.ts.
 import { matchesShortcut, widthOf } from "tui"
 import type { Frame, Key, Rect } from "tui"
-import type { Screen } from "../app/api.ts"
+import type { Screen, ShownScreen } from "../app/api.ts"
 import { createPen, inkWidth, layPath, wrapLine } from "./draw.ts"
 import type { Hit, Ink, Pen, Span, Tone } from "./draw.ts"
 import { createFrame, hintsInk, inside, keyLabel, moreInk } from "./frame.ts"
@@ -57,13 +57,12 @@ interface SheetOptions<T> {
 }
 
 export interface Sheet<T> extends Screen<T> {
-  /** Draw it over `under`, dimmed, or over an empty frame, as `view` does. */
-  drawOver(frame: Frame, under?: Pick<Screen<never>, "view">): void
+  drawOver(frame: Frame, under?: ShownScreen): void
   /** Draw it again, once it has been drawn. */
   redraw(): void
 }
 
-export const isSheet = <T>(screen: Screen<T>): screen is Sheet<T> => "drawOver" in screen
+export const isSheet = (screen: ShownScreen): boolean => screen.drawOver !== undefined
 
 /** How far what's under a sheet fades into the ground, and then into the sheet's shadow, from 0 to 1. */
 const [DIMMED, SHADED] = [0.62, 0.35]
@@ -129,7 +128,7 @@ export function createSheet<T>(options: SheetOptions<T>): Sheet<T> {
 
   // ---- Drawing ----
 
-  function drawOver(frame: Frame, under?: Pick<Screen<never>, "view">) {
+  function drawOver(frame: Frame, under?: ShownScreen) {
     redraw = frame.redraw
     if (under) under.view(frame)
     else empty.draw(frame, { rail: [], bar: {}, hints: [] })
