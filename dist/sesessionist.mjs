@@ -8238,12 +8238,11 @@ function parseTerms(query2) {
 }
 function parseTerm(term) {
   const lower = lowerCase(term);
-  const caseSensitive = lower !== term;
-  return { chars: Array.from(term), caseSensitive, ignoreAccents: withoutAccents(lower) === lower };
+  return { chars: Array.from(lower), ignoreAccents: withoutAccents(lower) === lower };
 }
 function comparable(term, text2) {
-  const candidate = term.caseSensitive ? text2 : lowerCase(text2);
-  return term.ignoreAccents ? withoutAccents(candidate) : candidate;
+  const lower = lowerCase(text2);
+  return term.ignoreAccents ? withoutAccents(lower) : lower;
 }
 function matches2(term, text2) {
   let next2 = 0;
@@ -8253,12 +8252,11 @@ function matches2(term, text2) {
   }
   return false;
 }
-function matchPositions(fields, query2) {
-  const positions = fields.map(() => /* @__PURE__ */ new Set());
+function matchPositions(text2, query2) {
+  const positions = /* @__PURE__ */ new Set();
   for (const term of parseTerms(query2)) {
-    const at = fields.findIndex((field2) => matches2(term, field2));
-    if (at < 0) return void 0;
-    for (const offset of bestMatch(term, fields[at])) positions[at].add(offset);
+    if (!matches2(term, text2)) return void 0;
+    for (const offset of bestMatch(term, text2)) positions.add(offset);
   }
   return positions;
 }
@@ -8404,7 +8402,7 @@ function inOrder(name, part) {
 }
 var startsAlike = (name, part) => name[part.in].startsWith(String.fromCodePoint(part.text.codePointAt(0)));
 function matchedIn({ shown }, part, { at }) {
-  if (at === void 0) return [...matchPositions([shown], part.text)?.[0] ?? /* @__PURE__ */ new Set()];
+  if (at === void 0) return [...matchPositions(shown, part.text) ?? /* @__PURE__ */ new Set()];
   return Array.from({ length: part.text.length }, (_, unit) => at + unit);
 }
 

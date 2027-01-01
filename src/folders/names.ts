@@ -145,6 +145,6 @@ const startsAlike = (name: Name, part: Part): boolean =>
 
 /** The offsets in the name of what the part matched. */
 export function matchedIn({ shown }: Name, part: Part, { at }: Fit): number[] {
-  if (at === undefined) return [...matchPositions([shown], part.text)?.[0] ?? new Set<number>()]
+  if (at === undefined) return [...matchPositions(shown, part.text) ?? new Set<number>()]
   return Array.from({ length: part.text.length }, (_, unit) => at + unit)
 }

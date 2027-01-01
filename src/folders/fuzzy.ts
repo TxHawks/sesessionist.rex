@@ -2,23 +2,22 @@
 // fzf's extended-search operators (' ^ $ ! |) are ordinary characters here.
 import { endsInWord, lowerCase, withoutAccents } from "../catalog/text.ts"
 
-interface Term { chars: string[]; caseSensitive: boolean; ignoreAccents: boolean }
+interface Term { chars: string[]; ignoreAccents: boolean }
 
 function parseTerms(query: string): Term[] {
   return query.split(" ").filter((term) => term !== "").map(parseTerm)
 }
 
-/** Smart case and accents, per term: a capital or an accent in the query makes it count. */
+/** Capitals never count, and accents only in a term that has one. */
 function parseTerm(term: string): Term {
   const lower = lowerCase(term)
-  const caseSensitive = lower !== term
-  return { chars: Array.from(term), caseSensitive, ignoreAccents: withoutAccents(lower) === lower }
+  return { chars: Array.from(lower), ignoreAccents: withoutAccents(lower) === lower }
 }
 
 /** `text` as the term is compared with it. */
 function comparable(term: Term, text: string): string {
-  const candidate = term.caseSensitive ? text : lowerCase(text)
-  return term.ignoreAccents ? withoutAccents(candidate) : candidate
+  const lower = lowerCase(text)
+  return term.ignoreAccents ? withoutAccents(lower) : lower
 }
 
 /** Whether the term's characters occur in `text` in order. */
@@ -31,16 +30,12 @@ function matches(term: Term, text: string): boolean {
   return false
 }
 
-/**
- * Which characters the query matched, as string offsets in each of a row's searched `fields`; undefined if
- * a term matches none of them. A term counts only in the first field it matches.
- */
-export function matchPositions(fields: readonly string[], query: string): Set<number>[] | undefined {
-  const positions = fields.map(() => new Set<number>())
+/** Which characters of `text` the query matched, as string offsets; undefined if it doesn't have all terms. */
+export function matchPositions(text: string, query: string): Set<number> | undefined {
+  const positions = new Set<number>()
   for (const term of parseTerms(query)) {
-    const at = fields.findIndex((field) => matches(term, field))
-    if (at < 0) return undefined
-    for (const offset of bestMatch(term, fields[at]!)) positions[at]!.add(offset)
+    if (!matches(term, text)) return undefined
+    for (const offset of bestMatch(term, text)) positions.add(offset)
   }
   return positions
 }
