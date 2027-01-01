@@ -13,7 +13,7 @@ import { createNameField, createPresetList } from "../../src/ui/adhoc.ts"
 import type { Draft } from "../../src/ui/draft.ts"
 import type { ListResult } from "../../src/ui/list.ts"
 import { ScratchGit } from "../support/git-fixture.ts"
-import { clickRail, detailsOf, enterOf, highlightedIn, noteOf, railOf, readDetails, rowsOf } from "../support/screen.ts"
+import { clickRail, detailsOf, enterOf, highlightedIn, markedRow, noteOf, railOf, readDetails, rowsOf } from "../support/screen.ts"
 
 interface Cleanup { after(fn: () => void): void }
 
@@ -82,17 +82,31 @@ test("the layouts are listed with their size, beside what the highlighted one wo
   assert.deepEqual([ui.rail()[4], ui.enter()], ["base", "Use base in ~/code/api"])
 })
 
-test("a layout is found by its name or its ID", (t) => {
+test("a layout is found by its name or by its ID, literally and in order, and what matched is marked", (t) => {
   const { home, api } = scratch(t)
-  const ui = show(home, layoutFor({ source: api, baseName: "api" }))
-  const found = () => rowsOf(ui.app).map((row) => row.split(" | ")[0])
-  ui.app.type("code")
-  assert.deepEqual(found(), ["Coding"])
-  ui.app.press("ctrl+u")
-  ui.app.type("o") // a name that matches decides
-  assert.deepEqual(found(), ["Coding", "docs"])
-  ui.app.press("ctrl+u")
-  ui.app.type("tab")
+  const tabs: Preset["tabs"] = [{ layout: {} }]
+  const presets = { ops: { label: "Database tools", tabs }, "front-dev": { label: "Front end", tabs }, tools: { tabs } }
+  const ui = show(home, layoutFor({ source: api, baseName: "api" }), { presets, size: { columns: 200, rows: 40 } })
+  const find = (query: string) => {
+    ui.app.press("ctrl+u")
+    ui.app.type(query)
+    return rowsOf(ui.app).map((row) => row.split(" | ")[0])
+  }
+  const cases: [query: string, found: string[], ...marked: string[]][] = [
+    ["tools", ["Database tools", "tools"], "Database [tools]", "ops · 1 tab, 1 pane"], // a whole name isn't moved up
+    ["da to", ["Database tools"], "[Da]tabase [to]ols", "ops · 1 tab, 1 pane"],
+    ["/to", ["tools"], "[to]ols", "1 tab, 1 pane"],
+    ["front", ["Front end"], "[Front] end", "front-dev · 1 tab, 1 pane"],
+    ["front-d", ["Front end"], "Front end", "[front-d]ev · 1 tab, 1 pane"],
+  ]
+  for (const [query, found, ...marked] of cases) {
+    assert.deepEqual(find(query), found, query)
+    assert.deepEqual(markedRow(ui.app), marked, query)
+  }
+  assert.deepEqual(find("to da"), [], "in another order")
+  assert.deepEqual(find("tls"), [], "scattered letters")
+  assert.deepEqual(find("end dev"), [], "one word in the name, and the other in the ID")
+  assert.deepEqual(find("pane"), [], "the size isn't searched")
   assert.match(ui.screen(), /No matches$/m)
   assert.equal(ui.app.find("Session  "), null, "as in every list, nothing is said about no row")
   ui.app.press("enter")

@@ -1,5 +1,5 @@
-// The strict filter of home and Edit MRU: everything that's typed has to be there literally and in order. The folder screen's
-// search is another one (src/folders/fuzzy.ts).
+// The strict filter of home, Edit MRU, the layout list and the worktree list: everything that's typed has to be there
+// literally and in order. The folder screen's search is another one (src/folders/fuzzy.ts).
 import { endsInWord, lowerCase, withoutAccents } from "./text.ts"
 
 export interface FilterMatch {
