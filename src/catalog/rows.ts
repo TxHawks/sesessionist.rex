@@ -9,6 +9,7 @@ import type {
   AdhocOrigin, Association, Definitions, Origin, Preset, Project, ProjectOrigin, RunningSession, StateDoc,
 } from "../types.ts"
 import { foldCase } from "../launch/fields.ts"
+import type { Frecency } from "../state/frecency.ts"
 import { compareCodePoints, sanitize } from "./text.ts"
 
 export type Category = "running" | "project" | "preset" | "adhoc"
@@ -75,8 +76,7 @@ export interface CatalogInput {
   hostSessionId: string
   /** The IDs of the sessions that the user arrived in, the last one first (src/state/uses.ts). */
   recent: string[]
-  /** How much and how lately a session was used (src/state/frecency.ts). */
-  frecency: (sessionId: string) => number
+  frecency: Frecency
   state: StateDoc
   home: string
   fs: FsProbe
@@ -126,7 +126,7 @@ export function catalogRows(input: CatalogInput): { home: Row[]; history: Row[] 
   const history: Row[] = []
   for (const entry of state.entries) {
     if (entry.kind === "project") {
-      history.push(projectHistoryRow(entry, projects.get(entry.project_id)))
+      history.push(projectHistoryRow(entry, projects.get(entry.project_id), input))
       continue
     }
     const row = adhocRow(entry, input)
@@ -150,7 +150,7 @@ function runningRows({ sessions, hostSessionId, recent, frecency }: CatalogInput
     .map(({ session_id, name }): Row => {
       const row: Row = {
         key: `running:${session_id}`, category: "running", glyph: GLYPHS.running, name,
-        id: sanitize(session_id), selection: { kind: "running", session_id }, frecency: frecency(session_id),
+        id: sanitize(session_id), selection: { kind: "running", session_id }, frecency: frecency.session(session_id),
       }
       const known = associations.get(session_id)
       if (known) {
@@ -173,7 +173,7 @@ function sortedBy(ids: string[], label: (id: string) => string): string[] {
   return ids.sort((a, b) => compareCodePoints(foldCase(label(a)), foldCase(label(b))) || compareCodePoints(a, b))
 }
 
-function projectRow(id: string, { definitions, home, fs }: CatalogInput): { row: Row; root: string } {
+function projectRow(id: string, { definitions, home, fs, frecency }: CatalogInput): { row: Row; root: string } {
   const project = definitions.projects[id]!
   const preset = findPreset(definitions, project.preset)
   const found = fs.projectRoot(project, preset)
@@ -181,7 +181,7 @@ function projectRow(id: string, { definitions, home, fs }: CatalogInput): { row:
   const row = launchRow({
     key: `project:${id}`, category: "project", name: id, id,
     source: root, presetId: project.preset, session: project.name,
-    selection: { kind: "project", project_id: id },
+    selection: { kind: "project", project_id: id }, frecency: frecency.origin({ kind: "project", project_id: id }),
     reason: preset ? (found.ok ? undefined : found.reason) : `Missing layout: ${project.preset}`,
   })
   return { row, root }
@@ -215,11 +215,12 @@ function presetRows({ definitions, fs }: CatalogInput): Row[] {
   })
 }
 
-function adhocRow(origin: AdhocOrigin, { definitions, fs }: CatalogInput): Row {
+function adhocRow(origin: AdhocOrigin, { definitions, fs, frecency }: CatalogInput): Row {
   const { preset_id, source_dir, base_name } = origin
   return launchRow({
     key: `adhoc:${JSON.stringify([preset_id, source_dir, base_name])}`, category: "adhoc", name: base_name,
     source: source_dir, presetId: preset_id, selection: { kind: "adhoc", origin },
+    frecency: frecency.origin(origin),
     reason: findPreset(definitions, preset_id) ? changedSource(source_dir, fs) : `Missing layout: ${preset_id}`,
   })
 }
@@ -231,11 +232,11 @@ function changedSource(source: string, fs: FsProbe): string | undefined {
   return found.path === source ? undefined : `Selected directory changed: ${source}`
 }
 
-function projectHistoryRow(origin: ProjectOrigin, current: Row | undefined): Row {
+function projectHistoryRow(origin: ProjectOrigin, current: Row | undefined, { frecency }: CatalogInput): Row {
   const id = origin.project_id
   const row = current ?? launchRow({
     key: `project:${id}`, category: "project", name: id, id,
-    selection: { kind: "project", project_id: id }, reason: "Project no longer defined",
+    selection: { kind: "project", project_id: id }, frecency: frecency.origin(origin), reason: "Project no longer defined",
   })
   return {
     ...row,
@@ -248,11 +249,12 @@ function projectHistoryRow(origin: ProjectOrigin, current: Row | undefined): Row
 /** A row that launches from a source directory, or explains why it can't. */
 function launchRow(fields: {
   key: string; category: "project" | "adhoc"; name: string; id?: string; source?: string; presetId?: string; session?: string
-  selection: Selection; reason: string | undefined
+  selection: Selection; frecency: number; reason: string | undefined
 }): Row {
   const name = sanitize(fields.name)
   const row: Row = {
     key: fields.key, category: fields.category, glyph: GLYPHS[fields.category], name, selection: fields.selection,
+    frecency: fields.frecency,
   }
   if (fields.source !== undefined) row.path = sanitize(fields.source)
   if (fields.presetId !== undefined) row.presetId = fields.presetId

@@ -210,6 +210,61 @@ test("with a filter, the running sessions that are used most and most recently c
   assert.deepEqual(running(), unfiltered)
 })
 
+test("with a filter, projects and recent launches are ordered by all their uses, among the running sessions", async (t) => {
+  const { context, at, setSessions, writeState } = scratch(t)
+  for (const folder of ["api", "web", "notes", "drafts"]) mkdirSync(at(folder))
+  context.definitions.projects = Object.fromEntries(["api", "web"].map((id) => [`rex-${id}`, { preset: "dev", name: id, root: at(id) }]))
+  setSessions([HOST, "alpha"], ["session:once", "rex once"], ["session:often", "rex often"])
+  const notes = adhoc("dev", at("notes"), "rex notes")
+  const entries = [adhoc("dev", at("drafts"), "rex drafts"), project("rex-api"), project("rex-gone"), notes, project("rex-web")]
+  const sessions = { "session:ended": { origin: project("rex-web"), root: at("web/fix"), preset_id: "dev" } }
+  writeState({ entries, sessions })
+  const used = (origin: Origin, root: string, ...hours: number[]) => hours.map((ago) => useLine(ago, "session:other", { origin, root }))
+  writeFileSync(at("state/uses"), `${HOST}\nsession:once\nsession:often\n` + [
+    ...used(notes, at("notes"), 2, 5), ...used(notes, at("notes/tree"), 2, 5, 8),
+    ...[1, 3, 5, 7].map((hours) => useLine(hours, "session:often")),
+    ...used(project("rex-gone"), at("gone"), 2, 4, 6),
+    // In the same hour in two worktrees. The last-session key recorded one of them, which knows only the session.
+    ...used(project("rex-web"), at("web"), 3), useLine(3, "session:ended"),
+    useLine(1, "session:once"), ...used(project("rex-api"), at("api"), 21 * 24, 22 * 24),
+  ].join(""))
+
+  const { app, waitFor, until, screen, press } = launch(context)
+  const rows = () => listed(screen()).filter((row) => row.startsWith("rex")).map((row) => row.replace(/ +✕$/, ""))
+  await waitFor("rex once")
+  const home = ["rex once", "rex often", "rex-api", "rex-web", "rex drafts", "rex notes"]
+  assert.deepEqual(rows(), home)
+  app.type("rex")
+  const filtered = ["rex notes", "rex often", "rex-web", "rex once", "rex-api", "rex drafts"]
+  assert.deepEqual(rows(), filtered)
+  press("tab", "tab")
+  assert.deepEqual(rows(), ["rex-web", "rex-api"])
+  press("tab", "tab")
+  assert.deepEqual(rows(), ["rex notes", "rex drafts"])
+  press("tab", "ctrl+u")
+  assert.deepEqual(rows(), home)
+
+  press("alt+m")
+  await waitFor(HISTORY)
+  assert.deepEqual(rows(), ["rex drafts", "rex-api", "rex-gone", "rex notes", "rex-web"])
+  app.type("rex")
+  assert.deepEqual(rows(), ["rex notes", "rex-gone", "rex-web", "rex-api", "rex drafts"])
+
+  // What's cleared ranks as before, and so does a launch that comes back to the history.
+  press("ctrl+x")
+  await waitFor("Clear all launch history?")
+  press("down", "enter")
+  await waitFor("No launch history")
+  press("escape")
+  await until(() => rows().length === 4, "home without the launches")
+  app.type("rex")
+  assert.deepEqual(rows(), ["rex often", "rex-web", "rex once", "rex-api"])
+  writeState({ entries, sessions })
+  press("ctrl+r")
+  await until(() => rows().length === 6, "home with the launches again")
+  assert.deepEqual(rows(), filtered)
+})
+
 test("flipping between two sessions changes their order each time, but only without a filter", async (t) => {
   const { context, at, setSessions } = scratch(t)
   setSessions([HOST, "alpha"], ["session:1", "beta one"], ["session:2", "beta two"], ["session:3", "beta three"])

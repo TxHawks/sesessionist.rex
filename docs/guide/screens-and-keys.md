@@ -60,13 +60,14 @@ type, literally and in order:
 The matches are in this order:
 
 1. The row whose whole name you typed
-2. Running sessions that you've used, first those that you
-   [use most and most recently](#how-much-a-session-was-used)
+2. Running sessions, projects and recent launches that you've used, first those that you
+   [use most and most recently](#how-much-something-was-used)
 3. Those where each part that you typed is at the start of a word
 4. The others
 
-On home, matches that are equal in this go by group. Otherwise they keep the order that they have
-without a filter. So a group's heading can be there more than once.
+The history has the same order. On home, matches that are equal in this go by group. Otherwise they
+keep the order that they have without a filter. So on home, groups can mix, and a group's heading can
+be there more than once.
 
 The lists of layouts, worktrees and branches still find scattered letters: `sst` finds `sesessionist`.
 There, the words of a filter, separated by spaces, must all match, in any order. Capitals and accents
@@ -171,18 +172,25 @@ doesn't count, and neither does opening the launcher again where you last arrive
 Sessions that haven't been used in any of these ways are at the end, by name. What the launcher records
 about all this is in [Files and limits](files-and-limits.md#record-of-uses).
 
-### How much a session was used
+### How much something was used
 
-With a filter, the order of the running sessions depends on all their uses, not only on the last one.
-Each counts half as much after 7 days, a quarter after 14, and so on. So a session that you use every
-day comes before one that you've just used for the first time. If you use nothing for a while, the
-order stays as it was.
+With a filter, the order on home and in the history depends on all [uses](#when-a-session-counts-as-used),
+not only on the last one. Each counts half as much after 7 days, a quarter after 14, and so on. So a
+project that you use every day comes before a session that you've just used for the first time. If you
+use nothing for a while, the order stays as it was.
 
-- **At most one use an hour counts,** so flipping between two sessions doesn't lift them over the
-  others. Without a filter, each switch changes their order all the same.
-- **Uses outlive the session.** A new one has those of earlier ones that were started from the same
-  project, or with the same layout, folder and name, in the same folder. Each worktree has its own.
-- **A session that the launcher didn't start** has only its own uses.
+| Row | Its uses |
+|---|---|
+| Running session | Its own, and those of earlier ones that were started from the same project, or with the same layout, folder and name, in the same folder. So each worktree has its own |
+| Running session that the launcher didn't start | Only its own |
+| Project | Those of all its sessions, in all its worktrees |
+| Recent launch | Those of all sessions that were started with the same layout, folder and name, in all worktrees of that folder |
+
+- **Uses outlive the session and the launch's entry in the history.** So removing or clearing launches
+  doesn't change how anything ranks.
+- **At most one use an hour counts** in each folder, so flipping between two sessions doesn't lift them
+  over the others. Without a filter, each switch changes their order all the same. If you use two
+  worktrees of a project in the same hour, both count for the project.
 
 ### Rows that home hides
 
@@ -195,8 +203,9 @@ The [history](#history) lists every saved launch, also if home hides it, and say
 ## History
 
 The history has the last 15 different launches, most recently used first, including those of
-projects. Switching to a session that the launcher started counts as using its launch, even if
-you removed it from the history.
+projects. With a filter, they're in [the same order as on home](#filtering), but without the groups.
+Switching to a session that the launcher started counts as using its launch, even if you removed it
+from the history.
 
 Rows and details are like home's. In the details, **Kind** says whether it was a project or an ad
 hoc launch, which is a layout in a folder that you chose, and why home hides it, if it does.

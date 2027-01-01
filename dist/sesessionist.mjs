@@ -7797,7 +7797,7 @@ function catalogRows(input) {
   const history = [];
   for (const entry2 of state.entries) {
     if (entry2.kind === "project") {
-      history.push(projectHistoryRow(entry2, projects.get(entry2.project_id)));
+      history.push(projectHistoryRow(entry2, projects.get(entry2.project_id), input));
       continue;
     }
     const row = adhocRow(entry2, input);
@@ -7820,7 +7820,7 @@ function runningRows({ sessions, hostSessionId, recent, frecency }, associations
       name,
       id: sanitize(session_id),
       selection: { kind: "running", session_id },
-      frecency: frecency(session_id)
+      frecency: frecency.session(session_id)
     };
     const known = associations.get(session_id);
     if (known) {
@@ -7840,7 +7840,7 @@ function projectOrder2({ projects, project_order }) {
 function sortedBy(ids, label) {
   return ids.sort((a, b) => compareCodePoints(foldCase(label(a)), foldCase(label(b))) || compareCodePoints(a, b));
 }
-function projectRow(id, { definitions, home, fs: fs5 }) {
+function projectRow(id, { definitions, home, fs: fs5, frecency }) {
   const project2 = definitions.projects[id];
   const preset2 = findPreset(definitions, project2.preset);
   const found = fs5.projectRoot(project2, preset2);
@@ -7854,6 +7854,7 @@ function projectRow(id, { definitions, home, fs: fs5 }) {
     presetId: project2.preset,
     session: project2.name,
     selection: { kind: "project", project_id: id },
+    frecency: frecency.origin({ kind: "project", project_id: id }),
     reason: preset2 ? found.ok ? void 0 : found.reason : `Missing layout: ${project2.preset}`
   });
   return { row, root };
@@ -7884,7 +7885,7 @@ function presetRows({ definitions, fs: fs5 }) {
     return row;
   });
 }
-function adhocRow(origin, { definitions, fs: fs5 }) {
+function adhocRow(origin, { definitions, fs: fs5, frecency }) {
   const { preset_id, source_dir, base_name } = origin;
   return launchRow({
     key: `adhoc:${JSON.stringify([preset_id, source_dir, base_name])}`,
@@ -7893,6 +7894,7 @@ function adhocRow(origin, { definitions, fs: fs5 }) {
     source: source_dir,
     presetId: preset_id,
     selection: { kind: "adhoc", origin },
+    frecency: frecency.origin(origin),
     reason: findPreset(definitions, preset_id) ? changedSource(source_dir, fs5) : `Missing layout: ${preset_id}`
   });
 }
@@ -7901,7 +7903,7 @@ function changedSource(source, fs5) {
   if (!found.ok) return found.reason;
   return found.path === source ? void 0 : `Selected directory changed: ${source}`;
 }
-function projectHistoryRow(origin, current) {
+function projectHistoryRow(origin, current, { frecency }) {
   const id = origin.project_id;
   const row = current ?? launchRow({
     key: `project:${id}`,
@@ -7909,6 +7911,7 @@ function projectHistoryRow(origin, current) {
     name: id,
     id,
     selection: { kind: "project", project_id: id },
+    frecency: frecency.origin(origin),
     reason: "Project no longer defined"
   });
   return {
@@ -7925,7 +7928,8 @@ function launchRow(fields) {
     category: fields.category,
     glyph: GLYPHS[fields.category],
     name,
-    selection: fields.selection
+    selection: fields.selection,
+    frecency: fields.frecency
   };
   if (fields.source !== void 0) row.path = sanitize(fields.source);
   if (fields.presetId !== void 0) row.presetId = fields.presetId;
@@ -9323,23 +9327,32 @@ async function gitChecked(args, opts = {}) {
 // src/state/frecency.ts
 var HOUR = 60 * 60;
 var HALF_LIFE = 7 * 24 * HOUR;
-var launchKey = ({ origin, root }) => JSON.stringify(origin.kind === "project" ? [root, origin.project_id] : [root, origin.preset_id, origin.source_dir, origin.base_name]);
-function sessionFrecency(uses, launches, now) {
+var originKey = (origin) => JSON.stringify(origin.kind === "project" ? [origin.project_id] : [origin.preset_id, origin.source_dir, origin.base_name]);
+var launchKey = ({ origin, root }) => JSON.stringify([root, originKey(origin)]);
+function sumUses(uses, launches, now) {
   const launchOf = (sessionId) => Object.hasOwn(launches, sessionId) ? launches[sessionId] : void 0;
   const counted = /* @__PURE__ */ new Map();
+  const origins = /* @__PURE__ */ new Map();
+  const worth = (time) => 2 ** ((time - now) / HALF_LIFE);
   const count2 = (key2, time) => {
     const before2 = counted.get(key2);
-    if (before2 !== void 0 && time - before2.last < HOUR) return;
-    counted.set(key2, { last: time, sum: (before2?.sum ?? 0) + 2 ** ((time - now) / HALF_LIFE) });
+    if (before2 !== void 0 && time - before2.last < HOUR) return false;
+    counted.set(key2, { last: time, sum: (before2?.sum ?? 0) + worth(time) });
+    return true;
   };
   for (const { time, sessionId, launch: launch2 = launchOf(sessionId), presetId } of uses.slice().sort((a, b) => a.time - b.time)) {
     if (presetId !== void 0) continue;
     count2(sessionId, time);
-    if (launch2 !== void 0) count2(launchKey(launch2), time);
+    if (launch2 === void 0 || !count2(launchKey(launch2), time)) continue;
+    const key2 = originKey(launch2.origin);
+    origins.set(key2, (origins.get(key2) ?? 0) + worth(time));
   }
-  return (sessionId) => {
-    const launch2 = launchOf(sessionId);
-    return counted.get(launch2 === void 0 ? sessionId : launchKey(launch2))?.sum ?? 0;
+  return {
+    session(sessionId) {
+      const launch2 = launchOf(sessionId);
+      return counted.get(launch2 === void 0 ? sessionId : launchKey(launch2))?.sum ?? 0;
+    },
+    origin: (origin) => origins.get(originKey(origin)) ?? 0
   };
 }
 
@@ -15681,7 +15694,7 @@ function stateWarning({ status, path }) {
 }
 async function loadCatalog(definitions, running, state, { home, hostSession, state: { path } }) {
   const { order: recent, uses } = readUses(path);
-  const frecency = sessionFrecency(uses, state.doc.sessions, Date.now() / 1e3);
+  const frecency = sumUses(uses, state.doc.sessions, Date.now() / 1e3);
   const roots = /* @__PURE__ */ new Map();
   const fs5 = {
     projectRoot(project2, preset2) {
