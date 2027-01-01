@@ -80,8 +80,8 @@ and choose with ↑ ↓ and Enter. The line at the bottom says what Enter will d
 
 A filter finds what you type literally and in order: `web log` finds `web-login`, and `code/r` finds
 `~/code/rex`. On home and in the history, a whole name comes first, then what you use most and most
-recently. Lists of branches still find scattered letters, too, and the folder screen searches in its
-own way. See [Filtering](docs/guide/screens-and-keys.md#filtering).
+recently. Only the folder screen searches in another way. See
+[Filtering](docs/guide/screens-and-keys.md#filtering).
 
 ### Switch to a running session
 

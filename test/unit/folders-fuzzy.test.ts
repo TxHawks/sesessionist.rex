@@ -1,20 +1,20 @@
 // The fuzzy matcher (src/folders/fuzzy.ts): which characters are highlighted. What the folder screen finds with it is in
-// folders-elsewhere.test.ts and folders-paths.test.ts. Home and Edit MRU have a strict filter: see catalog-rank.test.ts.
+// folders-elsewhere.test.ts and folders-paths.test.ts. Every list has another filter: see catalog-filter.test.ts.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { matchPositions } from "../../src/folders/fuzzy.ts"
 
-/** Each field with its matched characters in brackets. */
-function marked(fields: string[], query: string): string[] | undefined {
-  return matchPositions(fields, query)?.map((offsets, field) => {
-    let text = ""
-    let offset = 0
-    for (const char of fields[field]!) {
-      text += offsets.has(offset) ? `[${char}]` : char
-      offset += char.length
-    }
-    return text.replaceAll("][", "")
-  })
+/** The text with its matched characters in brackets. */
+function marked(text: string, query: string): string | undefined {
+  const offsets = matchPositions(text, query)
+  if (offsets === undefined) return undefined
+  let shown = ""
+  let offset = 0
+  for (const char of text) {
+    shown += offsets.has(offset) ? `[${char}]` : char
+    offset += char.length
+  }
+  return shown.replaceAll("][", "")
 }
 
 test("the highlighted characters start words where they can, and else are together; of equal matches it's the first", () => {
@@ -27,18 +27,18 @@ test("the highlighted characters start words where they can, and else are togeth
     ["rest", "rest tui", "[rest] tui"],
     ["pi", "api api", "a[pi] api"],
   ]
-  for (const [query, text, expected] of cases) assert.deepEqual(marked([text], query), [expected], query)
+  for (const [query, text, expected] of cases) assert.equal(marked(text, query), expected, query)
 })
 
-test("each term is highlighted in the first field it matches", () => {
-  assert.deepEqual(marked(["release atlas", "/srv/release"], "rel"), ["[rel]ease atlas", "/srv/release"])
-  assert.deepEqual(marked(["atlas", "/srv/release"], "rel  atl"), ["[atl]as", "/srv/[rel]ease"])
-  assert.deepEqual(marked(["atlas", "/srv"], ""), ["atlas", "/srv"])
-  assert.equal(marked(["atlas", "/srv"], "atl qq"), undefined)
+test("each word is highlighted, in any order; without one of them, nothing matches", () => {
+  assert.equal(marked("release atlas", "atl  rel"), "[rel]ease [atl]as")
+  assert.equal(marked("atlas", ""), "atlas")
+  assert.equal(marked("atlas", "atl qq"), undefined)
 })
 
-test("highlighting follows the filter's rules for case and accents, in offsets of the original text", () => {
-  assert.deepEqual(marked(["api API"], "API"), ["api [API]"])
-  assert.deepEqual(marked(["\u{f0493} Caf\u00e9"], "cafe"), ["\u{f0493} [Caf\u00e9]"])
-  assert.deepEqual(marked(["İzmir x"], "x"), ["İzmir [x]"], "a letter that lowercases to two")
+test("capitals never count, and accents only if they're typed, in offsets of the original text", () => {
+  assert.equal(marked("my API", "api"), "my [API]")
+  assert.equal(marked("\u{f0493} Caf\u00e9", "cafe"), "\u{f0493} [Caf\u00e9]")
+  assert.equal(marked("cafe caf\u00e9", "caf\u00e9"), "cafe [caf\u00e9]")
+  assert.equal(marked("İzmir x", "x"), "İzmir [x]", "a letter that lowercases to two")
 })

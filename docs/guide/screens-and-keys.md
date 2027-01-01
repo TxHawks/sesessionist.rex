@@ -34,10 +34,9 @@ own](startup-command.md#when-it-closes-its-session).
 
 ### Filtering
 
-Home and the history search a row's full path, including the part that's shown as `~`, with its name
-(for a project, its ID) as one more folder at the end. If they don't know the path, as for a session
-that you started in another way, they search only the name. They find what has everything that you
-type, literally and in order:
+All lists have the same filter. Only the [folder screen](new-sessions.md#finding-a-folder) searches in
+its own way. The filter finds what has everything that you type, literally and in order, so `sst`
+doesn't find `sesessionist`:
 
 | In a filter | Goes to | Finds | Doesn't find |
 |---|---|---|---|
@@ -45,6 +44,18 @@ type, literally and in order:
 | `/` | A folder further down whose name starts with what follows | `mo/bo`: `homo/fo/bo` | `homo/fo/abo` |
 | `/` at the start | Any folder whose name starts with what follows | `/rex`: `rex` | `sesessionist.rex` |
 | `.` | What's right after a later dot in the same name | `ses.rex`: `sesessionist.rex` | `sesessionist-rex` |
+
+What's searched depends on the list:
+
+- **Home and the history:** a row's full path, including the part that's shown as `~`, with its name
+  (for a project, its ID) as one more folder at the end. If they don't know the path, as for a session
+  that you started in another way, it's only the name.
+- **[Layouts](new-sessions.md#layout) and [worktrees](new-sessions.md#worktree):** several texts for
+  each row, such as a layout's name and its ID. One of them has to match the whole filter.
+- **[Branches](new-sessions.md#branch):** the branch's name. A `/` in it divides folders, too: `f/pi`
+  and `pick` both find `fix/picker`.
+
+These rules are the same everywhere:
 
 - **Without a `/`**, a filter has to end in the row's name or its folder's own name: `code` finds
   `~/code` and `vscode`, but not everything below `~/code`. `code/` does, and `code/r` finds
@@ -54,10 +65,11 @@ type, literally and in order:
 - **A `.` right after a `/`** is the dot that a name starts with, as in `/.config`.
 - **Capitals never count.** Accents on Latin letters count only in a part of the filter that you type
   with one.
-- **Icons aren't searched**, also those at the start of a name. All other characters are ordinary text,
-  such as `-`, `_`, and those with a meaning in fzf's search: `'` `^` `$` `!` `|`.
+- **Icons aren't searched**, also those at the start of a name, unless it's a branch's. All other
+  characters are ordinary text, such as `-`, `_`, and those with a meaning in fzf's search: `'` `^` `$`
+  `!` `|`.
 
-The matches are in this order:
+On home and in the history, the matches are in this order:
 
 1. The row whose whole name you typed
 2. Those that you've used, whatever their group, first those that you
@@ -65,18 +77,9 @@ The matches are in this order:
 3. Those where each part that you typed is at the start of a word
 4. The others
 
-The history has the same order. On home, matches that are equal in this go by group. Otherwise they
-keep the order that they have without a filter. So on home, groups can mix, and a group's heading can
-be there more than once.
-
-The lists of [layouts](new-sessions.md#layout) and [worktrees](new-sessions.md#worktree) filter in the
-same way, but keep their order. Each row has several texts there, such as a layout's name and its ID,
-and one of them has to match the whole filter.
-
-Lists of branches still find scattered letters: `sst` finds `sesessionist`. There, the words of a
-filter, separated by spaces, must all match, in any order. Capitals and accents count only in words
-where you type them, but the whole filter is also found in other capitals. These lists keep their
-order, too. The [folder screen](new-sessions.md#folder) searches in its own way.
+On home, matches that are equal in this go by group. Otherwise they keep the order that they have
+without a filter. So on home, groups can mix, and a group's heading can be there more than once. The
+other lists always keep their order.
 
 What matched is marked, in the row or, for a path, in the details. Of several ways to match a filter,
 it's the one with the most in the row's name, then the one at the starts of words, then the first. A

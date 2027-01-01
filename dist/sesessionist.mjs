@@ -8243,12 +8243,11 @@ function parseTerms(query2) {
 }
 function parseTerm(term) {
   const lower = lowerCase(term);
-  const caseSensitive = lower !== term;
-  return { chars: Array.from(term), caseSensitive, ignoreAccents: withoutAccents(lower) === lower };
+  return { chars: Array.from(lower), ignoreAccents: withoutAccents(lower) === lower };
 }
 function comparable(term, text2) {
-  const candidate = term.caseSensitive ? text2 : lowerCase(text2);
-  return term.ignoreAccents ? withoutAccents(candidate) : candidate;
+  const lower = lowerCase(text2);
+  return term.ignoreAccents ? withoutAccents(lower) : lower;
 }
 function matches2(term, text2) {
   let next2 = 0;
@@ -8258,12 +8257,11 @@ function matches2(term, text2) {
   }
   return false;
 }
-function matchPositions(fields, query2) {
-  const positions = fields.map(() => /* @__PURE__ */ new Set());
+function matchPositions(text2, query2) {
+  const positions = /* @__PURE__ */ new Set();
   for (const term of parseTerms(query2)) {
-    const at = fields.findIndex((field2) => matches2(term, field2));
-    if (at < 0) return void 0;
-    for (const offset of bestMatch(term, fields[at])) positions[at].add(offset);
+    if (!matches2(term, text2)) return void 0;
+    for (const offset of bestMatch(term, text2)) positions.add(offset);
   }
   return positions;
 }
@@ -8409,7 +8407,7 @@ function inOrder(name, part) {
 }
 var startsAlike = (name, part) => name[part.in].startsWith(String.fromCodePoint(part.text.codePointAt(0)));
 function matchedIn({ shown }, part, { at }) {
-  if (at === void 0) return [...matchPositions([shown], part.text)?.[0] ?? /* @__PURE__ */ new Set()];
+  if (at === void 0) return [...matchPositions(shown, part.text) ?? /* @__PURE__ */ new Set()];
   return Array.from({ length: part.text.length }, (_, unit) => at + unit);
 }
 
@@ -9471,9 +9469,9 @@ function recordArrivals(statePath, now, current, target) {
 }
 
 // src/catalog/filter.ts
-function matchFilter(query2, name, path) {
+function matchFilter(query2, name, path, { icon = true } = {}) {
   const parts = partsOf(query2);
-  const bare = withoutIcon(name);
+  const bare = icon ? withoutIcon(name) : name;
   const searched = searchedText(bare, path);
   let way = findWay(parts, searched);
   if (way === void 0) return void 0;
@@ -13971,15 +13969,7 @@ function createBranchList(app, repository, { last, names } = {}) {
     open: (done) => list2.open(({ key: key2, row }) => done(key2 === "enter" ? row : wayBack(key2)))
   };
 }
-function matched3({ name }, query2) {
-  const shown = display(name);
-  const found = matchPositions([shown], query2)?.[0];
-  if (found) return found;
-  const [whole, text2] = [lowerCase(shown), lowerCase(withoutSpaces(query2))];
-  const at = whole.indexOf(text2);
-  if (at < 0) return void 0;
-  return new Set(whole.length === shown.length ? Array.from({ length: text2.length }, (_, offset) => at + offset) : []);
-}
+var matched3 = ({ name }, query2) => matchFilter(query2, display(name), void 0, { icon: false })?.inName;
 var withoutSpaces = (query2) => query2.replace(/^ +| +$/g, "");
 var rowInk3 = ({ name, date, choice: { action } }, hits) => checkoutInk(display(name), hits, [{ text: age(date), tone: "dim" }], { runs: action === "switch", refused: action === "unavailable", isNew: action === "create" });
 var nameInk = ({ name }) => ({

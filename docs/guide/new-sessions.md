@@ -163,7 +163,8 @@ session in any folder that belongs to a Git repository, even an ordinary clone.
 **Create worktree…** lists the repository's local branches: the default branch first, then the
 others, latest commit first, each with that commit's age. The icon is a folder if the branch has a
 worktree, and a branch if it has none. It doesn't fetch, so a branch that only `origin` has isn't
-listed. To use one, [type its exact name](#a-new-branch-or-one-from-origin).
+listed. To use one, [type its exact name](#a-new-branch-or-one-from-origin). Type to
+[filter](screens-and-keys.md#filtering) the branches by name.
 
 Enter on a listed branch does one of these, and the line at the bottom says which:
 
