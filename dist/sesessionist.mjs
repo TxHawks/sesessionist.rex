@@ -9455,15 +9455,15 @@ function matchFilter(query2, name, path) {
   const parts = partsOf(query2);
   const bare = withoutIcon(name);
   const searched = searchedText(bare, path);
-  const atWords = findWay(parts, searched, { atWords: true });
-  let way = atWords ?? findWay(parts, searched, { atWords: false });
+  let way = findWay(parts, searched);
   if (way === void 0) return void 0;
-  const match = { whole: isWhole(parts, bare), atWords: atWords !== void 0, inName: /* @__PURE__ */ new Set(), inPath: /* @__PURE__ */ new Set() };
-  for (; way !== void 0; way = way.before) {
-    for (let at = way.at; at < way.end; at++) {
+  const atWords = findWay(parts, searched, { atWords: true }) !== void 0;
+  const match = { whole: isWhole(parts, bare), atWords, inName: /* @__PURE__ */ new Set(), inPath: /* @__PURE__ */ new Set() };
+  for (; way !== void 0; way = way.next) {
+    for (let at = way.from; at < way.end; at++) {
       const { offset } = searched.text[at];
-      if (at < searched.name) match.inPath.add(offset);
-      else match.inName.add(offset + name.length - bare.length);
+      if (at >= searched.name) match.inName.add(offset + name.length - bare.length);
+      else if (offset < path.length) match.inPath.add(offset);
     }
   }
   return match;
@@ -9508,28 +9508,46 @@ function isWhole(parts, name) {
   }
   return at === letters.length;
 }
-function findWay(parts, { text: text2, folder, name, repeated }, { atWords }) {
-  const from = parts.some(({ after: after2 }) => after2 === "/") ? 0 : folder;
+function findWay(parts, { text: text2, folder, name, repeated }, { atWords = false } = {}) {
+  const lastFrom = parts.some(({ after: after2 }) => after2 === "/") ? 0 : folder;
   let ways = [];
-  parts.forEach((part, nth) => {
+  for (let nth = parts.length - 1; nth >= 0; nth--) {
+    const part = parts[nth];
     const { after: after2, letters } = part;
+    const divided = after2 === "/" || after2 === ".";
+    const following = parts[nth + 1]?.after;
     const longer = [];
-    let passed = 0;
-    for (let at = nth === parts.length - 1 ? from : 0; at + letters.length <= text2.length; at++) {
+    for (let at = following === void 0 ? lastFrom : 0; at + letters.length <= text2.length; at++) {
       if (!fits(part, text2, at)) continue;
-      if (atWords && letters.length > 0 && at > 0 && endsInWord(text2[at - 1].plain)) continue;
-      const divided = after2 === "/" || after2 === ".";
       if (divided && text2[at - 1]?.exact !== after2 && !(after2 === "/" && nth === 0 && at === 0)) continue;
-      for (; passed < ways.length && ways[passed].end <= (divided ? at - 1 : at); passed++) ;
-      const before2 = ways[passed - 1];
-      if (nth > 0 && before2 === void 0) continue;
-      if (before2 !== void 0 && after2 === "." && text2.slice(before2.end, at).some(({ exact }) => exact === "/")) continue;
-      if (before2 !== void 0 && after2 === " " && repeated && at >= name && before2.at >= folder && before2.at < name) continue;
-      longer.push({ at, end: at + letters.length, before: before2 });
+      const starts = letters.length === 0 || at === 0 || !endsInWord(text2[at - 1].plain);
+      if (atWords && !starts) continue;
+      const end = at + letters.length;
+      let until = following === "." ? text2.findIndex(({ exact }, index) => index >= end && exact === "/") : -1;
+      if (following === " " && repeated && at >= folder && at < name) until = name;
+      const next2 = bestOf(ways, end, until < 0 ? Infinity : until);
+      if (following !== void 0 && next2 === void 0) continue;
+      longer.push({
+        from: divided && at > 0 ? at - 1 : at,
+        at,
+        end,
+        next: next2,
+        // A slash doesn't count: the one before the name isn't in it.
+        inName: (at < name ? 0 : letters.length + (after2 === "." ? 1 : 0)) + (next2?.inName ?? 0),
+        starts: (starts ? 1 : 0) + (next2?.starts ?? 0)
+      });
     }
     ways = longer;
-  });
-  return ways.at(-1);
+  }
+  return bestOf(ways);
+}
+function bestOf(ways, from = 0, until = Infinity) {
+  let best;
+  for (const way of ways) {
+    if (way.from < from || way.from >= until) continue;
+    if (best === void 0 || way.inName > best.inName || way.inName === best.inName && way.starts > best.starts) best = way;
+  }
+  return best;
 }
 
 // src/catalog/rank.ts
@@ -11060,11 +11078,12 @@ var verb = (text2) => ({ text: text2, tone: "soft" });
 var word = (text2) => ({ text: ` ${text2} `, tone: "dim" });
 var restOf = (name, typed) => typed !== "" && name.slice(0, typed.length).toLowerCase() === typed.toLowerCase() ? [{ text: name.slice(typed.length), tone: "faint" }] : [];
 function pathInk(path, short, hits = /* @__PURE__ */ new Set()) {
+  const full = path.normalize("NFC");
+  const found = [...hits].map((at) => path.slice(0, at + 1).normalize("NFC").length - 1);
   let same = 0;
-  while (same < short.length && same < path.length && short.at(-1 - same) === path.at(-1 - same)) same++;
-  const shown = [...hits].some((at) => at < path.length - same) ? path : short;
-  const marks = new Set([...hits].map((at) => at + shown.length - path.length));
-  return markMatches([{ text: shown, tone: "place", path: true }], marks);
+  while (same < short.length && same < full.length && short.at(-1 - same) === full.at(-1 - same)) same++;
+  const shown = found.some((at) => at < full.length - same) ? full : short;
+  return markMatches([{ text: shown, tone: "place", path: true }], new Set(found.map((at) => at + shown.length - full.length)));
 }
 function layoutInk(id, { label = id, tabs }) {
   const [name, shownId] = [sanitize(label), sanitize(id)];

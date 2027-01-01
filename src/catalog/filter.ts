@@ -7,7 +7,10 @@ export interface FilterMatch {
   whole: boolean
   /** Every part that was typed can be found at a word's start. */
   atWords: boolean
-  /** Which characters matched, as string offsets in the name and in the path. */
+  /**
+   * Which characters matched, as string offsets in the name and in the path, with the slashes and dots that were typed. Of
+   * several ways to match, it's the one with the most in the name, then with the most parts at a word's start, then the first.
+   */
   inName: Set<number>
   inPath: Set<number>
 }
@@ -27,16 +30,16 @@ export function matchFilter(query: string, name: string, path?: string): FilterM
   const parts = partsOf(query)
   const bare = withoutIcon(name)
   const searched = searchedText(bare, path)
-  const atWords = findWay(parts, searched, { atWords: true })
-  let way = atWords ?? findWay(parts, searched, { atWords: false })
+  let way = findWay(parts, searched)
   if (way === undefined) return undefined
 
-  const match: FilterMatch = { whole: isWhole(parts, bare), atWords: atWords !== undefined, inName: new Set(), inPath: new Set() }
-  for (; way !== undefined; way = way.before) {
-    for (let at = way.at; at < way.end; at++) {
+  const atWords = findWay(parts, searched, { atWords: true }) !== undefined
+  const match: FilterMatch = { whole: isWhole(parts, bare), atWords, inName: new Set(), inPath: new Set() }
+  for (; way !== undefined; way = way.next) {
+    for (let at = way.from; at < way.end; at++) {
       const { offset } = searched.text[at]!
-      if (at < searched.name) match.inPath.add(offset)
-      else match.inName.add(offset + name.length - bare.length)
+      if (at >= searched.name) match.inName.add(offset + name.length - bare.length)
+      else if (offset < path!.length) match.inPath.add(offset) // not the slash between the path and the name
     }
   }
   return match
@@ -117,32 +120,58 @@ function isWhole(parts: Part[], name: string): boolean {
 
 // ---- Ways to match ----------------------------------------------------------------
 
-/** Where a part is, with a way to match those before it. */
-interface Way { at: number; end: number; before: Way | undefined }
+/** Where a part is, and the best way to go on from there. */
+interface Way {
+  /** Its first letter is at `at`, and the slash or dot that's typed before it at `from`. */
+  from: number
+  at: number
+  end: number
+  next: Way | undefined
+  /** How many characters are in the row's name, and how many parts aren't in the middle of a word, from this part on. */
+  inName: number
+  starts: number
+}
 
-/** A way to match all parts, or with `atWords`, one where each of them starts a word. */
-function findWay(parts: Part[], { text, folder, name, repeated }: Searched, { atWords }: { atWords: boolean }): Way | undefined {
-  const from = parts.some(({ after }) => after === "/") ? 0 : folder // for the last part
-  let ways: Way[] = [] // one for each place where the last of the parts so far can be
-  parts.forEach((part, nth) => {
+/** The best way to match all parts, or with `atWords`, the best of those where none of them is in the middle of a word. */
+function findWay(parts: Part[], { text, folder, name, repeated }: Searched, { atWords = false } = {}): Way | undefined {
+  const lastFrom = parts.some(({ after }) => after === "/") ? 0 : folder
+  let ways: Way[] = [] // from the last part to the first, the best one for each place where the part can be
+  for (let nth = parts.length - 1; nth >= 0; nth--) {
+    const part = parts[nth]!
     const { after, letters } = part
+    const divided = after === "/" || after === "."
+    const following = parts[nth + 1]?.after
     const longer: Way[] = []
-    let passed = 0
-    for (let at = nth === parts.length - 1 ? from : 0; at + letters.length <= text.length; at++) {
+    for (let at = following === undefined ? lastFrom : 0; at + letters.length <= text.length; at++) {
       if (!fits(part, text, at)) continue
-      if (atWords && letters.length > 0 && at > 0 && endsInWord(text[at - 1]!.plain)) continue
-      const divided = after === "/" || after === "."
       if (divided && text[at - 1]?.exact !== after && !(after === "/" && nth === 0 && at === 0)) continue
-      // The latest place for the part before is as good as any: what can follow an earlier one can follow this, too.
-      for (; passed < ways.length && ways[passed]!.end <= (divided ? at - 1 : at); passed++);
-      const before = ways[passed - 1]
-      if (nth > 0 && before === undefined) continue
-      if (before !== undefined && after === "." && text.slice(before.end, at).some(({ exact }) => exact === "/")) continue
-      // Nothing is lost by this: what's in the name is in its folder's, too.
-      if (before !== undefined && after === " " && repeated && at >= name && before.at >= folder && before.at < name) continue
-      longer.push({ at, end: at + letters.length, before })
+      const starts = letters.length === 0 || at === 0 || !endsInWord(text[at - 1]!.plain)
+      if (atWords && !starts) continue
+      const end = at + letters.length
+      // The next part is before this, if there's a limit: a dot is in the same folder's name.
+      let until = following === "." ? text.findIndex(({ exact }, index) => index >= end && exact === "/") : -1
+      // With this one, nothing is lost: what's in the name is in its folder's, too.
+      if (following === " " && repeated && at >= folder && at < name) until = name
+      const next = bestOf(ways, end, until < 0 ? Infinity : until)
+      if (following !== undefined && next === undefined) continue
+      longer.push({
+        from: divided && at > 0 ? at - 1 : at, at, end, next,
+        // A slash doesn't count: the one before the name isn't in it.
+        inName: (at < name ? 0 : letters.length + (after === "." ? 1 : 0)) + (next?.inName ?? 0),
+        starts: (starts ? 1 : 0) + (next?.starts ?? 0),
+      })
     }
     ways = longer
-  })
-  return ways.at(-1)
+  }
+  return bestOf(ways)
+}
+
+/** Of the ways from `from` on and before `until`, the one with the most in the row's name, then at word starts, then the first. */
+function bestOf(ways: Way[], from = 0, until = Infinity): Way | undefined {
+  let best: Way | undefined
+  for (const way of ways) {
+    if (way.from < from || way.from >= until) continue
+    if (best === undefined || way.inName > best.inName || way.inName === best.inName && way.starts > best.starts) best = way
+  }
+  return best
 }

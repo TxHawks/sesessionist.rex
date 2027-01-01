@@ -7,10 +7,12 @@ import { createTestApp } from "tui"
 import { catalogRows } from "../../src/catalog/rows.ts"
 import type { Row } from "../../src/catalog/rows.ts"
 import type { Git } from "../../src/folders/finder.ts"
+import { shortPaths } from "../../src/folders/written.ts"
 import type { Definitions, StateDoc } from "../../src/types.ts"
 import { createHome } from "../../src/ui/home.ts"
 import type { HomeOptions } from "../../src/ui/home.ts"
 import type { ListResult } from "../../src/ui/list.ts"
+import { matchesIn } from "../support/screen.ts"
 
 const HOME = "/Users/u"
 const DIRECTORIES = ["code", "code/api", "code/beta", "code/notes"].map((name) => `${HOME}/${name}`)
@@ -309,6 +311,34 @@ test("the filter finds names and paths, and the details' path is whole if the ma
   app.type("users/")
   assert.equal(marked(), "beta")
   assert.equal(facts(app.screen()).Folder, "/Users/u/code/beta")
+})
+
+test("what the filter matched is marked: in the name in the row, in the path in the details", () => {
+  const { app } = open()
+  for (const [query, name, folder] of [
+    ["bet", "[bet]a", "~/code/beta"], ["code be", "[be]ta", "~/[code]/beta"], ["code/", "beta", "~/[code/]beta"],
+    ["sers/code/", "beta", "/U[sers]/u[/code/]beta"], [" ", "beta", "~/code/beta"],
+  ] as const) {
+    app.type(query)
+    assert.deepEqual(matchesIn(app), { name, folder }, query)
+    app.press("ctrl+u")
+  }
+})
+
+test("the details shorten a path unless that hides a match, also one by way of a link or with the Finder's accents", () => {
+  const show = (folder: string, query: string) => {
+    const rows = catalog({ state: { ...state, sessions: { "session:1": { ...state.sessions["session:1"]!, root: folder } } } })
+    const written = shortPaths({ home: HOME, definitions })
+    const { app } = open(undefined, { rows: () => rows, shortPath: (path) => written(path.replace("/data/src", `${HOME}/code`)) })
+    app.press("tab") // to Running
+    app.type(query)
+    return matchesIn(app).folder
+  }
+  assert.equal(show("/data/src/api", "api"), "~/code/[api]")
+  assert.equal(show("/data/src/api", "src/"), "/data/[src/]api")
+  assert.equal(show(`${HOME}/Cafe\u0301/re\u0301x`, "cafe/"), "~/[Caf\u00e9/]r\u00e9x")
+  assert.equal(show(`${HOME}/Cafe\u0301/re\u0301x`, "ex"), "~/Caf\u00e9/r[\u00e9x]")
+  assert.equal(show(`${HOME}/Cafe\u0301/re\u0301x`, "users/rex"), "/[Users]/u/Caf\u00e9[/r\u00e9x]")
 })
 
 test("matches are in their order whatever their group, each under its group's heading, and Tab filters one group alike", () => {
