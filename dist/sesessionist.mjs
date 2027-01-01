@@ -7809,7 +7809,7 @@ function catalogRows(input) {
   }
   return { home, history };
 }
-function runningRows({ sessions, hostSessionId, recent }, associations) {
+function runningRows({ sessions, hostSessionId, recent, frecency }, associations) {
   const places = new Map(recent.map((id, place2) => [id, place2]));
   const place = (id) => places.get(id) ?? recent.length;
   return sessions.filter(({ session_id }) => session_id !== hostSessionId).map(({ session_id, label }) => ({ session_id, name: sanitize(label) || "—" })).sort((a, b) => place(a.session_id) - place(b.session_id) || compareCodePoints(foldCase(a.name), foldCase(b.name))).map(({ session_id, name }) => {
@@ -7819,7 +7819,8 @@ function runningRows({ sessions, hostSessionId, recent }, associations) {
       glyph: GLYPHS.running,
       name,
       id: sanitize(session_id),
-      selection: { kind: "running", session_id }
+      selection: { kind: "running", session_id },
+      frecency: frecency(session_id)
     };
     const known = associations.get(session_id);
     if (known) {
@@ -9319,6 +9320,29 @@ async function gitChecked(args, opts = {}) {
   return result;
 }
 
+// src/state/frecency.ts
+var HOUR = 60 * 60;
+var HALF_LIFE = 7 * 24 * HOUR;
+var launchKey = ({ origin, root }) => JSON.stringify(origin.kind === "project" ? [root, origin.project_id] : [root, origin.preset_id, origin.source_dir, origin.base_name]);
+function sessionFrecency(uses, launches, now) {
+  const launchOf = (sessionId) => Object.hasOwn(launches, sessionId) ? launches[sessionId] : void 0;
+  const counted = /* @__PURE__ */ new Map();
+  const count2 = (key2, time) => {
+    const before2 = counted.get(key2);
+    if (before2 !== void 0 && time - before2.last < HOUR) return;
+    counted.set(key2, { last: time, sum: (before2?.sum ?? 0) + 2 ** ((time - now) / HALF_LIFE) });
+  };
+  for (const { time, sessionId, launch: launch2 = launchOf(sessionId), presetId } of uses.slice().sort((a, b) => a.time - b.time)) {
+    if (presetId !== void 0) continue;
+    count2(sessionId, time);
+    if (launch2 !== void 0) count2(launchKey(launch2), time);
+  }
+  return (sessionId) => {
+    const launch2 = launchOf(sessionId);
+    return counted.get(launch2 === void 0 ? sessionId : launchKey(launch2))?.sum ?? 0;
+  };
+}
+
 // src/state/uses.ts
 import { randomBytes as randomBytes2 } from "node:crypto";
 import fs4 from "node:fs";
@@ -9427,9 +9451,9 @@ function recordArrivals(statePath, now, current, target) {
 }
 
 // src/catalog/filter.ts
-function matchFilter(query2, name, path, { exact = false } = {}) {
+function matchFilter(query2, name, path, { icon = true } = {}) {
   const parts = partsOf(query2);
-  const bare = exact ? name : withoutIcon(name);
+  const bare = icon ? withoutIcon(name) : name;
   const searched = searchedText(bare, path);
   let way = findWay(parts, searched);
   if (way === void 0) return void 0;
@@ -9534,7 +9558,8 @@ function rankRows(rows, query2, { grouped }) {
   rows.forEach((row, index) => {
     const match = matchFilter(query2, row.name, row.path);
     if (match === void 0) return;
-    found.push({ row, rank: [match.whole ? 0 : 1, match.atWords ? 0 : 1, grouped ? GROUPS.indexOf(row.category) : 0, index] });
+    const group = grouped ? GROUPS.indexOf(row.category) : 0;
+    found.push({ row, rank: [match.whole ? 0 : 1, -(row.frecency ?? 0), match.atWords ? 0 : 1, group, index] });
   });
   return found.sort((a, b) => compareRanks(a.rank, b.rank)).map(({ row }) => row);
 }
@@ -9636,12 +9661,12 @@ function markMatches(line, offsets = /* @__PURE__ */ new Set()) {
   for (const span of line) {
     for (let at = 0; at < span.text.length; ) {
       const end = clusterEnd(clusterAt(span.text, at));
-      let matched3 = false;
-      for (let unit = at; unit < end; unit++) matched3 ||= offsets.has(start + unit);
+      let matched4 = false;
+      for (let unit = at; unit < end; unit++) matched4 ||= offsets.has(start + unit);
       const text2 = span.text.slice(at, end);
       const last = marked.at(-1);
-      if (at > 0 && last.matched === (matched3 || void 0)) last.text += text2;
-      else marked.push({ ...span, text: text2, ...matched3 && { matched: matched3 } });
+      if (at > 0 && last.matched === (matched4 || void 0)) last.text += text2;
+      else marked.push({ ...span, text: text2, ...matched4 && { matched: matched4 } });
       at = end;
     }
     start += span.text.length;
@@ -9698,8 +9723,8 @@ function createPen(frame, hits) {
   return penIn(frame, hits, lookOf(frame.background), frame.rect, frame.rect.columns);
 }
 function penIn(frame, hits, look, bounds, edge) {
-  const colour = ({ tone = "text", hue, matched: matched3, faded }, bg, picked) => {
-    if (matched3) return look.match;
+  const colour = ({ tone = "text", hue, matched: matched4, faded }, bg, picked) => {
+    if (matched4) return look.match;
     const shown = hue !== void 0 ? look.hue(hue) : look[picked ? PICKED[tone] ?? tone : tone];
     return faded ? mix(shown, bg, 0.4) : shown;
   };
@@ -11687,17 +11712,16 @@ function createPresetList(app, { draft, highlight }) {
   const { presets } = app.context.definitions;
   const view = viewDraft(app, draft);
   const rows = presetRows2(presets);
-  const matched3 = ({ name, shownId = "" }, query2) => matchPositions([name, shownId], query2);
   return createList({
     ghost: () => "Which layout?",
-    rows: (query2) => rows.filter((row) => matched3(row, query2) !== void 0),
+    rows: (query2) => rows.filter((row) => matched(row, query2) !== void 0),
     rowKey: ({ id }) => id,
     ...highlight !== void 0 && { highlight },
     shortcuts: ["escape"],
     frame: {
       row(row, query2) {
-        const [inName, inId] = matched3(row, query2) ?? [];
         const { name, shownId } = row;
+        const { inName, inId } = matched(row, query2) ?? {};
         const size = { text: layoutSize(presets[row.id].tabs), tone: "dim" };
         return {
           icon: { text: ICONS.layout, tone: "dim" },
@@ -11717,6 +11741,12 @@ function createPresetList(app, { draft, highlight }) {
     onOpen: view.open,
     onClose: view.close
   });
+}
+function matched({ name, shownId }, query2) {
+  const byName = matchFilter(query2, name);
+  if (byName !== void 0) return { inName: byName.inName };
+  const byId = shownId === void 0 ? void 0 : matchFilter(query2, shownId);
+  return byId && { inId: byId.inName };
 }
 function checkName(text2, labels) {
   const checked = validateName(text2);
@@ -13783,7 +13813,7 @@ function createWorktreeChooser(app, draft, { rows, summary }) {
       return view.details({ session, facts: [{ label: "Git", ink: [{ text: noteOf(row), tone: "dim" }] }] });
     }
     const { runningSessionId: runs, branch, commit, unavailable, snapshot } = row;
-    const found = matched(row, query2);
+    const found = matched2(row, query2);
     const before2 = wordsBefore(row);
     const git2 = markMatches([{ text: row.state.slice(0, before2), tone: "dim" }, { text: row.state.slice(before2), tone: "branch" }], found?.state);
     return view.details({
@@ -13806,7 +13836,7 @@ function createWorktreeChooser(app, draft, { rows, summary }) {
   }
   const list2 = createList({
     ghost: () => "Which worktree?",
-    rows: (query2) => rows.filter((row) => matched(row, query2) !== void 0),
+    rows: (query2) => rows.filter((row) => matched2(row, query2) !== void 0),
     rowKey: key2,
     gapBetween: (above, below) => above.kind === "checkout" && below.kind !== "checkout",
     shortcuts: ["escape"],
@@ -13837,15 +13867,19 @@ function createWorktreeChooser(app, draft, { rows, summary }) {
     }
   };
 }
-function matched(row, query2) {
-  const texts = row.kind === "checkout" ? [row.leaf, row.state, row.target, row.label] : [row.label];
-  const [leaf, state, target] = matchPositions(texts, query2) ?? [];
-  return leaf === void 0 ? void 0 : { leaf, state, target };
+function matched2(row, query2) {
+  const place = matchFilter(query2, row.leaf, row.kind === "checkout" ? row.target : void 0);
+  if (place !== void 0) return { leaf: place.inName, target: place.inPath };
+  if (row.kind !== "checkout") return void 0;
+  const state = matchFilter(query2, row.state);
+  if (state !== void 0) return { state: state.inName };
+  const does = matchFilter(query2, row.unavailable === void 0 ? row.label : "Unavailable");
+  return does === void 0 ? void 0 : {};
 }
 var noteOf = ({ kind, branch, state }) => kind === "create" ? "from a branch" : branch ?? state;
 var wordsBefore = ({ branch }) => branch === void 0 ? 0 : ON_BRANCH.length;
 function rowInk2(row, query2) {
-  const found = matched(row, query2);
+  const found = matched2(row, query2);
   if (row.kind !== "checkout") {
     const icon = row.kind === "create" ? { text: ICONS.plus, tone: "hot" } : { text: ICONS.folder, tone: "dim" };
     return { icon, name: markMatches([{ text: row.leaf }], found?.leaf), note: [{ text: noteOf(row), tone: "dim" }] };
@@ -13872,7 +13906,7 @@ function createBranchList(app, repository, { last, names } = {}) {
   const { notice, rows } = repository.listing;
   const view = viewDraft(app, repository);
   function itemsFor(query2) {
-    const found = rows.filter((row) => matched2(row, query2) !== void 0);
+    const found = rows.filter((row) => matched3(row, query2) !== void 0);
     const name = withoutSpaces(query2);
     if (!names) return found;
     if (name === "") return [...found, { kind: "new" }];
@@ -13898,7 +13932,7 @@ function createBranchList(app, repository, { last, names } = {}) {
     gapBetween: (above, below) => above.kind === "new" !== (below.kind === "new"),
     shortcuts: ["escape"],
     frame: {
-      row: (item, query2) => item.kind === "new" ? nameInk(item) : rowInk3(item, matched2(item, query2)),
+      row: (item, query2) => item.kind === "new" ? nameInk(item) : rowInk3(item, matched3(item, query2)),
       around: ({ row: item, rows: items, query: query2, press }) => ({
         rail: view.rail("worktree", press, item?.name === void 0 ? void 0 : [{ text: display(item.name), tone: "branch" }]),
         note: [{ text: plural(items.filter(({ kind }) => kind !== "new").length, "item"), tone: "faint" }],
@@ -13916,7 +13950,7 @@ function createBranchList(app, repository, { last, names } = {}) {
     open: (done) => list2.open(({ key: key2, row }) => done(key2 === "enter" ? row : wayBack(key2)))
   };
 }
-var matched2 = ({ name }, query2) => matchFilter(query2, display(name), void 0, { exact: true })?.inName;
+var matched3 = ({ name }, query2) => matchFilter(query2, display(name), void 0, { icon: false })?.inName;
 var withoutSpaces = (query2) => query2.replace(/^ +| +$/g, "");
 var rowInk3 = ({ name, date, choice: { action } }, hits) => checkoutInk(display(name), hits, [{ text: age(date), tone: "dim" }], { runs: action === "switch", refused: action === "unavailable", isNew: action === "create" });
 var nameInk = ({ name }) => ({
@@ -15647,7 +15681,8 @@ function stateWarning({ status, path }) {
   return status === "unreadable" ? [UNREADABLE, displayPath(path)] : [];
 }
 async function loadCatalog(definitions, running, state, { home, hostSession, state: { path } }) {
-  const { order: recent } = readUses(path);
+  const { order: recent, uses } = readUses(path);
+  const frecency = sessionFrecency(uses, state.doc.sessions, Date.now() / 1e3);
   const roots = /* @__PURE__ */ new Map();
   const fs5 = {
     projectRoot(project2, preset2) {
@@ -15663,6 +15698,7 @@ async function loadCatalog(definitions, running, state, { home, hostSession, sta
     sessions: running,
     hostSessionId: hostSession,
     recent,
+    frecency,
     state: state.doc,
     home,
     fs: { ...fs5, isWorktreeSource }

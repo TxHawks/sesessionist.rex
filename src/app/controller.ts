@@ -13,6 +13,7 @@ import { displayPath, projectRoot, unchangedDirectory } from "../launch/paths.ts
 import { listSessions, runRex } from "../rex/client.ts"
 import { readState, saveOp } from "../state/document.ts"
 import type { StateOp } from "../state/document.ts"
+import { sessionFrecency } from "../state/frecency.ts"
 import { readUses, recordArrivals } from "../state/uses.ts"
 import type { Definitions, Project, RunningSession, StateRead } from "../types.ts"
 import { confirmClear, createHistory } from "../ui/history.ts"
@@ -280,7 +281,8 @@ function stateWarning({ status, path }: StateRead): string[] {
  */
 async function loadCatalog(definitions: Definitions, running: RunningSession[], state: StateRead,
                            { home, hostSession, state: { path } }: AppContext): Promise<{ home: Row[]; history: Row[] }> {
-  const { order: recent } = readUses(path)
+  const { order: recent, uses } = readUses(path)
+  const frecency = sessionFrecency(uses, state.doc.sessions, Date.now() / 1000)
   const roots = new Map<Project, string>() // each usable project's
   const fs: FsProbe = {
     projectRoot(project, preset) {
@@ -292,7 +294,8 @@ async function loadCatalog(definitions: Definitions, running: RunningSession[], 
     presetBaseUsable: ({ base_dir }) => base_dir !== undefined && isDirectory(base_dir),
   }
   const build = (isWorktreeSource: (root: string) => boolean) => catalogRows({
-    definitions, sessions: running, hostSessionId: hostSession, recent, state: state.doc, home, fs: { ...fs, isWorktreeSource },
+    definitions, sessions: running, hostSessionId: hostSession, recent, frecency, state: state.doc, home,
+    fs: { ...fs, isWorktreeSource },
   })
 
   // The rows ask synchronously and Git answers later, so build them once to learn the questions.

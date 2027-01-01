@@ -34,10 +34,9 @@ own](startup-command.md#when-it-closes-its-session).
 
 ### Filtering
 
-Home and the history search a row's full path, including the part that's shown as `~`, with its name
-(for a project, its ID) as one more folder at the end. If they don't know the path, as for a session
-that you started in another way, they search only the name. They find what has everything that you
-type, literally and in order:
+All lists have the same filter. Only the [folder screen](new-sessions.md#finding-a-folder) searches in
+its own way. The filter finds what has everything that you type, literally and in order, so `sst`
+doesn't find `sesessionist`:
 
 | In a filter | Goes to | Finds | Doesn't find |
 |---|---|---|---|
@@ -45,6 +44,18 @@ type, literally and in order:
 | `/` | A folder further down whose name starts with what follows | `mo/bo`: `homo/fo/bo` | `homo/fo/abo` |
 | `/` at the start | Any folder whose name starts with what follows | `/rex`: `rex` | `sesessionist.rex` |
 | `.` | What's right after a later dot in the same name | `ses.rex`: `sesessionist.rex` | `sesessionist-rex` |
+
+What's searched depends on the list:
+
+- **Home and the history:** a row's full path, including the part that's shown as `~`, with its name
+  (for a project, its ID) as one more folder at the end. If they don't know the path, as for a session
+  that you started in another way, it's only the name.
+- **[Layouts](new-sessions.md#layout) and [worktrees](new-sessions.md#worktree):** several texts for
+  each row, such as a layout's name and its ID. One of them has to match the whole filter.
+- **[Branches](new-sessions.md#branch):** the branch's name. A `/` in it divides folders, too: `f/pi`
+  and `pick` both find `fix/picker`.
+
+These rules are the same everywhere:
 
 - **Without a `/`**, a filter has to end in the row's name or its folder's own name: `code` finds
   `~/code` and `vscode`, but not everything below `~/code`. `code/` does, and `code/r` finds
@@ -54,30 +65,25 @@ type, literally and in order:
 - **A `.` right after a `/`** is the dot that a name starts with, as in `/.config`.
 - **Capitals never count.** Accents on Latin letters count only in a part of the filter that you type
   with one.
-- **Icons aren't searched**, also those at the start of a name. All other characters are ordinary text,
-  such as `-`, `_`, and those with a meaning in fzf's search: `'` `^` `$` `!` `|`.
+- **Icons aren't searched**, also those at the start of a name, unless it's a branch's. All other
+  characters are ordinary text, such as `-`, `_`, and those with a meaning in fzf's search: `'` `^` `$`
+  `!` `|`.
 
-The matches are in this order:
+On home and in the history, the matches are in this order:
 
 1. The row whose whole name you typed
-2. Those where each part that you typed is at the start of a word
-3. The others
+2. Running sessions that you've used, first those that you
+   [use most and most recently](#how-much-a-session-was-used)
+3. Those where each part that you typed is at the start of a word
+4. The others
 
 On home, matches that are equal in this go by group. Otherwise they keep the order that they have
-without a filter. So a group's heading can be there more than once.
+without a filter. So a group's heading can be there more than once. The other lists always keep their
+order.
 
-Lists of [branches](new-sessions.md#branch) have the same filter for a branch's name, and keep their
-order. An emoji that such a name starts with is part of it, not an icon.
-
-The lists of layouts and worktrees still find scattered letters: `sst` finds `sesessionist`. There,
-the words of a filter, separated by spaces, must all match, in any order. Capitals and accents count
-only in words where you type them. These lists keep their order. The
-[folder screen](new-sessions.md#folder) searches in its own way.
-
-What matched is marked, in the row or, for a path, in the details. If home, the history or a list of
-branches can match a filter in several ways, it marks the one with the most in the row's name, then
-the one at the starts of words, then the first. A name that's too long for its row is cut at the
-right, even if the match is in the hidden part.
+What matched is marked, in the row or, for a path, in the details. Of several ways to match a filter,
+it's the one with the most in the row's name, then the one at the starts of words, then the first. A
+name that's too long for its row is cut at the right, even if the match is in the hidden part.
 
 ### Steps of a new session
 
@@ -111,7 +117,7 @@ them or a folder inside on the folder screen.
 | Alt-Z | Choose a [folder](new-sessions.md#folder) first, then a [layout](new-sessions.md#layout) |
 | Alt-G | [Clone from GitHub](new-sessions.md#clone-from-github) |
 | Alt-M | Open the [history](#history) |
-| Ctrl-R | List the sessions and read the history and the branches again. The filter stays, and the definitions [aren't reloaded](configuration.md#definitions) |
+| Ctrl-R | List the sessions and read the history, the uses and the branches again. The filter stays, and the definitions [aren't reloaded](configuration.md#definitions) |
 | Esc | Close the launcher |
 
 | Row | Enter |
@@ -170,6 +176,19 @@ doesn't count, and neither does opening the launcher again where you last arrive
 
 Sessions that haven't been used in any of these ways are at the end, by name. What the launcher records
 about all this is in [Files and limits](files-and-limits.md#record-of-uses).
+
+### How much a session was used
+
+With a filter, the order of the running sessions depends on all their uses, not only on the last one.
+Each counts half as much after 7 days, a quarter after 14, and so on. So a session that you use every
+day comes before one that you've just used for the first time. If you use nothing for a while, the
+order stays as it was.
+
+- **At most one use an hour counts,** so flipping between two sessions doesn't lift them over the
+  others. Without a filter, each switch changes their order all the same.
+- **Uses outlive the session.** A new one has those of earlier ones that were started from the same
+  project, or with the same layout, folder and name, in the same folder. Each worktree has its own.
+- **A session that the launcher didn't start** has only its own uses.
 
 ### Rows that home hides
 

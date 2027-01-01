@@ -56,6 +56,7 @@ function input(setup: Setup, asked: string[] = []): CatalogInput {
     sessions: (setup.running ?? []).map(([session_id, label]) => ({ session_id, label })),
     hostSessionId: HOST,
     recent: setup.recent ?? [],
+    frecency: () => 0,
     state: { version: 1, entries: setup.entries ?? [], sessions: setup.known ?? {} },
     home: HOME,
     fs,

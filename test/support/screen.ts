@@ -42,22 +42,35 @@ export const markedIn = (app: App): string | undefined =>
   app.screen().find((line) => line.includes("▌"))?.split("▌")[1]!.replace(/^\S +/u, "").split(/ {2,}/)[0]!.trim()
 
 /**
- * The highlighted row's name, and the folder in the details if that's in one line, with what the filter matched in brackets: on
- * the screen, that's underlined.
+ * A line from `x` on without its first word, in its parts, with what the filter matched in brackets: on the screen, that's
+ * underlined.
  */
-export function matchesIn(app: App): { name: string; folder: string } {
-  const from = ({ x, y }: { x: number; y: number }): string => {
-    let [text, underlined] = ["", false]
-    for (let at = x; at < app.frame.rect.columns; at++) {
-      const cell = app.cell(at, y)
-      if (cell.underline !== underlined) text += underlined ? "]" : "["
-      underlined = cell.underline
-      text += cell.text
-    }
-    return text.slice(text.search(/ /)).trimStart().split(/ {2,}/)[0]! // without the icon or the label
+function marksAt(app: App, x: number, y: number): string[] {
+  let [text, underlined] = ["", false]
+  for (let at = x; at < app.frame.rect.columns; at++) {
+    const cell = app.cell(at, y)
+    if (cell.underline !== underlined) text += underlined ? "]" : "["
+    underlined = cell.underline
+    text += cell.text
   }
-  return { name: from(app.find("▌")!), folder: from(app.find("Folder  ")!) }
+  return text.slice(text.search(/ /)).trimStart().split(/ {2,}/)
 }
+
+/** The highlighted row's name, and what's flush right, with what the filter matched in brackets. */
+export function markedRow(app: App): string[] {
+  const { x, y } = app.find("▌")!
+  return marksAt(app, x, y).slice(0, 2)
+}
+
+/** What the details say beside a label, if that's in one line, with what the filter matched in brackets. */
+export function markedFact(app: App, label: string): string {
+  const { x, y } = detailsAt(app)!
+  return marksAt(app, x, columns(app, x).findIndex((line, at) => at >= y && line.startsWith(label)))[0]!
+}
+
+/** The highlighted row's name and the folder in the details, with what the filter matched in brackets. */
+export const matchesIn = (app: App): { name: string; folder: string } =>
+  ({ name: markedRow(app)[0]!, folder: markedFact(app, "Folder") })
 
 /** Where the folder screen is, and what's typed there, up to the cursor: "~/sources/api". The ⚡ has two cells. */
 export function folderOf(app: App): string | undefined {

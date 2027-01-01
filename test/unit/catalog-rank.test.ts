@@ -128,6 +128,25 @@ test("a whole name comes first, then matches at the starts of words, then the ot
   assert.deepEqual(history(rows, "rex"), ["Rex", "my-rex", "rex tools", "rexes", "prerex", "trex"])
 })
 
+test("after a whole name, what has the highest frecency comes first, whatever its group and however it matches", () => {
+  const used = (category: Category, name: string, frecency: number) => row(category, name, undefined, { frecency })
+  const rows = [
+    row("running", "rex tools"), used("running", "prerex", 0.5), used("running", "my rex", 0.25), row("project", "trex"),
+    used("preset", "trex two", 3), row("adhoc", "Rex"),
+  ]
+  for (const order of [home, history]) {
+    assert.deepEqual(order(rows, "rex"), ["Rex", "trex two", "prerex", "my rex", "rex tools", "trex"])
+    assert.deepEqual(order(rows, ""), rows.map(({ name }) => name), "without a filter, it changes nothing")
+  }
+})
+
+test("matches with the same frecency are ordered as those without one", () => {
+  const rows = [["adhoc", "my-rex"], ["running", "trex"], ["running", "rex tools"], ["project", "rexes"]] as const
+  const used = rows.map(([category, name]) => row(category, name, undefined, { frecency: 2 }))
+  assert.deepEqual(home(used, "rex"), ["rex tools", "rexes", "my-rex", "trex"])
+  assert.deepEqual(history(used, "rex"), ["my-rex", "rex tools", "rexes", "trex"])
+})
+
 test("in a group, matches that are as good keep the order that they have without a filter", () => {
   const rows = ["api zebra", "api", "old api", "api apple"].map((name) => row("running", name))
   assert.deepEqual(home(rows, "api"), ["api", "api zebra", "old api", "api apple"])

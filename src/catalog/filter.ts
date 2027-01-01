@@ -1,5 +1,5 @@
-// The strict filter of home, Edit MRU and the branch list: everything that's typed has to be there literally and in order. The
-// folder screen's search is another one (src/folders/fuzzy.ts).
+// The filter of every list: everything that's typed has to be there literally and in order. Only the folder screen has another
+// search (src/folders/fuzzy.ts).
 import { endsInWord, lowerCase, withoutAccents } from "./text.ts"
 
 export interface FilterMatch {
@@ -26,11 +26,11 @@ export interface FilterMatch {
  * Without a slash in the filter, its end has to be in the row's name or in its folder's own name. If those are the same, they
  * count as one for a space: `web log` doesn't find `login-web` in a folder `login-web`.
  *
- * An icon that the name starts with isn't searched. With `exact`, it's part of the name, as in a branch's.
+ * An icon that the name starts with isn't searched. Without `icon`, it's part of the name, as in a branch's.
  */
-export function matchFilter(query: string, name: string, path?: string, { exact = false } = {}): FilterMatch | undefined {
+export function matchFilter(query: string, name: string, path?: string, { icon = true } = {}): FilterMatch | undefined {
   const parts = partsOf(query)
-  const bare = exact ? name : withoutIcon(name)
+  const bare = icon ? withoutIcon(name) : name
   const searched = searchedText(bare, path)
   let way = findWay(parts, searched)
   if (way === undefined) return undefined

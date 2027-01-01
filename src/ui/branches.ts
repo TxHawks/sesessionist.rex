@@ -135,7 +135,7 @@ export function createBranchList(app: AppApi, repository: ListedRepository,
 
 /** Where the filter is in a branch's name, or undefined if it isn't. */
 const matched = ({ name }: BranchRow, query: string): ReadonlySet<number> | undefined =>
-  matchFilter(query, display(name), undefined, { exact: true })?.inName
+  matchFilter(query, display(name), undefined, { icon: false })?.inName
 
 /** The name that was typed. Only a space can't be in one; Git takes others, such as U+00A0. */
 const withoutSpaces = (query: string) => query.replace(/^ +| +$/g, "")
