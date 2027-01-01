@@ -41,6 +41,9 @@ export function launcher(t: Parameters<typeof createFixture>[0]) {
     async select(options?: Partial<AppOptions>) {
       const app = open(options)
       await app.waitFor(READY)
+      // Only the projects: a running ☀ Atlas comes before the project atlas.
+      app.press("tab")
+      app.press("tab")
       app.write("atlas")
       await app.waitFor(`${definitions.projects.atlas!.name}  atlas`)
       return app

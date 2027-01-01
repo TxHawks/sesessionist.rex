@@ -25,10 +25,10 @@ const ENTRIES: Origin[] = [
   { kind: "project", project_id: "archived" },
 ]
 
-function catalog(): Row[] {
+function catalog(entries = ENTRIES): Row[] {
   const found = (path: string) => path.endsWith("/gone") ? { ok: false as const, reason: `Directory not found: ${path}` } : { ok: true as const, path }
   return catalogRows({
-    definitions, home: HOME, hostSessionId: "session:host", sessions: [], recent: [], state: { version: 1, entries: ENTRIES, sessions: {} },
+    definitions, home: HOME, hostSessionId: "session:host", sessions: [], recent: [], state: { version: 1, entries, sessions: {} },
     fs: { projectRoot: ({ root }) => found(`${HOME}/code/${root}`), sourceUsable: found, presetBaseUsable: () => true },
   }).history
 }
@@ -87,13 +87,24 @@ test("without a rail, the bar says that this is the history, and everything abou
   }
 })
 
-test("the filter ranks by name, and finds paths, too", () => {
-  const { app, marked } = open()
+test("the filter finds names and paths, whole names first, then matches at the starts of words, whatever was launched", () => {
+  const entries = [adhoc("x", "rapid"), adhoc("notes", "my api"), { kind: "project" as const, project_id: "api" }, adhoc("apish", "other")]
+  const rows = catalog(entries)
+  const { app, marked } = open(undefined, { rows: () => rows })
+  const names = () => rowsOf(app).map((row) => row.split(" | ")[0])
   app.type("api")
   assert.equal(marked(), "api")
+  assert.deepEqual(names(), ["api", "my api", "other", "rapid"])
   app.press("ctrl+u")
   app.type("code/no")
-  assert.equal(marked(), "notes")
+  assert.deepEqual(names(), ["my api"])
+  app.press("ctrl+u")
+  app.type("ap")
+  assert.deepEqual(names(), ["my api", "api", "other", "rapid"])
+  app.press("ctrl+u")
+  assert.deepEqual(names(), ["rapid", "my api", "api", "other"])
+  app.type("ois")
+  assert.deepEqual(names(), [], "scattered letters")
 })
 
 test("an empty history says so, in the field and in place of the list", () => {

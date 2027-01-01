@@ -129,16 +129,16 @@ test("Tab and Shift-Tab go through the groups; the filter stays, and the highlig
   const { app, marked, screen } = open()
   const counts = () => app.screen().slice(5, 10).map((line) => line.slice(5, 27).replace(/ +/g, " ").trim())
   const all = counts()
-  app.type("o") // it matches the paths, too
+  app.type("code/")
   const seen: (string | undefined)[] = []
   for (let presses = 0; presses < 5; presses++) {
     app.press("down")
     app.press("tab")
     seen.push(marked())
   }
-  assert.deepEqual(seen, ["beta", "gone", "Coding", "notes", "gone"])
+  assert.deepEqual(seen, ["beta", "api", "Coding", "notes", "beta"])
   assert.deepEqual(counts(), all, "the rail counts what's there, not what the filter finds")
-  assert.match(screen(), /⚡ o/)
+  assert.match(screen(), /⚡ code\//)
   app.press("shift+tab")
   assert.equal(marked(), "notes")
   assert.doesNotMatch(app.screen().map((line) => line.slice(28, 66)).join("\n"), /Recent/, "a single group needs no heading")
@@ -305,9 +305,29 @@ test("the filter finds names and paths, and the details' path is whole if the ma
   assert.equal(marked(), "beta")
   assert.equal(facts(app.screen()).Folder, "~/code/beta")
   app.press("ctrl+u")
-  app.type("users")
+  app.type("users/")
   assert.equal(marked(), "beta")
   assert.equal(facts(app.screen()).Folder, "/Users/u/code/beta")
+})
+
+test("matches are in their order whatever their group, each under its group's heading, and Tab filters one group alike", () => {
+  const origin = (base_name: string) => ({ kind: "adhoc" as const, preset_id: "plain", source_dir: `${HOME}/code/notes`, base_name })
+  const rows = catalog({
+    sessions: [["session:1", "sapi"], ["session:2", "my api"]],
+    state: { ...state, sessions: {}, entries: [origin("rapid"), origin("api two")] },
+  })
+  const { app, screen } = open(undefined, { rows: () => rows })
+  const list = () => app.screen().slice(4, 38).map((line) => line.slice(30, 66).trim().replace(/^▌?\S (?= )/u, "").trim()).filter(Boolean)
+  app.type("api")
+  assert.deepEqual(list(), ["Projects", "api", "Running", "my api", "Recent", "api two", "Running", "sapi", "Recent", "rapid"])
+  assert.match(screen(), /5 items\n/)
+  app.press("tab")
+  assert.deepEqual(list(), ["my api", "sapi"])
+  app.press("shift+tab")
+  app.press("shift+tab")
+  assert.deepEqual(list(), ["api two", "rapid"])
+  app.press("ctrl+u")
+  assert.deepEqual(list(), ["rapid", "api two"])
 })
 
 test("the rest of the highlighted name follows what's typed, and isn't part of it", () => {

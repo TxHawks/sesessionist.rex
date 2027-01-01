@@ -1,11 +1,11 @@
 // The home screen, in the launcher's frame, and what Edit MRU's list of the same rows shares with it.
 import { matchesShortcut } from "tui"
+import { matchFilter } from "../catalog/filter.ts"
 import { rankRows } from "../catalog/rank.ts"
 import { GLYPHS } from "../catalog/rows.ts"
 import type { Category, Row } from "../catalog/rows.ts"
 import { sanitize } from "../catalog/text.ts"
 import type { Git } from "../folders/finder.ts"
-import { matchPositions } from "../folders/fuzzy.ts"
 import type { Definitions, Preset } from "../types.ts"
 import { enterMeans } from "../worktrees/discover.ts"
 import { markMatches, plural } from "./draw.ts"
@@ -123,17 +123,12 @@ export function createHome(options: HomeOptions): ListScreen<Row> {
 const presetOf = ({ presetId }: Row, { presets }: Definitions): Preset | undefined =>
   presetId !== undefined && Object.hasOwn(presets, presetId) ? presets[presetId] : undefined
 
-/** Where the filter matched a row's glyph and name, and its path: the two fields that rankRows searches. */
-const matchesIn = (row: Row, query: string) => matchPositions([`${row.glyph} ${row.name}`, row.path ?? ""], query) ?? []
-
 function rowInk(row: Row, query: string, glance: Git | undefined): RowInk {
-  const [hits = new Set<number>()] = matchesIn(row, query)
-  const inName = new Set([...hits].map((at) => at - (row.glyph.length + 1)))
   const refused = row.unavailable !== undefined
   const note: Span | undefined = row.action !== undefined ? { text: row.action, tone: "dim" } : glance && { text: glance.label, tone: "branch" }
   return {
-    icon: { text: row.glyph, tone: row.category === "running" ? "live" : "dim", ...(hits.has(0) && { matched: true }) },
-    name: markMatches<Span>([{ text: row.name }], inName),
+    icon: { text: row.glyph, tone: row.category === "running" ? "live" : "dim" },
+    name: markMatches<Span>([{ text: row.name }], matchFilter(query, row.name, row.path)?.inName),
     note: note === undefined ? [] : [note],
     mark: row.mark ? { text: "✕", tone: "wrong" } : undefined, refused,
   }
@@ -181,7 +176,7 @@ function gitInk(git: string, glance: Git | undefined): Ink {
 function folderInk({ row, query, shortPath }: Known): Ink {
   const { path, folder = path, category, mark } = row
   if (!path) return category === "preset" ? [{ text: "No base directory; starts at home", tone: "dim" }] : []
-  const ink = pathInk(path, shortPath(folder!), matchesIn(row, query)[1])
+  const ink = pathInk(path, shortPath(folder!), matchFilter(query, row.name, path)?.inPath)
   if (category !== "preset") return ink
   return [...ink, mark ? { text: "  Base directory missing", tone: "wrong" } : { text: "  or below", tone: "faint" }]
 }
