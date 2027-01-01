@@ -1,5 +1,5 @@
 // The fuzzy matcher (src/folders/fuzzy.ts): which characters are highlighted. What the folder screen finds with it is in
-// folders-elsewhere.test.ts and folders-paths.test.ts. Home and Edit MRU have a strict filter: see catalog-rank.test.ts.
+// folders-elsewhere.test.ts and folders-paths.test.ts. Most lists have a strict filter: see catalog-rank.test.ts.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { matchPositions } from "../../src/folders/fuzzy.ts"

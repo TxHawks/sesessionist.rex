@@ -66,16 +66,18 @@ The matches are in this order:
 On home, matches that are equal in this go by group. Otherwise they keep the order that they have
 without a filter. So a group's heading can be there more than once.
 
-The lists of layouts, worktrees and branches still find scattered letters: `sst` finds `sesessionist`.
-There, the words of a filter, separated by spaces, must all match, in any order. Capitals and accents
-count only in words where you type them, but lists of branches also find the whole filter in other
-capitals. These lists keep their order. The [folder screen](new-sessions.md#folder) searches in its
-own way.
+Lists of [branches](new-sessions.md#branch) have the same filter for a branch's name, and keep their
+order. An emoji that such a name starts with is part of it, not an icon.
 
-What matched is marked, in the row or, for a path, in the details. If home and the history can match a
-filter in several ways, they mark the one with the most in the row's name, then the one at the starts
-of words, then the first. A name that's too long for its row is cut at the right, even if the match is
-in the hidden part.
+The lists of layouts and worktrees still find scattered letters: `sst` finds `sesessionist`. There,
+the words of a filter, separated by spaces, must all match, in any order. Capitals and accents count
+only in words where you type them. These lists keep their order. The
+[folder screen](new-sessions.md#folder) searches in its own way.
+
+What matched is marked, in the row or, for a path, in the details. If home, the history or a list of
+branches can match a filter in several ways, it marks the one with the most in the row's name, then
+the one at the starts of words, then the first. A name that's too long for its row is cut at the
+right, even if the match is in the hidden part.
 
 ### Steps of a new session
 

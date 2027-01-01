@@ -43,7 +43,7 @@ test("in a clone, a branch only origin has becomes a tracking branch, in another
   assert.deepEqual(railOf(app), ["New clone", "✓ Folder", `…/${basename(source)}`, "✓ Layout", "dev", "✓ Name", "widget", "● Worktree", "main"])
   assert.match(app.screen().join("\n"), / Clone {5}github\.com\/acme\/widget$/m)
   assert.deepEqual(rows().map((row) => row.split(" | ")[0]), ["main", "feature/login"], "no names to enter")
-  app.type("zzz")
+  app.type("flog") // feature/login has the letters
   assert.match(app.screen().join("\n"), / No matches$/m)
   app.press("enter")
   assert.deepEqual([rows(), enterOf(app)], [[], undefined], "Enter without a match chooses nothing")

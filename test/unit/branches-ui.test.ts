@@ -10,10 +10,68 @@ import type { AppApi } from "../../src/app/api.ts"
 import type { BranchRow } from "../../src/git/branches.ts"
 import { createBranchList } from "../../src/ui/branches.ts"
 import type { Step } from "../../src/ui/draft.ts"
-import { clickRail, highlightedIn, noteOf, railOf, readDetails, rowsOf } from "../support/screen.ts"
+import { clickRail, highlightedIn, matchesIn, noteOf, railOf, readDetails, rowsOf } from "../support/screen.ts"
 import { directory, LAYOUT, fixture } from "../support/branch-screens.ts"
 
+/** The branch list of a repository with these branches, which takes new names, and what it shows once something's typed. */
+function listOf(names: string[]) {
+  const rows = names.map((name): BranchRow => ({
+    name, kind: "local", path: `/w/${name}`, target: `/w/${name}`, tip: "", date: 0, subject: "", detail: "Local branch", trackingNote: "",
+    sessionName: name, choice: { action: "create", label: "Create worktree…" },
+  }))
+  const api = {
+    context: { home: "/home", env: {}, definitions: { version: 1, presets: {}, projects: {} } },
+    snapshot: { running: [], associations: {}, labels: [] }, redraw() {},
+  } as unknown as AppApi
+  const listing = { container: "/w", relative: ".", identity: "", notice: "", rows }
+  const list = createBranchList(api, { scope: "local", listing, source: "/w", baseName: "Desk", presetId: "dev" }, { names: true })
+  list.open(() => {})
+  const app = createTestApp({ view: list.view, keys: list.keys, columns: 130, rows: 30 })
+  const type = (query: string) => {
+    app.press("ctrl+u")
+    app.type(query)
+  }
+  return {
+    app,
+    /** The name in the row where the highlight starts. */
+    startsOn(query: string): string {
+      type(query)
+      return highlightedIn(app)!.split(" | ")[0]!
+    },
+    /** The names in all rows, with what's marked in brackets. */
+    marked(query: string): string[] {
+      type(query)
+      const rows = rowsOf(app)
+      while (highlightedIn(app) !== rows[0]) app.press("up")
+      return rows.map(() => {
+        const { name } = matchesIn(app)
+        app.press("down")
+        return name
+      })
+    },
+  }
+}
+
 // ---- The branch list ------------------------------------------------------------
+
+test("a filter finds what's typed, in order and with / and . as on home; the branches keep their order, and it's marked", () => {
+  const { marked } = listOf(["fix/picker", "v1.2-fix", "chore/x/pin", "Fix-menu"])
+  // The first row is for a new branch of that name, unless there's a space in it.
+  const cases: [query: string, ...expected: string[]][] = [
+    ["fix", "fix", "[fix]/picker", "v1.2-[fix]", "[Fix]-menu"],
+    ["Fix", "Fix", "[fix]/picker", "v1.2-[fix]", "[Fix]-menu"],
+    ["pick", "pick", "fix/[pick]er"],
+    ["fxpk", "fxpk"],
+    ["/pi", "/pi", "fix[/pi]cker", "chore/x[/pi]n"],
+    ["/ick", "/ick"],
+    ["ch/p", "ch/p", "[ch]ore/x[/p]in"],
+    ["v.2", "v.2", "[v]1[.2]-fix"],
+    ["v.fix", "v.fix"],
+    ["f pi", "[f]ix/[pi]cker"],
+    ["pi f", "pi f"],
+  ]
+  for (const [query, ...expected] of cases) assert.deepEqual(marked(query), expected, query)
+})
 
 test("typing keeps the branches whose name matches in the listed order", async (t) => {
   const { scratch, git, main, open } = fixture(t)
@@ -44,8 +102,8 @@ test("a text that's no branch's name is a new one's, in the first row; the highl
     app.type(query)
     return highlighted()
   }
-  assert.equal(type("core"), "core | new branch", "chore/x only has its letters")
-  assert.deepEqual(rows(), ["core | new branch", "chore/x | AGE"])
+  assert.equal(type("c/x"), "c/x | new branch", "chore/x is found, but doesn't have all of it in one piece")
+  assert.deepEqual(rows(), ["c/x | new branch", "chore/x | AGE"])
   assert.equal(noteOf(app), "1 item")
   assert.equal(type("PICK"), "fix/picker | AGE")
   assert.equal(rows()[0], "PICK | new branch")
@@ -63,27 +121,18 @@ test("a text that's no branch's name is a new one's, in the first row; the highl
 })
 
 test("of the branches that have the text, the highlight prefers its exact name, then that in other letters, then the first", () => {
-  const names = ["topic-2", "Topic", "topic", "TOPIC", "fix🍎z"] // no order that Git lists them in
-  const rows = names.map((name): BranchRow => ({
-    name, kind: "local", path: `/w/${name}`, target: `/w/${name}`, tip: "", date: 0, subject: "", detail: "Local branch", trackingNote: "",
-    sessionName: name, choice: { action: "create", label: "Create worktree…" },
-  }))
-  const api = {
-    context: { home: "/home", env: {}, definitions: { version: 1, presets: {}, projects: {} } },
-    snapshot: { running: [], associations: {}, labels: [] }, redraw() {},
-  } as unknown as AppApi
-  const listing = { container: "/w", relative: ".", identity: "", notice: "", rows }
-  const list = createBranchList(api, { scope: "local", listing, source: "/w", baseName: "Desk", presetId: "dev" }, { names: true })
-  list.open(() => {})
-  const app = createTestApp({ view: list.view, keys: list.keys, columns: 130, rows: 30 })
-  const type = (query: string) => {
-    app.press("ctrl+u")
-    app.type(query)
-    return highlightedIn(app)!.split(" | ")[0]
-  }
-  assert.deepEqual(["topic", "TOPIC", "tOPIC", "opic", "TOPIC-"].map(type), ["topic", "TOPIC", "Topic", "topic-2", "topic-2"])
+  const { app, startsOn } = listOf(["topic-2", "Topic", "topic", "TOPIC", "fix🍎z"]) // no order that Git lists them in
+  assert.deepEqual(["topic", "TOPIC", "tOPIC", "opic", "TOPIC-"].map(startsOn), ["topic", "TOPIC", "Topic", "topic-2", "topic-2"])
   assert.equal(rowsOf(app)[0], "TOPIC- | new branch")
-  assert.equal(type("X🍎Z"), "fix🍎z")
+  assert.equal(startsOn("X🍎Z"), "fix🍎z")
+})
+
+test("an emoji at the start of a branch's name isn't an icon, but part of the name", () => {
+  const { marked, startsOn } = listOf(["topic", "🚀launch"])
+  assert.deepEqual(marked("🚀launch"), ["[🚀launch]"], "it's there already")
+  assert.deepEqual(marked("🚀l"), ["🚀l", "[🚀l]aunch"])
+  assert.equal(startsOn("🚀l"), "🚀launch")
+  assert.deepEqual(marked("laun"), ["laun", "🚀[laun]ch"])
 })
 
 test("text with a space that finds nothing is explained like any other name Git refuses, without asking origin, and stays", async (t) => {

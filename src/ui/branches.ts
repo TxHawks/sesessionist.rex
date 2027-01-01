@@ -24,9 +24,9 @@
 import { basename, join } from "node:path"
 import type { AppApi, Screen } from "../app/api.ts"
 import type { WorktreeChoice } from "../app/hooks/worktree.ts"
+import { matchFilter } from "../catalog/filter.ts"
 import { lowerCase } from "../catalog/text.ts"
 import { verifiedBare } from "../clone/repository.ts"
-import { matchPositions } from "../folders/fuzzy.ts"
 import { ChildNameConflict, PreflightRefused, checkoutName, listLocalBranches } from "../git/branches.ts"
 import type { BranchListing, BranchRow, SelectedSnapshot } from "../git/branches.ts"
 import { OriginCheckFailed, createNamedCheckout, previewNamedBranch } from "../git/origin.ts"
@@ -133,20 +133,9 @@ export function createBranchList(app: AppApi, repository: ListedRepository,
   }
 }
 
-/**
- * Where the text is in a branch's name, or undefined if it isn't: its letters in order, with others between them, or all of
- * it in other letters. A capital counts in the first, but `Fix` must find `fix/picker` before it's taken for a new name.
- */
-function matched({ name }: BranchRow, query: string): ReadonlySet<number> | undefined {
-  const shown = display(name)
-  const found = matchPositions([shown], query)?.[0]
-  if (found) return found
-  const [whole, text] = [lowerCase(shown), lowerCase(withoutSpaces(query))]
-  const at = whole.indexOf(text)
-  if (at < 0) return undefined
-  // A few letters, such as İ, get longer. Then it isn't known where the text is in the name.
-  return new Set(whole.length === shown.length ? Array.from({ length: text.length }, (_, offset) => at + offset) : [])
-}
+/** Where the filter is in a branch's name, or undefined if it isn't. */
+const matched = ({ name }: BranchRow, query: string): ReadonlySet<number> | undefined =>
+  matchFilter(query, display(name), undefined, { exact: true })?.inName
 
 /** The name that was typed. Only a space can't be in one; Git takes others, such as U+00A0. */
 const withoutSpaces = (query: string) => query.replace(/^ +| +$/g, "")

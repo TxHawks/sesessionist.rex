@@ -9427,9 +9427,9 @@ function recordArrivals(statePath, now, current, target) {
 }
 
 // src/catalog/filter.ts
-function matchFilter(query2, name, path) {
+function matchFilter(query2, name, path, { exact = false } = {}) {
   const parts = partsOf(query2);
-  const bare = withoutIcon(name);
+  const bare = exact ? name : withoutIcon(name);
   const searched = searchedText(bare, path);
   let way = findWay(parts, searched);
   if (way === void 0) return void 0;
@@ -13916,15 +13916,7 @@ function createBranchList(app, repository, { last, names } = {}) {
     open: (done) => list2.open(({ key: key2, row }) => done(key2 === "enter" ? row : wayBack(key2)))
   };
 }
-function matched2({ name }, query2) {
-  const shown = display(name);
-  const found = matchPositions([shown], query2)?.[0];
-  if (found) return found;
-  const [whole, text2] = [lowerCase(shown), lowerCase(withoutSpaces(query2))];
-  const at = whole.indexOf(text2);
-  if (at < 0) return void 0;
-  return new Set(whole.length === shown.length ? Array.from({ length: text2.length }, (_, offset) => at + offset) : []);
-}
+var matched2 = ({ name }, query2) => matchFilter(query2, display(name), void 0, { exact: true })?.inName;
 var withoutSpaces = (query2) => query2.replace(/^ +| +$/g, "");
 var rowInk3 = ({ name, date, choice: { action } }, hits) => checkoutInk(display(name), hits, [{ text: age(date), tone: "dim" }], { runs: action === "switch", refused: action === "unavailable", isNew: action === "create" });
 var nameInk = ({ name }) => ({
