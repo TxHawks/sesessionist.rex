@@ -199,13 +199,14 @@ function attemptedRoot({ root }: Project, preset: Preset | undefined, home: stri
   return base.endsWith("/") ? base + root : `${base}/${root}`
 }
 
-function presetRows({ definitions, fs }: CatalogInput): Row[] {
+function presetRows({ definitions, fs, frecency }: CatalogInput): Row[] {
   const { presets } = definitions
   return sortedBy(Object.keys(presets), (id) => presets[id]!.label ?? id).map((id): Row => {
     const preset = presets[id]!
     const row: Row = {
       key: `preset:${id}`, category: "preset", glyph: GLYPHS.preset, name: sanitize(preset.label ?? id),
       action: "Create a new session", presetId: id, id: sanitize(id), selection: { kind: "preset", preset_id: id },
+      frecency: frecency.layout(id),
     }
     if (preset.base_dir !== undefined) {
       row.path = sanitize(preset.base_dir)

@@ -150,7 +150,7 @@ async function launcher(context: AppContext) {
 }
 
 const request = (presetId: string, sourceDir: string, baseName: string, created?: object) => ({
-  kind: "adhoc", presetId, sourceDir, baseName, heading: `Couldn't launch from ${sourceDir} with layout ${presetId}.`,
+  kind: "adhoc", presetId, sourceDir, baseName, layoutChosen: true, heading: `Couldn't launch from ${sourceDir} with layout ${presetId}.`,
   ...(created && { created }),
 })
 
@@ -444,6 +444,20 @@ test("presets are sorted by display name, and the literal ID is launched", async
   assert.deepEqual(ui.launches, [request("dev", home(), "home")])
   await ui.press("escape", "down", "enter", "enter")
   assert.deepEqual(ui.launches[1], request("a\tb", home(), "home"))
+})
+
+test("the layouts keep their order, whichever was chosen most, unlike on home", async (t) => {
+  const { at, context } = scratch(t)
+  context.definitions.presets = { "my-one": { tabs: TABS }, "my-two": { tabs: TABS } }
+  writeFileSync(at("state/uses"), `${HOST}\n${Math.floor(Date.now() / 1000)}\tsession:ended\t{"preset_id":"my-two"}\n`)
+  const ui = await launcher(context)
+  const layouts = () => ui.rows().map((row) => /my-\w+/.exec(row)?.[0]).filter((name) => name !== undefined)
+  ui.app.type("my")
+  assert.deepEqual(layouts(), ["my-two", "my-one"])
+  await ui.press("alt+z", "enter")
+  assert.deepEqual([ui.field(), layouts()], ["Layout ›", ["my-one", "my-two"]])
+  await ui.retype("my")
+  assert.deepEqual(layouts(), ["my-one", "my-two"])
 })
 
 test("Back returns to the chosen layout and folder, and keeps the name of an unchanged source", async (t) => {

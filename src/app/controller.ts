@@ -193,7 +193,7 @@ export function createController(context: AppContext, options: ControllerOptions
         // The saved inputs, verbatim.
         const { preset_id: presetId, source_dir: sourceDir, base_name: baseName } = selection.origin
         const heading = `Couldn't replay ${baseName} from ${displayPath(sourceDir)} with layout ${presetId}.`
-        return app.hooks.launch(app, { kind: "adhoc", presetId, sourceDir, baseName, heading })
+        return app.hooks.launch(app, { kind: "adhoc", presetId, sourceDir, baseName, layoutChosen: false, heading })
       }
       case "unavailable":
         return app.error([`Unavailable: ${selection.name}: ${selection.reason}`], ["back"])

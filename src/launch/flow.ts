@@ -103,6 +103,8 @@ interface Draft {
   source: string
   /** For history: the request's own inputs, never the checkout or the suffixed name. */
   origin: Origin
+  /** Whether arriving in the session is a use of the layout, too: only if the user chose it for this launch. */
+  layoutChosen: boolean
 }
 
 interface Chosen {
@@ -200,10 +202,10 @@ function resolveDraft({ definitions: { presets, projects }, home }: AppContext, 
     if (!Object.hasOwn(presets, presetId)) throw new Refusal(`Project ${projectId} uses a missing layout: ${presetId}`)
     const root = projectRoot(project, presets[presetId], home)
     if (!root.ok) throw new Refusal(root.reason)
-    return { presetId, baseName, source: root.path, origin: { kind: "project", project_id: projectId } }
+    return { presetId, baseName, source: root.path, origin: { kind: "project", project_id: projectId }, layoutChosen: false }
   }
 
-  const { presetId, sourceDir } = request
+  const { presetId, sourceDir, layoutChosen } = request
   const name = validateName(request.baseName)
   if (!name.ok) throw new Refusal(name.reason)
   if (!Object.hasOwn(presets, presetId)) throw new Refusal(`Unknown layout: ${presetId}`)
@@ -213,7 +215,7 @@ function resolveDraft({ definitions: { presets, projects }, home }: AppContext, 
   if (!source.ok) throw new Refusal(source.reason)
   return {
     presetId, baseName: name.value, source: source.path,
-    origin: { kind: "adhoc", preset_id: presetId, source_dir: sourceDir, base_name: name.value },
+    origin: { kind: "adhoc", preset_id: presetId, source_dir: sourceDir, base_name: name.value }, layoutChosen,
   }
 }
 
@@ -287,7 +289,8 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message : 
 // ---- Handoff ----------------------------------------------------------------
 
 /** Focus the new session's first pane, then switch the app to it. The session is there to stay, whatever happens now. */
-async function handOff(app: AppApi, { draft: { presetId, origin }, root, session, leftovers }: Launched, directory?: string): Promise<never> {
+async function handOff(app: AppApi, { draft: { presetId, origin, layoutChosen }, root, session, leftovers }: Launched,
+                       directory?: string): Promise<never> {
   const { session_id: id, first_block: block, saved } = session
   const at = displayPath(root)
   const created = `Session created (${id} at ${at})`
@@ -311,7 +314,7 @@ async function handOff(app: AppApi, { draft: { presetId, origin }, root, session
 
   app.releaseFocus() // from here on the handoff owns the focus, late replies included
   await handOffStep(app, { step: "focus", args: focusArgs(id, block), id, created, warning })
-  const arrival = { sessionId: id, launch: { origin, root } }
+  const arrival: Arrival = { sessionId: id, launch: { origin, root }, ...(layoutChosen && { presetId }) }
   await handOffStep(app, { step: "switch", args: switchArgs(id), arrival, id, created, warning })
   if (warning.length > saidBefore) retain = true
   return completeHandoff(app, id, retain ? [...warning, `Focus and app-switch requests accepted for ${id} at ${at}.`] : [])

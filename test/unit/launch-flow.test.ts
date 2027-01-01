@@ -171,6 +171,17 @@ test("an ad hoc launch uses the trimmed name, and records its own inputs", async
   assert.deepEqual(readState().sessions[CREATED], { root: source, preset_id: "dev", origin })
 })
 
+test("choosing a layout for a folder is a use of the layout, too, along with that of the session; replaying such a launch isn't", async (t) => {
+  const { run, adhoc, work, uses } = scratch(t)
+  const origin = { kind: "adhoc", preset_id: "dev", source_dir: work, base_name: "One off" }
+  const session = { sessionId: CREATED, launch: { origin, root: work } }
+  assert.deepEqual((await run(adhoc(work, { layoutChosen: false }))).ending, launched)
+  assert.deepEqual(uses(), [session])
+  assert.deepEqual((await run(adhoc(work, { baseName: "Another" }))).ending, launched)
+  assert.deepEqual(uses().slice(0, 2), [{ sessionId: "session:created-2", presetId: "dev" },
+    { sessionId: "session:created-2", launch: { origin: { ...origin, base_name: "Another" }, root: work } }])
+})
+
 test("a replay is refused if its preset or directory isn't what it was", async (t) => {
   const { fx, run, adhoc, work } = scratch(t)
   const source = fx.path("source")
@@ -251,7 +262,7 @@ interface Handoff {
   beforeRetry?(fx: Fixture): void
   /** What the launch fails with. Without it, it goes through: `notice` alone isn't worth stopping for. */
   failure?(source: string, notice: string): string | RegExp
-  /** The switch isn't accepted, or its use can't be recorded. */
+  /** The switch isn't accepted, or its uses can't be recorded. */
   unused?: true
 }
 const handoffs: Record<string, Handoff> = {
@@ -310,7 +321,7 @@ for (const [name, { arrange, beforeRetry, failure, unused }] of Object.entries(h
     assert.deepEqual(errors, beforeRetry ? [{ actions: ["retry"], text: `Session created (${CREATED} at ${source}); ` +
       `couldn't focus its first pane.\nError: block not available (status=404 code=not_found)\n\n${notice}` }] : [])
     const origin = { kind: "adhoc", preset_id: "dev", source_dir: source, base_name: "One off" }
-    assert.deepEqual(uses(), unused ? [] : [{ sessionId: CREATED, launch: { origin, root: source } }])
+    assert.deepEqual(uses(), unused ? [] : [{ sessionId: CREATED, presetId: "dev" }, { sessionId: CREATED, launch: { origin, root: source } }])
     assert.ok(hints.slice(1).every((hint) => hint.includes(notice) || hint.startsWith("Checking running session")), hints.join("\n\n"))
     if (failure === undefined) {
       assert.deepEqual(ending, launched)

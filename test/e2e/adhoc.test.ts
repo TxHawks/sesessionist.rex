@@ -5,6 +5,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import { test } from "node:test"
+import { readUses } from "../../src/state/uses.ts"
 import type { Definitions, Origin } from "../../src/types.ts"
 import { CLIENT, HOST_SESSION, RETURN_BLOCK, createFixture, until } from "../support/fixture.ts"
 import { writeProgram } from "../support/stand-in.ts"
@@ -207,6 +208,8 @@ test("a directory made while browsing, a preset and a name launch one session, s
   assert.equal(fx.selected(), "session:created-1")
   assert.deepEqual(saved().length, 1, "saved again")
   assert.deepEqual(JSON.parse(fs.readFileSync(stateFile, "utf8")), history)
+  assert.deepEqual(readUses(stateFile).uses.map(({ presetId }) => presetId), ["review", undefined, undefined],
+    "the layout has a use, and so do the new session and the one that the launcher was opened in")
   assert.deepEqual(fs.readdirSync(source), [])
 })
 

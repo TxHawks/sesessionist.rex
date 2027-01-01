@@ -1,8 +1,8 @@
 // Frecency: how much and how lately something was used, as one number. It's the sum of the uses in the record (uses.ts), each
 // worth 1 when it happens and half as much every 7 days. So time alone never changes which of two is higher.
 //
-// At most one use an hour counts for the same thing in the same folder, so a project can have one in each of its worktrees.
-// That's checked here, as the record has every arrival, whoever recorded it.
+// At most one use an hour counts for the same thing in the same folder, so a project can have one in each of its worktrees. For
+// a layout, it's one in all folders. That's checked here, as the record has every arrival, whoever recorded it.
 import type { Origin } from "../types.ts"
 import type { Launch, Use } from "./uses.ts"
 
@@ -16,12 +16,15 @@ export interface Frecency {
   session(sessionId: string): number
   /** The uses of all sessions that were started from there, in all folders. */
   origin(origin: Origin): number
+  /** The uses for which the layout was chosen, in any folder. Those of projects and replayed launches aren't its own. */
+  layout(presetId: string): number
 }
 
 const originKey = (origin: Origin): string => JSON.stringify(origin.kind === "project"
   ? [origin.project_id] : [origin.preset_id, origin.source_dir, origin.base_name])
 /** What a launch is counted under: where it was started from, and its folder. */
 const launchKey = ({ origin, root }: Launch): string => JSON.stringify([root, originKey(origin)])
+const layoutKey = (presetId: string): string => `layout:${presetId}`
 
 /**
  * The frecency of everything in the record, at the time `now` in Unix seconds. `launches` is what the launch history knows of
@@ -42,17 +45,22 @@ export function sumUses(uses: Use[], launches: Record<string, Launch>, now: numb
   // The oldest first, so that the same uses always add up to the same number. That's also why an origin's uses are added up
   // one by one, and not by folder.
   for (const { time, sessionId, launch = launchOf(sessionId), presetId } of uses.slice().sort((a, b) => a.time - b.time)) {
-    if (presetId !== undefined) continue // the layout's own
+    if (presetId !== undefined) {
+      count(layoutKey(presetId), time)
+      continue
+    }
     count(sessionId, time)
     if (launch === undefined || !count(launchKey(launch), time)) continue
     const key = originKey(launch.origin)
     origins.set(key, (origins.get(key) ?? 0) + worth(time))
   }
+  const sum = (key: string): number => counted.get(key)?.sum ?? 0
   return {
     session(sessionId) {
       const launch = launchOf(sessionId)
-      return counted.get(launch === undefined ? sessionId : launchKey(launch))?.sum ?? 0
+      return sum(launch === undefined ? sessionId : launchKey(launch))
     },
     origin: (origin) => origins.get(originKey(origin)) ?? 0,
+    layout: (presetId) => sum(layoutKey(presetId)),
   }
 }

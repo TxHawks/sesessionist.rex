@@ -24,6 +24,8 @@ export type LaunchRequest = {
       sourceDir: string
       /** The base name as typed. The launch validates it; a refusal's Back returns to the field. */
       baseName: string
+      /** The user chose the layout for this launch, so arriving in the session is a use of it. A replay's was chosen earlier. */
+      layoutChosen: boolean
       /** The draft created this directory, with this identity. Launch only in that very directory. */
       created?: DirIdentity
       /** Clone repo: the repository that sourceDir must still hold, as `owner/repo`. */

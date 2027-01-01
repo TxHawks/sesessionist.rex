@@ -6,6 +6,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { test } from "node:test"
 import { fileURLToPath } from "node:url"
+import { readUses } from "../../src/state/uses.ts"
 import type { Origin } from "../../src/types.ts"
 import { HOST_SESSION, RETURN_BLOCK, SESSIONS, until } from "../support/fixture.ts"
 import { writeProgram } from "../support/stand-in.ts"
@@ -43,7 +44,7 @@ test("a project launch creates the whole layout at once, records it, and hands o
 })
 
 test("Edit MRU replays an ad hoc launch from its saved inputs", async (t) => {
-  const { fx, open, writeState, readState, target } = launcher(t)
+  const { fx, open, stateFile, writeState, readState, target } = launcher(t)
   const source = fx.path("home/one off")
   fs.mkdirSync(source)
   const origin: Origin = { kind: "adhoc", preset_id: "dev", source_dir: source, base_name: "Review" }
@@ -63,6 +64,7 @@ test("Edit MRU replays an ad hoc launch from its saved inputs", async (t) => {
   assert.equal(await app.waitExit(), 0)
   assert.equal(target().label, "Review")
   assert.deepEqual(readState().entries, [origin, atlas])
+  assert.deepEqual(readUses(stateFile).uses.map(({ presetId }) => presetId), [undefined, undefined], "no use of the layout")
 })
 
 // ---- Before the request -----------------------------------------------------------
@@ -151,7 +153,7 @@ test("a refused launch keeps the directory made for it, and Retry takes no other
 })
 
 test("a directory made for a launch is still named when the handoff is refused", async (t) => {
-  const { fx, createSource, requests, readState, target } = launcher(t)
+  const { fx, createSource, requests, stateFile, readState, target } = launcher(t)
   const source = fx.path("home/new project")
   const app = await createSource(source)
   fx.setFlag("deny-focus")
@@ -166,6 +168,7 @@ test("a directory made for a launch is still named when the handoff is refused",
   const [{ layout }] = target().request!.initial_windows as [{ layout: { split: { before: { block: { options: object } } } } }]
   assert.deepEqual([target().label, layout.split.before.block.options], ["new project", { cwd: source }])
   assert.deepEqual(readState().entries, [{ kind: "adhoc", preset_id: "dev", source_dir: source, base_name: "new project" }])
+  assert.deepEqual(readUses(stateFile).uses.map(({ presetId }) => presetId), ["dev", undefined, undefined], "one use of the layout")
 })
 
 // ---- The pending or failed request --------------------------------------------------

@@ -7864,7 +7864,7 @@ function attemptedRoot({ root }, preset2, home) {
   const base = preset2.base_dir ?? home;
   return base.endsWith("/") ? base + root : `${base}/${root}`;
 }
-function presetRows({ definitions, fs: fs5 }) {
+function presetRows({ definitions, fs: fs5, frecency }) {
   const { presets } = definitions;
   return sortedBy(Object.keys(presets), (id) => presets[id].label ?? id).map((id) => {
     const preset2 = presets[id];
@@ -7876,7 +7876,8 @@ function presetRows({ definitions, fs: fs5 }) {
       action: "Create a new session",
       presetId: id,
       id: sanitize(id),
-      selection: { kind: "preset", preset_id: id }
+      selection: { kind: "preset", preset_id: id },
+      frecency: frecency.layout(id)
     };
     if (preset2.base_dir !== void 0) {
       row.path = sanitize(preset2.base_dir);
@@ -9329,6 +9330,7 @@ var HOUR = 60 * 60;
 var HALF_LIFE = 7 * 24 * HOUR;
 var originKey = (origin) => JSON.stringify(origin.kind === "project" ? [origin.project_id] : [origin.preset_id, origin.source_dir, origin.base_name]);
 var launchKey = ({ origin, root }) => JSON.stringify([root, originKey(origin)]);
+var layoutKey = (presetId) => `layout:${presetId}`;
 function sumUses(uses, launches, now) {
   const launchOf = (sessionId) => Object.hasOwn(launches, sessionId) ? launches[sessionId] : void 0;
   const counted = /* @__PURE__ */ new Map();
@@ -9341,18 +9343,23 @@ function sumUses(uses, launches, now) {
     return true;
   };
   for (const { time, sessionId, launch: launch2 = launchOf(sessionId), presetId } of uses.slice().sort((a, b) => a.time - b.time)) {
-    if (presetId !== void 0) continue;
+    if (presetId !== void 0) {
+      count2(layoutKey(presetId), time);
+      continue;
+    }
     count2(sessionId, time);
     if (launch2 === void 0 || !count2(launchKey(launch2), time)) continue;
     const key2 = originKey(launch2.origin);
     origins.set(key2, (origins.get(key2) ?? 0) + worth(time));
   }
+  const sum = (key2) => counted.get(key2)?.sum ?? 0;
   return {
     session(sessionId) {
       const launch2 = launchOf(sessionId);
-      return counted.get(launch2 === void 0 ? sessionId : launchKey(launch2))?.sum ?? 0;
+      return sum(launch2 === void 0 ? sessionId : launchKey(launch2));
     },
-    origin: (origin) => origins.get(originKey(origin)) ?? 0
+    origin: (origin) => origins.get(originKey(origin)) ?? 0,
+    layout: (presetId) => sum(layoutKey(presetId))
   };
 }
 
@@ -12471,6 +12478,7 @@ async function enterName(app, draft, sourceDir, presetId) {
       presetId,
       sourceDir,
       baseName: query2,
+      layoutChosen: true,
       asked,
       ...created && { created }
     });
@@ -14628,7 +14636,7 @@ async function chooseFolder2(app, { address, presetId, baseName }, { state, made
       made.add(chosen.path);
       const { source, cloned } = opened;
       const heading = `Couldn't launch from ${displayPath(source)} with layout ${presetId}.`;
-      const launch2 = { kind: "adhoc", heading, presetId, sourceDir: source, baseName };
+      const launch2 = { kind: "adhoc", heading, presetId, sourceDir: source, baseName, layoutChosen: true };
       if (!cloned) {
         await app.hooks.launch(app, { ...launch2, repository });
         continue;
@@ -15322,9 +15330,9 @@ function resolveDraft({ definitions: { presets, projects }, home }, request, pin
     if (!Object.hasOwn(presets, presetId2)) throw new Refusal(`Project ${projectId} uses a missing layout: ${presetId2}`);
     const root = projectRoot(project2, presets[presetId2], home);
     if (!root.ok) throw new Refusal(root.reason);
-    return { presetId: presetId2, baseName, source: root.path, origin: { kind: "project", project_id: projectId } };
+    return { presetId: presetId2, baseName, source: root.path, origin: { kind: "project", project_id: projectId }, layoutChosen: false };
   }
-  const { presetId, sourceDir } = request;
+  const { presetId, sourceDir, layoutChosen } = request;
   const name = validateName(request.baseName);
   if (!name.ok) throw new Refusal(name.reason);
   if (!Object.hasOwn(presets, presetId)) throw new Refusal(`Unknown layout: ${presetId}`);
@@ -15336,7 +15344,8 @@ function resolveDraft({ definitions: { presets, projects }, home }, request, pin
     presetId,
     baseName: name.value,
     source: source.path,
-    origin: { kind: "adhoc", preset_id: presetId, source_dir: sourceDir, base_name: name.value }
+    origin: { kind: "adhoc", preset_id: presetId, source_dir: sourceDir, base_name: name.value },
+    layoutChosen
   };
 }
 async function launchTarget({ source, baseName }, request, chosen, signal) {
@@ -15394,7 +15403,7 @@ async function unlessAborted(work, signal) {
   }
 }
 var errorText2 = (error) => error instanceof Error ? error.message : String(error);
-async function handOff(app, { draft: { presetId, origin }, root, session, leftovers }, directory) {
+async function handOff(app, { draft: { presetId, origin, layoutChosen }, root, session, leftovers }, directory) {
   const { session_id: id, first_block: block, saved } = session;
   const at = displayPath(root);
   const created = `Session created (${id} at ${at})`;
@@ -15420,7 +15429,7 @@ async function handOff(app, { draft: { presetId, origin }, root, session, leftov
   if (block === void 0) return app.fail([`${created}; no first pane ID returned for focus.`, ...warning]);
   app.releaseFocus();
   await handOffStep(app, { step: "focus", args: focusArgs(id, block), id, created, warning });
-  const arrival = { sessionId: id, launch: { origin, root } };
+  const arrival = { sessionId: id, launch: { origin, root }, ...layoutChosen && { presetId } };
   await handOffStep(app, { step: "switch", args: switchArgs(id), arrival, id, created, warning });
   if (warning.length > saidBefore) retain = true;
   return completeHandoff(app, id, retain ? [...warning, `Focus and app-switch requests accepted for ${id} at ${at}.`] : []);
@@ -15625,7 +15634,7 @@ function createController(context, options = {}) {
       case "adhoc": {
         const { preset_id: presetId, source_dir: sourceDir, base_name: baseName } = selection.origin;
         const heading = `Couldn't replay ${baseName} from ${displayPath(sourceDir)} with layout ${presetId}.`;
-        return app.hooks.launch(app, { kind: "adhoc", presetId, sourceDir, baseName, heading });
+        return app.hooks.launch(app, { kind: "adhoc", presetId, sourceDir, baseName, layoutChosen: false, heading });
       }
       case "unavailable":
         return app.error([`Unavailable: ${selection.name}: ${selection.reason}`], ["back"]);

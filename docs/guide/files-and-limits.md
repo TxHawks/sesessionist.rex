@@ -90,20 +90,22 @@ can delete it then, too.
 ## Record of uses
 
 `uses`, beside the history file, says where you've been. It decides the order of the running sessions
-and, [with a filter](screens-and-keys.md#how-much-something-was-used), also that of projects and
-launches. **It has times and folders:**
+and, [with a filter](screens-and-keys.md#how-much-something-was-used), also that of projects,
+layouts and launches. **It has times and folders:**
 
 - the IDs of the last 100 sessions that
   [counted as used](screens-and-keys.md#when-a-session-counts-as-used), the last one first
 - each use, with its time and the session's ID. If the launcher started the session, its folder is
   there, too, and the project, or the layout, folder and name that you chose
+- each use of a [layout](screens-and-keys.md#when-a-layout-counts-as-used), with its time, the layout's
+  ID and the session's
 
 Uses older than 90 days are removed when the next one is recorded. Removing or clearing launches
 leaves this file alone.
 
 The launcher makes the file when it opens and there's none. Each session in the history file then has
-one use, when it was created, and the order comes from `recent-sessions`, where earlier versions kept
-it. That file is deleted.
+one use, when it was created, but layouts have none. The order comes from `recent-sessions`, where
+earlier versions kept it. That file is deleted.
 
 If the record can't be read, running sessions are listed by name, matches of a filter are ordered as if
 you had never used anything, and the key for the last session has nowhere to go. If it can't be saved,

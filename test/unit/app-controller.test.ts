@@ -171,8 +171,8 @@ test("the running sessions are in the order of their last use, which breaks the 
 })
 
 /** A line of the record: a use some hours ago, with what it counts for if that's known. */
-const useLine = (hours: number, sessionId: string, launch?: { origin: Origin; root: string }) =>
-  `${Math.floor(Date.now() / 1000) - hours * 3600}\t${sessionId}${launch ? `\t${JSON.stringify(launch)}` : ""}\n`
+const useLine = (hours: number, sessionId: string, what?: { origin: Origin; root: string } | { preset_id: string }) =>
+  `${Math.floor(Date.now() / 1000) - hours * 3600}\t${sessionId}${what ? `\t${JSON.stringify(what)}` : ""}\n`
 
 test("with a filter, the running sessions that are used most and most recently come first, after a whole name", async (t) => {
   const { context, at, setSessions, writeState } = scratch(t)
@@ -263,6 +263,24 @@ test("with a filter, projects and recent launches are ordered by all their uses,
   press("ctrl+r")
   await until(() => rows().length === 6, "home with the launches again")
   assert.deepEqual(rows(), filtered)
+})
+
+test("with a filter, a layout's place among the other rows depends on how much and how lately it was chosen", async (t) => {
+  const { context, at, setSessions } = scratch(t)
+  setSessions([HOST, "alpha"], ["session:once", "bet once"], ["session:never", "bet never"])
+  context.definitions.presets = Object.fromEntries(["busy", "calm", "idle"].map((id) => [id, { label: `Bet ${id}`, tabs: TABS }]))
+  const launched = (preset_id: string) => ({ origin: adhoc(preset_id, "/code/notes", "notes"), root: "/code/notes" })
+  writeFileSync(at("state/uses"), `${HOST}\n` + [
+    useLine(1, "session:ended", { preset_id: "calm" }), useLine(2, "session:once"), useLine(20, "session:b", { preset_id: "busy" }),
+    useLine(20, "session:b", launched("busy")), useLine(30, "session:a", { preset_id: "busy" }),
+    useLine(40, "session:a", launched("idle")), useLine(50, "session:a", launched("idle")), // replays, or from before the upgrade
+  ].join(""))
+  const { app, waitFor, screen } = launch(context)
+  const rows = () => listed(screen()).map((row) => row.replace(/ {2,}.*/, "")).filter((row) => /^bet/i.test(row))
+  await waitFor("Bet busy")
+  assert.deepEqual(rows(), ["bet never", "bet once", "Bet busy", "Bet calm", "Bet idle"])
+  app.type("bet")
+  assert.deepEqual(rows(), ["Bet busy", "Bet calm", "bet once", "bet never", "Bet idle"])
 })
 
 test("flipping between two sessions changes their order each time, but only without a filter", async (t) => {
@@ -423,7 +441,7 @@ test("Enter hands each kind of row to its feature, with literal values", async (
     ["switchToRunning", { sessionId: "session:2" }],
     ["launch", { kind: "project", projectId: "atlas", heading: "Couldn't launch project atlas." }],
     // The heading is for display, so the path's tab is spelled out there, and only there.
-    ["launch", { kind: "adhoc", presetId: "dev", sourceDir: odd, baseName: "One off",
+    ["launch", { kind: "adhoc", presetId: "dev", sourceDir: odd, baseName: "One off", layoutChosen: false,
       heading: `Couldn't replay One off from '${at("tab")}\\there' with layout dev.` }],
     ["startClone", undefined],
   ])
@@ -671,7 +689,7 @@ test("Enter replays an entry and Back returns to Edit MRU; an unavailable one ex
   await settle()
   assert.deepEqual(requests, [
     ["launch", { kind: "project", projectId: "atlas", heading: "Couldn't launch project atlas." }],
-    ["launch", { kind: "adhoc", presetId: "dev", sourceDir: at("src"), baseName: "twins",
+    ["launch", { kind: "adhoc", presetId: "dev", sourceDir: at("src"), baseName: "twins", layoutChosen: false,
       heading: `Couldn't replay twins from ${at("src")} with layout dev.` }],
   ])
   press("down", "enter")

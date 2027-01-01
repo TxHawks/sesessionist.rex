@@ -90,6 +90,15 @@ test("the use of a layout isn't one of the session that it was chosen for", () =
   assert.equal(sumUses([{ time: NOW, sessionId: "s:a", presetId: "dev" }], { "s:a": atlas }, NOW).session("s:a"), 0)
 })
 
+test("a layout has the uses for which it was chosen, whatever the session and folder, at most one an hour, and they fade as well", () => {
+  const chosen = (presetId: string, sessionId: string, age: number): Use => ({ time: NOW - age, sessionId, presetId })
+  const { layout: of } = sumUses([
+    chosen("dev", "s:a", 0), ...uses("s:a", 0), ...uses("dev", DAY), { ...uses("s:b", 2 * DAY)[0]!, launch: notes },
+    chosen("dev", "s:c", 7 * DAY), chosen("docs", "s:d", 7 * DAY + 10 * MINUTE), chosen("dev", "s:b", 7 * DAY + 30 * MINUTE),
+  ], {}, NOW)
+  assert.deepEqual(["dev", "docs", "plain", "toString"].map((id) => of(id).toFixed(2)), ["1.50", "0.50", "0.00", "0.00"])
+})
+
 test("time alone changes no order, not even where uses are as good as equal", () => {
   const recorded = [
     ...uses("s:a", 0, 30 * DAY), ...uses("s:b", 2 * DAY, 3 * DAY), ...uses("s:c", DAY, 100 * DAY), ...uses("s:d", 100 * DAY, DAY),

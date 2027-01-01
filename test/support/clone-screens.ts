@@ -174,4 +174,4 @@ exec "$real_git" "$@"`)
 
 /** What the draft came to, as the launch is asked for it. */
 export const request = (sourceDir: string, baseName: string, presetId = "code") =>
-  ({ kind: "adhoc", heading: `Couldn't launch from ${sourceDir} with layout ${presetId}.`, presetId, sourceDir, baseName })
+  ({ kind: "adhoc", heading: `Couldn't launch from ${sourceDir} with layout ${presetId}.`, presetId, sourceDir, baseName, layoutChosen: true })

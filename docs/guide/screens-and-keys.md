@@ -60,7 +60,7 @@ type, literally and in order:
 The matches are in this order:
 
 1. The row whose whole name you typed
-2. Running sessions, projects and recent launches that you've used, first those that you
+2. Those that you've used, whatever their group, first those that you
    [use most and most recently](#how-much-something-was-used)
 3. Those where each part that you typed is at the start of a word
 4. The others
@@ -174,6 +174,18 @@ doesn't count, and neither does opening the launcher again where you last arrive
 Sessions that haven't been used in any of these ways are at the end, by name. What the launcher records
 about all this is in [Files and limits](files-and-limits.md#record-of-uses).
 
+### When a layout counts as used
+
+A layout counts as used when you arrive in a new session that you chose it for, along with a folder:
+
+- on home, where you choose the folder after it
+- in the [list of layouts](new-sessions.md#layout), after the folder
+- for a [clone](new-sessions.md#clone-from-github)
+
+Launching a project or a recent launch doesn't count for its layout, and neither does launching again
+from the history. It doesn't count either if Rex didn't accept the switch to the new session, or if
+what you chose led to a session that already ran.
+
 ### How much something was used
 
 With a filter, the order on home and in the history depends on all [uses](#when-a-session-counts-as-used),
@@ -186,13 +198,15 @@ use nothing for a while, the order stays as it was.
 | Running session | Its own, and those of earlier ones that were started from the same project, or with the same layout, folder and name, in the same folder. So each worktree has its own |
 | Running session that the launcher didn't start | Only its own |
 | Project | Those of all its sessions, in all its worktrees |
+| Layout | Those [that you chose it for](#when-a-layout-counts-as-used), in any folder |
 | Recent launch | Those of all sessions that were started with the same layout, folder and name, in all worktrees of that folder |
 
 - **Uses outlive the session and the launch's entry in the history.** So removing or clearing launches
   doesn't change how anything ranks.
 - **At most one use an hour counts** in each folder, so flipping between two sessions doesn't lift them
   over the others. Without a filter, each switch changes their order all the same. If you use two
-  worktrees of a project in the same hour, both count for the project.
+  worktrees of a project in the same hour, both count for the project. For a layout, it's one an hour
+  in all folders together.
 
 ### Rows that home hides
 

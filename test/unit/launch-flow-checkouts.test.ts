@@ -6,8 +6,10 @@ import { basename, join } from "node:path"
 import { test } from "node:test"
 import type { WorktreeChoice, WorktreeRequest } from "../../src/app/hooks/worktree.ts"
 import { withCreationLock } from "../../src/launch/lock.ts"
+import { switchToRunning } from "../../src/switch/flow.ts"
 import { destinationSnapshot, directoryIdentity } from "../../src/worktrees/discover.ts"
 import type { Destination } from "../../src/worktrees/discover.ts"
+import { SESSIONS } from "../support/fixture.ts"
 import { CREATED, scratch, launched } from "../support/launch-flow.ts"
 
 const checkout = (destinations: Destination[], leaf: string): WorktreeChoice =>
@@ -32,6 +34,15 @@ test("a source with checkouts is launched in the chosen one, under its name, and
   assert.deepEqual(readState().entries, [{ kind: "adhoc", preset_id: "dev", source_dir: source, base_name: "One off" }])
   assert.equal(readState().sessions[CREATED]!.root, git.path("trees/next/apps/cli"))
   assert.equal(fx.selected(), CREATED)
+})
+
+test("a checkout that a running session uses leads to that session, which has a use, but the layout has none", async (t) => {
+  const { fx, git, run, adhoc, creations, uses } = scratch(t)
+  git.addCheckout(git.bareContainer("atlas"), "review", "review")
+  const sessionId = SESSIONS[3]!.session_id
+  const { ending } = await run(adhoc(git.path("atlas")), [], (_asked, app) => switchToRunning(app, { sessionId }))
+  assert.deepEqual([ending, creations(), fx.selected()], [launched, [], sessionId])
+  assert.deepEqual(uses(), [{ sessionId }])
 })
 
 test("Back in the chooser leaves the launch, with nothing created; a click on a step of the draft leads to that", async (t) => {

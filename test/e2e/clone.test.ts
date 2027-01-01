@@ -6,6 +6,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"
 import { test } from "node:test"
+import { readUses } from "../../src/state/uses.ts"
 import type { Definitions, Origin, StateDoc } from "../../src/types.ts"
 import { CLIENT, HOST_SESSION, RETURN_BLOCK, SESSIONS, createFixture } from "../support/fixture.ts"
 import { ScratchGit, isRunning, waitFor as until } from "../support/git-fixture.ts"
@@ -88,7 +89,7 @@ const flat = (lines: string[]) => lines.map((line) => line.trim()).filter(Boolea
 const says = (what: string) => (lines: string[]) => flat(lines).includes(what)
 
 test("a new clone's only branch is launched under the draft's name, with the code preset; history has the draft", async (t) => {
-  const { fx, main, origin, destination, git, toFolder, launched, readState } = launcher(t)
+  const { fx, main, origin, destination, git, stateFile, toFolder, launched, readState } = launcher(t)
   const app = await toFolder({ address: "https://github.com/acme/widget.git", name: "Review" })
   await app.waitFor("Clone into ~/code/widget as Review with Workspace")
   assert.deepEqual(origin.contacts(), [])
@@ -103,6 +104,7 @@ test("a new clone's only branch is launched under the draft's name, with the cod
   assert.deepEqual(origin.contacts(), [SSH, SSH])
   const draft = adhoc("code", destination, "Review")
   assert.deepEqual(readState(), { version: 1, entries: [draft], sessions: { [CREATED]: { root: checkout, preset_id: "code", origin: draft } } })
+  assert.deepEqual(readUses(stateFile).uses.map(({ presetId }) => presetId), ["code", undefined, undefined])
   assert.equal(fx.selected(), CREATED)
 })
 

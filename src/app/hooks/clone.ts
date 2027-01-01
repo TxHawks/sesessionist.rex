@@ -70,7 +70,7 @@ async function chooseFolder(app: AppApi, { address, presetId, baseName }: CloneR
       made.add(chosen.path)
       const { source, cloned } = opened
       const heading = `Couldn't launch from ${displayPath(source)} with layout ${presetId}.`
-      const launch = { kind: "adhoc", heading, presetId, sourceDir: source, baseName } as const
+      const launch = { kind: "adhoc", heading, presetId, sourceDir: source, baseName, layoutChosen: true } as const
       if (!cloned) {
         await app.hooks.launch(app, { ...launch, repository })
         continue

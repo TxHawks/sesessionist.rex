@@ -4,7 +4,7 @@ import assert from "node:assert/strict"
 import { fstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import type { TestContext } from "node:test"
 import { fileURLToPath } from "node:url"
-import type { AppContext } from "../../src/app/api.ts"
+import type { AppApi, AppContext } from "../../src/app/api.ts"
 import { launch } from "../../src/app/hooks/launch.ts"
 import type { LaunchRequest } from "../../src/app/hooks/launch.ts"
 import type { WorktreeChoice, WorktreeRequest } from "../../src/app/hooks/worktree.ts"
@@ -64,7 +64,7 @@ export function scratch(t: TestContext) {
    * the worktree chooser.
    */
   async function run(request: LaunchRequest, answers: (Answer | (() => Answer))[] = [],
-                     choose?: (request: WorktreeRequest) => WorktreeChoice | Back | Promise<WorktreeChoice | Back>,
+                     choose?: (request: WorktreeRequest, app: AppApi) => WorktreeChoice | Back | Promise<WorktreeChoice | Back>,
                      dismissal?: Promise<void>) {
     const made = request.kind === "adhoc" && request.created ? { ...request.created } : undefined
     const assertClosed = () => {
@@ -74,10 +74,10 @@ export function scratch(t: TestContext) {
     const result = await runFeature(context, (app) => launch(app, request), {
       answers, dismissal,
       hooks: {
-        async chooseWorktree(_app, asked) {
+        async chooseWorktree(app, asked) {
           chosen++
           assert.ok(choose, "asked for a worktree")
-          return choose(asked)
+          return choose(asked, app)
         },
       },
       notifyDamage() {
@@ -93,8 +93,9 @@ export function scratch(t: TestContext) {
   return {
     fx, git, work, definitions, context, damage, run,
     atlas: { kind: "project", projectId: "atlas", heading: "Couldn't launch project atlas." } as LaunchRequest,
+    /** What a draft asks for. A replay has `layoutChosen: false`. */
     adhoc: (sourceDir: string, more: object = {}): LaunchRequest =>
-      ({ kind: "adhoc", presetId: "dev", sourceDir, baseName: "One off", heading: "Couldn't launch One off.", ...more }),
+      ({ kind: "adhoc", presetId: "dev", sourceDir, baseName: "One off", layoutChosen: true, heading: "Couldn't launch One off.", ...more }),
     readState: () => JSON.parse(readFileSync(context.state.path, "utf8")) as StateDoc,
     /** The uses recorded so far, the last one first, without their times. */
     uses: () => readUses(context.state.path).uses.map(({ time: _, ...use }) => use),

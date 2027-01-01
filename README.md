@@ -79,10 +79,9 @@ All but the last of these start on **home**, the launcher's first screen. In a l
 and choose with ↑ ↓ and Enter. The line at the bottom says what Enter will do.
 
 A filter finds what you type literally and in order: `web log` finds `web-login`, and `code/r` finds
-`~/code/rex`. On home and in the history, a whole name comes first, then the running sessions, projects
-and recent launches that you use most and most recently. Lists of branches still find scattered
-letters, too, and the folder screen searches in its own way. See
-[Filtering](docs/guide/screens-and-keys.md#filtering).
+`~/code/rex`. On home and in the history, a whole name comes first, then what you use most and most
+recently. Lists of branches still find scattered letters, too, and the folder screen searches in its
+own way. See [Filtering](docs/guide/screens-and-keys.md#filtering).
 
 ### Switch to a running session
 

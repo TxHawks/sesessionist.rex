@@ -132,7 +132,7 @@ async function enterName(app: AppApi, draft: Draft, sourceDir: string, presetId:
     if (key !== "enter") return stepBack(asked, "name", key)
     // The launch checks the name. It returns only to go back: to this field, or to a step that was clicked after it.
     const to = await app.hooks.launch(app, {
-      kind: "adhoc", heading, presetId, sourceDir, baseName: query, asked, ...(created && { created }),
+      kind: "adhoc", heading, presetId, sourceDir, baseName: query, layoutChosen: true, asked, ...(created && { created }),
     })
     if (to !== "back" && to !== "name") return to
   }
