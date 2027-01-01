@@ -89,9 +89,9 @@ can delete it then, too.
 
 ## Record of uses
 
-`uses`, beside the history file, says where you've been. It decides the order of the running sessions,
-[with a filter](screens-and-keys.md#how-much-a-session-was-used) and without. **It has times and
-folders:**
+`uses`, beside the history file, says where you've been. It decides the order of the running sessions
+and, [with a filter](screens-and-keys.md#how-much-something-was-used), also that of projects and
+launches. **It has times and folders:**
 
 - the IDs of the last 100 sessions that
   [counted as used](screens-and-keys.md#when-a-session-counts-as-used), the last one first
@@ -105,9 +105,9 @@ The launcher makes the file when it opens and there's none. Each session in the 
 one use, when it was created, and the order comes from `recent-sessions`, where earlier versions kept
 it. That file is deleted.
 
-If the record can't be read, running sessions are listed by name, with a filter they're ordered as if
-you had never used them, and the key for the last session has nowhere to go. If it can't be saved, it
-stays as it was. Neither is reported, and you can launch and switch as usual. Two saves at the same
+If the record can't be read, running sessions are listed by name, matches of a filter are ordered as if
+you had never used anything, and the key for the last session has nowhere to go. If it can't be saved,
+it stays as it was. Neither is reported, and you can launch and switch as usual. Two saves at the same
 moment aren't merged: the last one wins.
 
 **You can delete the file at any time,** as well as any `uses.tmp-*` once

@@ -13,7 +13,7 @@ import { displayPath, projectRoot, unchangedDirectory } from "../launch/paths.ts
 import { listSessions, runRex } from "../rex/client.ts"
 import { readState, saveOp } from "../state/document.ts"
 import type { StateOp } from "../state/document.ts"
-import { sessionFrecency } from "../state/frecency.ts"
+import { sumUses } from "../state/frecency.ts"
 import { readUses, recordArrivals } from "../state/uses.ts"
 import type { Definitions, Project, RunningSession, StateRead } from "../types.ts"
 import { confirmClear, createHistory } from "../ui/history.ts"
@@ -282,7 +282,7 @@ function stateWarning({ status, path }: StateRead): string[] {
 async function loadCatalog(definitions: Definitions, running: RunningSession[], state: StateRead,
                            { home, hostSession, state: { path } }: AppContext): Promise<{ home: Row[]; history: Row[] }> {
   const { order: recent, uses } = readUses(path)
-  const frecency = sessionFrecency(uses, state.doc.sessions, Date.now() / 1000)
+  const frecency = sumUses(uses, state.doc.sessions, Date.now() / 1000)
   const roots = new Map<Project, string>() // each usable project's
   const fs: FsProbe = {
     projectRoot(project, preset) {

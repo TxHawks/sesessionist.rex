@@ -56,7 +56,7 @@ function input(setup: Setup, asked: string[] = []): CatalogInput {
     sessions: (setup.running ?? []).map(([session_id, label]) => ({ session_id, label })),
     hostSessionId: HOST,
     recent: setup.recent ?? [],
-    frecency: () => 0,
+    frecency: { session: () => 0, origin: () => 0 },
     state: { version: 1, entries: setup.entries ?? [], sessions: setup.known ?? {} },
     home: HOME,
     fs,
@@ -163,7 +163,7 @@ test("a project row has its resolved root, and its session's name", () => {
   assert.deepEqual(row, {
     key: "project:atlas", category: "project", name: "atlas",
     id: "atlas", path: "/real/atlas", presetId: "dev", session: "Atlas",
-    folder: "/real/atlas", worktree: { source: "/real/atlas" }, selection: { kind: "project", project_id: "atlas" },
+    folder: "/real/atlas", worktree: { source: "/real/atlas" }, selection: { kind: "project", project_id: "atlas" }, frecency: 0,
   })
 })
 
@@ -262,7 +262,7 @@ test("an ad hoc row has its preset's ID, and none of its own", () => {
   assert.deepEqual(one, {
     key: 'adhoc:["dev","/s/a","one"]', category: "adhoc", name: "one",
     path: "/s/a", presetId: "dev",
-    folder: "/s/a", worktree: { source: "/s/a" }, selection: { kind: "adhoc", origin: labelled },
+    folder: "/s/a", worktree: { source: "/s/a" }, selection: { kind: "adhoc", origin: labelled }, frecency: 0,
   })
   assert.equal(only(rows, "two").presetId, "plain")
 })

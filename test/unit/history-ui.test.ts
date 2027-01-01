@@ -28,7 +28,7 @@ const ENTRIES: Origin[] = [
 function catalog(entries = ENTRIES): Row[] {
   const found = (path: string) => path.endsWith("/gone") ? { ok: false as const, reason: `Directory not found: ${path}` } : { ok: true as const, path }
   return catalogRows({
-    definitions, home: HOME, hostSessionId: "session:host", sessions: [], recent: [], frecency: () => 0,
+    definitions, home: HOME, hostSessionId: "session:host", sessions: [], recent: [], frecency: { session: () => 0, origin: () => 0 },
     state: { version: 1, entries, sessions: {} },
     fs: { projectRoot: ({ root }) => found(`${HOME}/code/${root}`), sourceUsable: found, presetBaseUsable: () => true },
   }).history
