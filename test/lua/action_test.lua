@@ -1,8 +1,9 @@
 -- The Lua actions (lua/sesessionist/init.lua): the launcher, with its ownership
 -- records (libexec/ownership), and the last session, with the order that the
--- launcher keeps too (test/unit/recent.test.ts). Against test/lua/rex_stub.lua:
--- fixture evidence, not native Rex. The ownership helper runs for real, in a
--- scratch TMPDIR, and the order is a real file in a scratch XDG_STATE_HOME.
+-- launcher keeps too (test/unit/recent.test.ts) and the record of uses that
+-- replaces it. Against test/lua/rex_stub.lua: fixture evidence, not native Rex.
+-- The ownership helper runs for real, in a scratch TMPDIR, and the order and the
+-- record are real files in a scratch XDG_STATE_HOME.
 local rex_stub = require("rex_stub")
 
 local TITLE = "SE/SESSION/IST"
@@ -48,6 +49,12 @@ local function contains(text, part)
 	if not tostring(text):find(part, 1, true) then
 		error(("expected %q in %q"):format(part, tostring(text)), 2)
 	end
+end
+
+local function lines_of(path)
+	local lines = {}
+	for line in io.lines(path) do lines[#lines + 1] = line end
+	return lines
 end
 
 local function shell(command)
@@ -652,6 +659,117 @@ test("when Rex can't list the sessions or has no app to ask, nothing is recorded
 	stub.faults = { ["client.queue"] = "no client" }
 	equal(jump(SESSION), "no client")
 	equal(recent(), OTHER)
+end)
+
+-- The last session, with the record of uses --------------------------------------
+
+-- As with_recent, but the state directory has the record of uses, with these
+-- lines. The third result gives its lines now, where a time since this call is
+-- "now", and the fifth those of recent-sessions.
+local function with_uses(lines)
+	local stub, jump, recent, dir = with_recent()
+	local path = dir .. "/uses"
+	local file = assert(io.open(path, "w"))
+	file:write(table.concat(lines, "\n"), "\n")
+	file:close()
+	local start = os.time()
+	local function uses()
+		local found = lines_of(path)
+		for i, line in ipairs(found) do
+			local time = tonumber(line:match("^(%d+)\t"))
+			if time and time >= start and time <= os.time() then found[i] = line:gsub("^%d+", "now") end
+		end
+		return found
+	end
+	return stub, jump, uses, dir, recent
+end
+
+test("the action leaves the record as in the example, which the launcher's tests check, too", function()
+	-- The example is from after the action went from OTHER to SESSION: its fourth
+	-- line is that use. Its times are far ahead, so that they never get too old.
+	local example = lines_of("test/fixtures/uses")
+	equal(#example, 7, "lines")
+	local _, jump, uses = with_uses({ example[2], example[1], example[3], example[5], example[6], example[7] })
+	equal(jump(OTHER), go_to(SESSION))
+	example[4] = example[4]:gsub("^%d+", "now")
+	equal(uses(), example)
+end)
+
+test("with a record, the same key goes back, and each arrival is a use", function()
+	local _, jump, uses, dir = with_uses({ SESSION, "session:ended", OTHER })
+	equal(jump(SESSION), go_to(OTHER))
+	equal(uses(), { OTHER, SESSION, "session:ended", "now\t" .. OTHER })
+	equal(jump(OTHER), go_to(SESSION))
+	equal(uses(), { SESSION, OTHER, "session:ended", "now\t" .. SESSION, "now\t" .. OTHER })
+	equal(output_of("ls " .. rex_stub.quote(dir)), "uses", "files left behind")
+end)
+
+test("leaving a session that isn't the last arrival records its own arrival first", function()
+	local stub, jump, uses = with_uses({ OTHER, SESSION })
+	equal(jump(SESSION), go_to(OTHER))
+	equal(uses(), { OTHER, SESSION, "now\t" .. OTHER, "now\t" .. SESSION }, "recorded earlier")
+	stub.sessions["session:new"] = {}
+	equal(jump("session:new"), go_to(OTHER))
+	equal(uses(), { OTHER, "session:new", SESSION, "now\t" .. OTHER, "now\tsession:new",
+		"now\t" .. OTHER, "now\t" .. SESSION }, "never recorded")
+end)
+
+test("recording drops the uses older than 90 days and the arrivals after the hundredth", function()
+	local day = 24 * 60 * 60
+	local recent = (os.time() - 89 * day) .. '\tsession:1\t{"preset_id":"dev"}'
+	local old = (os.time() - 91 * day) .. '\tsession:1\t{"preset_id":"dev"}'
+	local lines = {}
+	for i = 1, 99 do lines[i] = "session:" .. i end
+	lines[100] = OTHER
+	for _, line in ipairs({ recent, old, "not a time\tsession:1", recent }) do lines[#lines + 1] = line end
+	local _, jump, uses = with_uses(lines)
+	equal(jump(SESSION), go_to(OTHER))
+	local expected = { OTHER, SESSION }
+	for i = 1, 98 do expected[i + 2] = "session:" .. i end
+	for _, line in ipairs({ "now\t" .. OTHER, "now\t" .. SESSION, recent, recent }) do expected[#expected + 1] = line end
+	equal(uses(), expected)
+end)
+
+test("when Rex refuses, or there's nowhere to go, the record doesn't change", function()
+	local old = (os.time() - 91 * 24 * 60 * 60) .. "\t" .. SESSION
+	local lines = { SESSION, "session:ended", old }
+	local _, jump, uses = with_uses(lines)
+	equal(jump(SESSION), NOWHERE)
+	equal(uses(), lines)
+	lines = { OTHER, old }
+	local stub
+	stub, jump, uses = with_uses(lines)
+	stub.faults = { ["session.list"] = "denied" }
+	equal(jump(SESSION), "Couldn't list the running sessions: denied")
+	stub.faults = { ["client.queue"] = "no client" }
+	equal(jump(SESSION), "no client")
+	equal(uses(), lines)
+end)
+
+test("a record that can't be saved doesn't keep the last session from being shown", function()
+	local lines = { OTHER, "1\t" .. OTHER }
+	local _, jump, uses, dir = with_uses(lines)
+	shell("chmod 500 " .. rex_stub.quote(dir))
+	equal(jump(SESSION), go_to(OTHER), "no new file")
+	shell("chmod 700 " .. rex_stub.quote(dir))
+	equal(uses(), lines)
+
+	local rename = os.rename
+	os.rename = function() return nil, "denied" end
+	local result = jump(SESSION)
+	os.rename = rename
+	equal(result, go_to(OTHER), "no rename")
+	equal(uses(), lines)
+	equal(output_of("ls " .. rex_stub.quote(dir)), "uses", "files left behind")
+end)
+
+test("once there's a record, recent-sessions neither counts nor changes", function()
+	local stub, jump, uses, dir, recent = with_uses({ OTHER })
+	stub.sessions["session:outdated"] = {}
+	shell("echo session:outdated > " .. rex_stub.quote(dir .. "/recent-sessions"))
+	equal(jump(SESSION), go_to(OTHER))
+	equal(uses()[1], OTHER)
+	equal(recent(), "session:outdated")
 end)
 
 -- Definitions -----------------------------------------------------------------

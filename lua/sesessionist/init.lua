@@ -237,38 +237,98 @@ end
 
 -- Last session ----------------------------------------------------------------
 
--- The sessions in the order they were last used, one ID per line. The launcher
--- keeps the same file: see src/state/recent.ts, which also has its rules. So
--- this reads and writes it in the same way, and doesn't complain either.
-local RECENT_CAPACITY = 100
+-- Which sessions were used last is in a file beside the launch history, which the
+-- launcher reads and writes, too. It only decides an order, so nothing is reported
+-- if it can't be read or saved, and the switch still happens. Each save replaces
+-- the whole file: of two at the same moment, the last one wins.
+--
+-- The file is `uses`, the record of uses. Its format is described only here, and
+-- test/fixtures/uses is an example that the tests of both sides check. Each line
+-- is one of these, with a tab between its parts:
+--
+--   SESSION             An arrival. The last 100 sessions, each once, the last one
+--                       first. These lines come before the others.
+--   TIME SESSION        A use, the last recorded one first: when it was, in whole
+--   TIME SESSION JSON   Unix seconds, and the session that was arrived in.
+--
+-- So a line with a tab is a use. One that doesn't start with a time is dropped by
+-- the next save, as is a use older than 90 days. JSON says what the use counts for,
+-- without a tab or a line end, which JSON escapes in strings:
+--
+--   {"origin":{...},"root":"/..."}  The session's launch origin and its folder, as
+--                                   in `sessions` of the launch history.
+--   {"preset_id":"..."}             The layout that was chosen for the session. The
+--                                   session's own use is another line.
+--
+-- This action knows only IDs. So its uses have no JSON, and the launcher looks for
+-- the session in the launch history. Others' JSON is carried over unread.
+--
+-- Without a record that can be read, `recent-sessions` counts, which has only the
+-- SESSION lines: see src/state/recent.ts.
+local CAPACITY = 100
+local USES_KEPT = 90 * 24 * 60 * 60
 
-local function recent_path()
+local function state_path(name)
 	local state = os.getenv("XDG_STATE_HOME") or ""
 	if state:sub(1, 1) ~= "/" then state = (os.getenv("HOME") or "") .. "/.local/state" end
-	return state .. "/rex/sesessionist/recent-sessions"
+	return state .. "/rex/sesessionist/" .. name
 end
 
-local function read_recent(path)
-	local ids = {}
+-- The lines of a file that aren't empty, or nil if it can't be read.
+local function read_lines(path)
 	local file = io.open(path, "r")
-	if not file then return ids end
-	for id in (file:read("*a") or ""):gmatch("[^\n]+") do ids[#ids + 1] = id end
+	if not file then return nil end
+	local text = file:read("*a")
 	file:close()
+	if not text then return nil end
+	local lines = {}
+	for line in text:gmatch("[^\n]+") do lines[#lines + 1] = line end
+	return lines
+end
+
+local function save_lines(path, lines)
+	-- A table's address is a name that no other write of this process has now.
+	local temp = path .. ".tmp-" .. tostring(lines):gsub("%W", "")
+	local file = io.open(temp, "w")
+	if not file then return end
+	local written = file:write(table.concat(lines, "\n"), "\n")
+	if not (file:close() and written and os.rename(temp, path)) then os.remove(temp) end
+end
+
+-- The order with the session gone to first and the one left second.
+local function order_after(target, left, order)
+	local ids = { target, left }
+	for _, id in ipairs(order) do
+		if id ~= target and id ~= left and #ids < CAPACITY then ids[#ids + 1] = id end
+	end
 	return ids
 end
 
--- Put the session gone to first and the one left second, before the others.
-local function record_recent(path, target, left, others)
-	local ids = { target, left }
-	for _, id in ipairs(others) do
-		if id ~= target and id ~= left and #ids < RECENT_CAPACITY then ids[#ids + 1] = id end
+-- The record's order of arrivals, and the lines of its uses. Nil if it can't be read.
+local function read_record(path)
+	local lines = read_lines(path)
+	if not lines then return nil end
+	local order, uses = {}, {}
+	for _, line in ipairs(lines) do
+		local kind = line:find("\t", 1, true) and uses or order
+		kind[#kind + 1] = line
 	end
-	-- A table's address is a name that no other write of this process has now.
-	local temp = path .. ".tmp-" .. tostring(ids):gsub("%W", "")
-	local file = io.open(temp, "w")
-	if not file then return end
-	local written = file:write(table.concat(ids, "\n"), "\n")
-	if not (file:close() and written and os.rename(temp, path)) then os.remove(temp) end
+	return order, uses
+end
+
+-- Record the arrival in a session. Leaving one isn't a use, but if the one that's
+-- left isn't the last arrival, the user came there in another way, such as with
+-- Rex's sidebar, and that arrival is recorded first.
+local function record_uses(path, target, left, order, uses)
+	local now = os.time()
+	local lines = order_after(target, left, order)
+	lines[#lines + 1] = now .. "\t" .. target
+	if order[1] ~= left then lines[#lines + 1] = now .. "\t" .. left end
+	for _, use in ipairs(uses) do
+		local time = tonumber(use:match("^(%d+)\t"))
+		if time and time >= now - USES_KEPT then lines[#lines + 1] = use end
+	end
+	save_lines(path, lines)
 end
 
 local function go_to_last(ctx)
@@ -279,12 +339,17 @@ local function go_to_last(ctx)
 	for _, session in ipairs(checked(message, live.sessions, "no session list from Rex")) do
 		running[session.session_id] = true
 	end
-	local path = recent_path()
-	local recent = read_recent(path)
-	for _, id in ipairs(recent) do
+	local record, recent = state_path("uses"), state_path("recent-sessions")
+	local order, uses = read_record(record)
+	if not order then order = read_lines(recent) or {} end
+	for _, id in ipairs(order) do
 		if id ~= current and running[id] then
 			rex.client.queue("session.select", { session_id = id })
-			record_recent(path, id, current, recent)
+			if uses then
+				record_uses(record, id, current, order, uses)
+			else
+				save_lines(recent, order_after(id, current, order))
+			end
 			return
 		end
 	end
