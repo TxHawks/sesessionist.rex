@@ -10,7 +10,7 @@
 // no timestamps.
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
-import { build } from "esbuild-wasm"
+import { build, formatMessages } from "esbuild-wasm"
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url))
 const OUTFILE = "dist/sesessionist.mjs"
@@ -29,7 +29,17 @@ const options = {
   target: "node24",
   charset: "utf8",
   banner: { js: BANNER },
-  logLevel: "warning",
+  // What esbuild prints goes through esbuild-wasm's launcher. If stderr is a file, that calls itself until it crashes: it
+  // takes seconds, and a build that has a warning fails. So report() prints instead.
+  logLevel: "silent",
+}
+
+/** Print esbuild's warnings and errors. */
+async function report({ warnings, errors }) {
+  const color = process.stderr.hasColors?.() ?? false
+  for (const [kind, messages] of [["warning", warnings], ["error", errors]]) {
+    for (const text of await formatMessages(messages, { kind, color })) process.stderr.write(text)
+  }
 }
 
 const args = process.argv.slice(2)
@@ -41,9 +51,11 @@ if (args.some((arg) => arg !== "--check")) {
 
 try {
   if (!check) {
-    await build({ ...options, logLevel: "info" })
+    await report(await build(options))
+    console.log(`Built ${OUTFILE}`)
   } else {
     const result = await build({ ...options, write: false })
+    await report(result)
     if (result.outputFiles.length !== 1) throw new Error(`expected exactly one output file, ${OUTFILE}`)
     const built = result.outputFiles[0]
     let committed
@@ -60,7 +72,7 @@ try {
     console.log(`${OUTFILE} is up to date`)
   }
 } catch (error) {
-  // esbuild has already printed its diagnostics.
-  if (!(error && Array.isArray(error.errors))) console.error(error)
+  if (error && Array.isArray(error.errors)) await report(error)
+  else console.error(error)
   process.exit(1)
 }
