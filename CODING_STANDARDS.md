@@ -25,7 +25,6 @@ What `pnpm run check` can't catch.
 
 ## The interface
 
-- Screens follow `docs/design.md`.
 - On screen, a preset of the definitions is a **layout**. Errors about the definitions themselves say preset, as the
   code, the IDs and the history file do.
 
