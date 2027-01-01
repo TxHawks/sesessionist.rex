@@ -34,18 +34,43 @@ own](startup-command.md#when-it-closes-its-session).
 
 ### Filtering
 
-- The words of a filter, separated by spaces, must all match, in any order.
-- The letters of a word may be apart: `sst` finds `sesessionist`.
-- Capitals, and accents on Latin letters, count only in words where you type them. Lists of branches
-  also find the whole filter in other capitals.
-- All characters are ordinary text. Those with a meaning in fzf's search, `'` `^` `$` `!` `|`,
-  have none here.
+Home and the history search a row's full path, including the part that's shown as `~`, with its name
+(for a project, its ID) as one more folder at the end. If they don't know the path, as for a session
+that you started in another way, they search only the name. They find what has everything that you
+type, literally and in order:
 
-Home and the history search a row's name (for a project, its ID) and its full path, including the
-part that's shown as `~`. They put the best matches first: the whole name, then a part of the
-name, then scattered letters of the name, then the path. Rows that match equally well keep the order
-that they have without a filter. The [folder screen](new-sessions.md#folder) searches in its own way.
-The other lists keep their order.
+| In a filter | Goes to | Finds | Doesn't find |
+|---|---|---|---|
+| A space | Anything later, even in the same word | `web log`: `web-login` | `login-web` |
+| `/` | A folder further down whose name starts with what follows | `mo/bo`: `homo/fo/bo` | `homo/fo/abo` |
+| `/` at the start | Any folder whose name starts with what follows | `/rex`: `rex` | `sesessionist.rex` |
+| `.` | What's right after a later dot in the same name | `ses.rex`: `sesessionist.rex` | `sesessionist-rex` |
+
+- **Without a `/`**, a filter has to end in the row's name or its folder's own name: `code` finds
+  `~/code` and `vscode`, but not everything below `~/code`. `code/` does, and `code/r` finds
+  `~/code/rex`.
+- **A row's name that's the same as its folder's** isn't something later for a space: that's why
+  `web log` doesn't find `login-web` in a folder `login-web`.
+- **A `.` right after a `/`** is the dot that a name starts with, as in `/.config`.
+- **Capitals never count.** Accents on Latin letters count only in a part of the filter that you type
+  with one.
+- **Icons aren't searched**, also those at the start of a name. All other characters are ordinary text,
+  such as `-`, `_`, and those with a meaning in fzf's search: `'` `^` `$` `!` `|`.
+
+The matches are in this order:
+
+1. The row whose whole name you typed
+2. Those where each part that you typed is at the start of a word
+3. The others
+
+On home, matches that are equal in this go by group. Otherwise they keep the order that they have
+without a filter. So a group's heading can be there more than once.
+
+The lists of layouts, worktrees and branches still find scattered letters: `sst` finds `sesessionist`.
+There, the words of a filter, separated by spaces, must all match, in any order. Capitals and accents
+count only in words where you type them, but lists of branches also find the whole filter in other
+capitals. These lists keep their order. The [folder screen](new-sessions.md#folder) searches in its
+own way.
 
 What matched is marked, in the row or, for a path, in the details. A name that's too long for its
 row is cut at the right, even if the match is in the hidden part.

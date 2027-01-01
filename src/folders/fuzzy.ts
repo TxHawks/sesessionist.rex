@@ -2,9 +2,9 @@
 // fzf's extended-search operators (' ^ $ ! |) are ordinary characters here.
 import { endsInWord, lowerCase, withoutAccents } from "../catalog/text.ts"
 
-export interface Term { chars: string[]; caseSensitive: boolean; ignoreAccents: boolean }
+interface Term { chars: string[]; caseSensitive: boolean; ignoreAccents: boolean }
 
-export function parseTerms(query: string): Term[] {
+function parseTerms(query: string): Term[] {
   return query.split(" ").filter((term) => term !== "").map(parseTerm)
 }
 
@@ -22,7 +22,7 @@ function comparable(term: Term, text: string): string {
 }
 
 /** Whether the term's characters occur in `text` in order. */
-export function matches(term: Term, text: string): boolean {
+function matches(term: Term, text: string): boolean {
   let next = 0
   for (const char of comparable(term, text)) {
     if (char === term.chars[next]) next++

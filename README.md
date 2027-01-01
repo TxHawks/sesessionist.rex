@@ -78,6 +78,10 @@ If a step gives another result, see
 All but the last of these start on **home**, the launcher's first screen. In a list, type to filter,
 and choose with ↑ ↓ and Enter. The line at the bottom says what Enter will do.
 
+On home and in the history, a filter finds what you type literally and in order: `web log` finds
+`web-login`, and `code/r` finds `~/code/rex`. The other lists still find scattered letters, too. See
+[Filtering](docs/guide/screens-and-keys.md#filtering).
+
 ### Switch to a running session
 
 Press Tab once to list only running sessions. Type part of the session's name, and press Enter on
@@ -89,7 +93,7 @@ set [a key for it](docs/guide/configuration.md#a-key-for-the-last-session).
 ### Launch a project
 
 [Define the project](docs/guide/configuration.md#projects) first. Then type part of its ID or
-folder path, and press Enter on it. If its folder belongs to a repository
+its folder's name, and press Enter on it. If its folder belongs to a repository
 [set up for worktrees](docs/guide/new-sessions.md#worktree), you choose a worktree before the
 session starts.
 

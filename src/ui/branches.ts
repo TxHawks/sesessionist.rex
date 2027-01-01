@@ -134,8 +134,8 @@ export function createBranchList(app: AppApi, repository: ListedRepository,
 }
 
 /**
- * Where the text is in a branch's name, or undefined if it isn't: its letters in order, as in every list, or all of it in
- * other letters. A capital counts in the first, but `Fix` must find `fix/picker` before it's taken for a new name.
+ * Where the text is in a branch's name, or undefined if it isn't: its letters in order, with others between them, or all of
+ * it in other letters. A capital counts in the first, but `Fix` must find `fix/picker` before it's taken for a new name.
  */
 function matched({ name }: BranchRow, query: string): ReadonlySet<number> | undefined {
   const shown = display(name)

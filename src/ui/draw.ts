@@ -145,7 +145,7 @@ function slice<S extends { text: string }>(line: readonly S[], from: number, to:
   return cut
 }
 
-/** `line` with the characters at `offsets` in its whole text marked as matched (matchPositions in src/folders/fuzzy.ts). */
+/** `line` with the characters at `offsets` in its whole text marked as matched (src/catalog/filter.ts, src/folders/fuzzy.ts). */
 export function markMatches<S extends { text: string; matched?: true }>(
   line: S[], offsets: ReadonlySet<number> = new Set(),
 ): S[] {
