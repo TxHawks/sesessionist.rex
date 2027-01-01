@@ -5,7 +5,10 @@
 #   scripts/build-native.sh ARCHIVE     build it, and pack it for a release with the licences of what it contains
 #
 # `tui build` needs its optional packages (`pnpm install --frozen-lockfile`, without --no-optional), macOS 15 or
-# later, and clang from the Xcode Command Line Tools.
+# later, and clang from the Xcode Command Line Tools. A checkout is otherwise installed without those packages, so copy it
+# to a new `mktemp -d /tmp/…` directory, and install and build there.
+#
+# `pnpm exec tui check src/main.ts` only lists what doesn't compile, and warns of what can differ from Node.
 set -eu
 cd "$(dirname "$0")/.."
 

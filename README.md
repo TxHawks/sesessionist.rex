@@ -175,7 +175,8 @@ it is: after any change in `src/` or to `scripts/build.mjs`, build, and commit b
 with pnpm, as npm leads to a different `dist/`.
 
 Every push to `main` is tested and released with a [native build](docs/guide/configuration.md#native-build)
-by [GitHub Actions](.github/workflows/release.yml). To make one yourself, see [AGENTS.md](AGENTS.md#the-native-build).
+by [GitHub Actions](.github/workflows/release.yml). To make one yourself, see
+[scripts/build-native.sh](scripts/build-native.sh).
 
 No environment variable is required. If `luajit` isn't found, set `LUAJIT` to its path. The launcher
 itself reads [a few others](docs/guide/configuration.md#environment-variables).
@@ -190,8 +191,8 @@ To try your checkout in Rex, give the plugin's entry a `path`, and keep its `opt
 Run `rex config reload` after changing the entry or anything in `lua/`. After a build, it's enough
 to close the launcher and open it again. Amber never updates or builds a `path` plugin.
 
-[AGENTS.md](AGENTS.md) describes the source files, the conventions for code and tests, and the
-limits to keep to while a real Rex is running.
+[CODING_STANDARDS.md](CODING_STANDARDS.md) has the conventions for code and tests, and
+[AGENTS.md](AGENTS.md) the limits for agents while a real Rex is running.
 
 ## License
 
