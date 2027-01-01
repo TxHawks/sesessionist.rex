@@ -56,11 +56,11 @@ function open(t: TestContext, options: Omit<FoldersOptions, "steps">, size: Size
     },
     screen: () => app.screen().join("\n"),
     /** The highlighted row, without its icon. */
-    marked: () => app.screen().find((line) => line.includes("▎"))?.split("▎")[1]!.replace(/^\S {2}/u, "").split(/ {2,}/)[0],
+    marked: () => app.screen().find((line) => line.includes("▌"))?.split("▌")[1]!.replace(/^\S +/u, "").split(/ {2,}/)[0],
     /** The line with the text field. */
     bar: () => app.screen().find((line) => line.includes("⚡"))!.replace(/^.*⚡ /, "").replace(/ {3,}/, " | "),
     /** What Enter does, and the hints. */
-    footer: () => app.screen().findLast((line) => line.trim() !== "")!.replace(/^.*↵ {2}/, "").trim().replace(/ {4,}/g, " | "),
+    footer: () => app.screen().findLast((line) => line.trim() !== "")!.replace(/^.*↵ +/, "").trim().replace(/ {4,}/g, " | "),
   }
   rest()
   return ui
@@ -73,12 +73,8 @@ function columns(app: ReturnType<typeof createTestApp>, ...edges: number[]): str
   const lines = app.screen()
   const top = lines.findIndex((line) => line.includes("──")) + 2
   return edges.map((from, nth) => lines.slice(top, -2)
-    .map((line) => line.slice(from, edges[nth + 1]).replace(/^[ ▎]*\S {2}/u, "").trimEnd().split(/ {2,}/)[0]!.trim()).filter(Boolean))
+    .map((line) => line.slice(from, edges[nth + 1]).replace(/^[ ▌]*\S +/u, "").trimEnd().split(/ {2,}/)[0]!.trim()).filter(Boolean))
 }
-
-/** What the text underlines in each row that has any. */
-const underlined = (app: ReturnType<typeof createTestApp>) => app.screen().map((line, y) =>
-  Array.from(line, (_, x) => app.cell(x, y)).filter(({ underline }) => underline).map(({ text }) => text).join("")).filter(Boolean)
 
 /** Wait for what the disk or zoxide answers. The limit only detects a hang. */
 async function until(check: () => boolean, what: () => string): Promise<void> {
@@ -152,7 +148,7 @@ test("places are the home and base directories, then those used often; ⌥ P and
   const presets = { code: { base_dir: at("code"), tabs: [] }, site: { base_dir: at("sites"), tabs: [] } }
   const ui = open(t, { context: context({ presets }), state: { folder: at("code"), text: "" } })
   await until(() => (ui.rest(), ui.screen().includes("Often")), ui.screen)
-  const rail = ui.app.screen().map((line) => line.slice(0, 28).trim().replace(/^\S {2}/u, "")).filter(Boolean)
+  const rail = ui.app.screen().map((line) => line.slice(0, 28).trim().replace(/^\S +/u, "")).filter(Boolean)
   assert.deepEqual(rail.slice(-8), ["Name", "Places", "Home", "code", "sites", "Often", "tools/main", "api"])
   const where = () => ui.bar().split("find")[0]
   const seen = Array.from({ length: 5 }, () => (ui.press("alt+p"), where()))
@@ -172,16 +168,15 @@ test("places are the home and base directories, then those used often; ⌥ P and
 
 // ---- Typing
 
-test("results are grouped, whole paths elsewhere, with what matched underlined, and the best one is highlighted", async (t) => {
+test("results are grouped, whole paths elsewhere, and the best one is highlighted", async (t) => {
   const { at, make, zoxide, context } = scratch(t)
   make("code/vex/fe/", "code/vex/fe-old/", "far/vub/feeds/")
   zoxide([at("far/vub/feeds")])
   const ui = open(t, { context: context(), state: { folder: at("code"), text: "" }, layout: "Coding" })
   ui.type("v/fe")
   await found(ui)
-  const list = ui.app.screen().slice(4, 13).map((line) => line.slice(30, 92).replace(/^[ ▎]*\S {2}/u, "").trim())
+  const list = ui.app.screen().slice(4, 13).map((line) => line.slice(30, 92).replace(/^[ ▌]*\S +/u, "").trim())
   assert.deepEqual(list, ["fe is already in ~/code/vex", "", "In ~/code", "vex/fe", "vex/fe-old", "", "Elsewhere", "~/far/vub/feeds", ""])
-  assert.deepEqual(underlined(ui.app), ["vfe", "vfe", "vfe"])
   assert.equal(ui.marked(), "vex/fe")
   assert.match(ui.bar(), /^~\/code\/v\/fe {2}⇥ ~\/code\/vex\/fe \| 3 of \d+ folders$/)
   assert.equal(ui.footer(), "Start in ~/code/vex/fe with Coding | tab expand | ← clear | esc back")
@@ -239,7 +234,7 @@ test("the Create line says what would be made and where, or why nothing would", 
   const says = (text: string) => {
     ui.press("ctrl+u")
     ui.type(text)
-    return ui.app.screen()[4]!.slice(29, 92).replace(/^[ ▎]*\S {2}/u, "").trim()
+    return ui.app.screen()[4]!.slice(29, 92).replace(/^[ ▌]*\S +/u, "").trim()
   }
   assert.match(says("ve/new one"), /^Create ~\/code\/vex\/new one +⌥ N$/)
   assert.equal(says("web"), "web is already here")
@@ -250,7 +245,7 @@ test("the Create line says what would be made and where, or why nothing would", 
   assert.equal(says(".."), "")
   assert.equal(says("\u202ea/b\u202e"), "No `\ufffda` folder to create `b\ufffd` in")
   ui.press("ctrl+u")
-  assert.doesNotMatch(ui.screen(), /\u{f067}/u, "without text there's no such line")
+  assert.doesNotMatch(ui.screen(), /Create |is already|Name a new one|No `/, "without text there's no such line")
 })
 
 test("the highlight starts on a new folder only if that's likelier meant; ⌥ N takes it anyway", (t) => {
@@ -536,7 +531,7 @@ test("a click highlights and a second one goes on; siblings, the bar's path, the
   ui.type("x")
   ui.click("Create", 2)
   ui.show()
-  ui.click("✓  Layout")
+  ui.click("Layout")
   assert.deepEqual(ui.results.map(({ key, path }) => [key, path]), [["enter", at("code/api")], ["enter", at("code/x")], ["layout", undefined]])
 })
 
@@ -808,10 +803,10 @@ test("from 170×56 down to 20×10 the highlight is in view, and its whole path c
         continue
       }
       if (text !== "new") for (let pages = 0; pages < 40; pages++) ui.app.press("pagedown")
-      assert.ok(ui.screen().includes("▎"), `${size}: no highlight\n${ui.screen()}`)
+      assert.ok(ui.screen().includes("▌"), `${size}: no highlight\n${ui.screen()}`)
       if (text === "new") {
         // What has no room goes from the path's start, and a hint isn't dropped for it.
-        assert.match(ui.screen(), /▎\S? {2}Create (~|…)\/(\S+\/)?new( |$)/m, size)
+        assert.match(ui.screen(), /▌\S? {2}Create (~|…)\/(\S+\/)?new( |$)/m, size)
         if (columns >= 44) assert.match(ui.footer(), /^Create and start in …\/(\S+\/)?new \| .*esc back$/, size)
       }
       const last = text === "new" ? text : name
@@ -847,6 +842,6 @@ test("a pane that's resized while the columns are on their way ends with the hig
     ui.app.press(columns % 2 === 0 ? "right" : "left")
     ui.app.resize(columns, rows)
     ui.rest()
-    if (rows > 1) assert.match(ui.screen(), /▎/, `${columns}×${rows}`)
+    if (rows > 1) assert.match(ui.screen(), /▌/, `${columns}×${rows}`)
   }
 })

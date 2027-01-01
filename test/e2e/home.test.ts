@@ -47,7 +47,7 @@ const text = (screen: string[]) => screen.map((line) => line.trimEnd()).join("\n
 const shows = (pattern: RegExp) => (screen: string[]) => pattern.test(text(screen))
 
 /** Home's rows in a pane with a rail, without the highlight, the glyphs, the headings and the blank lines. */
-const listed = (screen: string[]) => screen.flatMap((line) => /^.{30}[ ▎][^\s↵⚡] {2}(\S.*)$/u.exec(line.slice(0, 67).trimEnd())?.[1] ?? [])
+const listed = (screen: string[]) => screen.flatMap((line) => /^.{30}[ ▌][^\s↵⚡] +(\S.*)$/u.exec(line.slice(0, 67).trimEnd())?.[1] ?? [])
 /** Wait until exactly these rows are listed, in this order. */
 const lists = (...rows: string[]) => (screen: string[]) => isDeepStrictEqual(listed(screen).map((row) => row.replace(/ {2,}/g, "  ")), rows)
 /** What home's details say. */

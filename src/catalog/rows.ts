@@ -77,12 +77,14 @@ export interface CatalogInput {
 }
 
 // Escapes, because the private-use glyphs are invisible in many editors.
-const GLYPHS: Record<Category, string> = {
-  running: "\u{ebc8}",
-  project: "\u{f0f8d}",
-  preset: "\u{2c96}", // Ⲗ
+export const GLYPHS: Record<Category, string> = {
+  running: "●",
+  project: "\u{f07b}",
+  preset: "\u{f009}",
   adhoc: "\u{f017}",
 }
+/** Of a row that can't be launched, in any category. */
+const UNAVAILABLE = "○"
 
 /**
  * Home and Edit MRU with no query, from one pass over the file system, so that both show the same snapshot. Home has the
@@ -249,6 +251,7 @@ function launchRow(fields: {
   if (fields.id !== undefined) row.id = sanitize(fields.id)
   if (fields.reason !== undefined) {
     const reason = sanitize(fields.reason)
+    row.glyph = UNAVAILABLE
     row.mark = true
     row.unavailable = reason
     row.selection = { kind: "unavailable", name, reason }

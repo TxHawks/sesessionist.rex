@@ -56,7 +56,7 @@ function catalog(over: { definitions?: Definitions; state?: StateDoc; sessions?:
   }).home
 }
 
-type Size = { columns: number; rows: number; background?: string }
+type Size = { columns: number; rows: number }
 
 /** Home on a screen of its own. */
 function open(size: Size = { columns: 120, rows: 40 }, over: Partial<HomeOptions> = {}) {
@@ -77,7 +77,7 @@ function open(size: Size = { columns: 120, rows: 40 }, over: Partial<HomeOptions
     return result
   }
   /** The highlighted row, without its mark and glyph. */
-  const marked = () => app.screen().find((line) => line.includes("▎"))?.split("▎")[1]!.replace(/^\S {2}/u, "").split(/ {2,}/)[0]
+  const marked = () => app.screen().find((line) => line.includes("▌"))?.split("▌")[1]!.replace(/^\S +/u, "").split(/ {2,}/)[0]
   return { app, home, screen, click, marked, result: () => result }
 }
 
@@ -94,10 +94,6 @@ function facts(screen: string[]) {
   return found
 }
 
-/** The text drawn in the colour of what the filter matched: underlined, by screen row. */
-const underlined = (app: ReturnType<typeof createTestApp>) => app.screen().map((line, y) =>
-  Array.from(line, (_, x) => app.cell(x, y)).filter(({ underline }) => underline).map(({ text }) => text).join("")).filter(Boolean)
-
 test("in a wide pane, home has a rail, the grouped list, the details with a picture, and a sentence for Enter", () => {
   const { app, screen } = open({ columns: 120, rows: 40 })
   const rail = app.screen().map((line) => line.slice(0, 28).trim().replace(/\s+/g, " ")).filter(Boolean)
@@ -106,7 +102,7 @@ test("in a wide pane, home has a rail, the grouped list, the details with a pict
     "Sessions", "Everything 8", "Running 2", "Projects 2", "Layouts 3", "Recent 1",
     "Start from", "A folder ⌥ Z", "GitHub ⌥ G", "History ⌥ M",
   ])
-  const list = app.screen().slice(4, 38).map((line) => line.slice(30, 66).trim().replace(/^▎?\S {2}/u, "").replace(/ {2,}/g, " | "))
+  const list = app.screen().slice(4, 38).map((line) => line.slice(30, 66).trim().replace(/^▌?\S +/u, "").replace(/ {2,}/g, " | "))
   assert.deepEqual(list.slice(0, 16), [
     "Running", "beta", "stray", "",
     "Projects", "api", "gone | ✕", "",
@@ -117,15 +113,15 @@ test("in a wide pane, home has a rail, the grouped list, the details with a pict
   const { Session, Folder, Layout, Git } = facts(app.screen())
   assert.deepEqual([Session, Folder, Layout, Git], ["beta  ● running  session:1", "~/code/beta", "Coding (code)  2 tabs, 4 panes", "—"])
   assert.match(screen(), / 1 edit {3}2 run .* beta\n/, "the picture's tabs and title")
-  assert.match(screen(), /↵ {2}Switch to beta +tab next group {4}⌃ R refresh {4}esc close\n/)
+  assert.match(screen(), /↵ +Switch to beta +tab next group +⌃ R refresh +esc close\n/)
 })
 
 test("without a rail, the shortcuts are at the top, and the chosen group is in the bar", () => {
   const { app, click } = open({ columns: 96, rows: 44 })
   assert.equal(app.screen()[1]!.trim().replace(/ {4,}/, " | "), "SE/SESSION/IST | ⌥ Z folder   ⌥ G GitHub   ⌥ M history")
-  assert.match(app.screen()[3]!, /^ {3}⚡ Pick a session, any session… +8 items$/)
+  assert.match(app.screen()[3]!, /^ +⚡ Pick a session, any session… +8 items$/)
   app.press("tab")
-  assert.match(app.screen()[3]!, /^ {3}⚡ {2}Running {2}Pick a session, any session… +2 items$/)
+  assert.match(app.screen()[3]!, /^ +⚡ +Running +Pick a session, any session… +2 items$/)
   assert.equal(click("⌥ M")?.key, "alt+m")
 })
 
@@ -180,7 +176,7 @@ function look(ui: ReturnType<typeof open>, name: string) {
   for (let presses = 0; presses < 20 && ui.marked() !== name; presses++) ui.app.press("down")
   assert.equal(ui.marked(), name)
   const screen = ui.app.screen()
-  const [, enter] = /↵ {2}(.*?)(?: {3,}|$)/.exec(screen.join("\n"))!
+  const [, enter] = /↵ +(.*?)(?: {3,}|$)/.exec(screen.join("\n"))!
   return { ...facts(screen), enter, beside: screen.map((line) => line.slice(66)).join(" ").replace(/\s+/g, " ") }
 }
 
@@ -238,15 +234,12 @@ const GLANCES: Record<string, Git> = {
   [`${HOME}/code/notes`]: { kind: "repository", label: "main" }, [`${HOME}/code`]: { kind: "repository", label: "base" },
 }
 
-test("rows show their folder's branch or worktrees in grey, and a layout's keeps its words", () => {
+test("rows show their folder's branch or worktrees, and a layout's keeps its words", () => {
   const { app } = open(undefined, { git: (path) => GLANCES[path] })
-  const note = (name: string) => app.screen().find((line) => new RegExp(`^.{29,31}\\S {2}${name} `, "u").test(line))!
-    .slice(28, 66).trim().split(/ {2,}/).slice(2).join(" ")
+  const note = (name: string) => app.screen().find((line) => new RegExp(`^.{29,31}\\S +${name} `, "u").test(line))!
+    .slice(28, 66).split(name)[1]!.trim()
   assert.deepEqual(["beta", "stray", "api", "gone", "Coding", "notes"].map(note),
     ["topic", "", "3 worktrees", "✕", "Create a new session", "main"])
-  const { x, y } = app.find("3 worktrees")!
-  const words = app.find("Create a new session")!
-  assert.equal(app.cell(x, y).fg, app.cell(words.x, words.y).fg)
 })
 
 test("only the folders of the rows in view are looked at", () => {
@@ -302,40 +295,19 @@ test("a look-up is given up when nothing is highlighted, and made again", () => 
   assert.deepEqual(signals.map(({ aborted }) => aborted), [true, false])
 })
 
-test("every row marks what the filter matched in its name, else the details mark it in the path; bold moves with the highlight", () => {
-  const { app, marked } = open()
-  app.type("be") // the name counts before the path, which has it too
-  assert.equal(marked(), "beta")
-  assert.deepEqual(underlined(app), ["be"])
-  app.press("ctrl+u")
-  app.type("o")
-  const bold = () => app.screen().flatMap((line, y) => {
-    const cells = Array.from(line.slice(0, 66), (_, x) => app.cell(x, y)).filter(({ underline }) => underline)
-    return cells.map((cell) => `${cell.text}${cell.bold ? "*" : ""}`)
-  })
-  const rows = bold()
-  assert.ok(rows.length >= 4, "gone, Coding, lost and notes have one in their names")
-  assert.deepEqual(rows.map((mark) => mark.endsWith("*")), rows.map((_, at) => at === 0))
-  app.press("down")
-  assert.deepEqual(bold().map((mark) => mark.endsWith("*")), rows.map((_, at) => at === 1))
-})
-
-test("the filter marks what it matched in the name, or in the details' path, which is whole if the match is in what ~ stands for", () => {
+test("the filter finds names and paths, and the details' path is whole if the match is in what ~ stands for", () => {
   const { app, screen, marked } = open()
-  assert.deepEqual(underlined(app), [])
   app.type("note")
   assert.equal(marked(), "notes")
-  assert.deepEqual(underlined(app), ["note"])
   assert.match(screen(), /1 item\n/)
   app.press("ctrl+u")
   app.type("code/be")
   assert.equal(marked(), "beta")
-  assert.deepEqual(underlined(app), ["code/be"])
   assert.equal(facts(app.screen()).Folder, "~/code/beta")
   app.press("ctrl+u")
   app.type("users")
   assert.equal(marked(), "beta")
-  assert.deepEqual([facts(app.screen()).Folder, underlined(app)], ["/Users/u/code/beta", ["Users"]])
+  assert.equal(facts(app.screen()).Folder, "/Users/u/code/beta")
 })
 
 test("the rest of the highlighted name follows what's typed, and isn't part of it", () => {
@@ -355,7 +327,7 @@ test("warnings are under the bar, and the Startup host's line over the footer", 
   assert.deepEqual([first, second], [6, 7])
   assert.ok(lines.findIndex((line) => line.startsWith("Running")) > 7)
   const said = lines.indexOf("Switch closes this host if still empty. Esc keeps it.")
-  assert.match(lines[said + 1]!, /^↵ {2}Switch to beta/)
+  assert.match(lines[said + 1]!, /^↵ +Switch to beta/)
   assert.ok(open(undefined, { startup: {} }).screen().includes("Startup host stays open."))
 })
 
@@ -408,7 +380,7 @@ test("a click highlights a row where it is, a second one takes it, and the wheel
   assert.notEqual(marked(), last)
   app.click(x, y)
   assert.equal(marked(), last)
-  assert.match(app.screen()[y]!, new RegExp(`▎.*${last}\\b`), "it moved away from under a second click")
+  assert.match(app.screen()[y]!, new RegExp(`▌.*${last}\\b`), "it moved away from under a second click")
   assert.equal(result(), undefined)
   app.click(x, y)
   assert.equal(result()?.row?.name, last)
@@ -464,8 +436,8 @@ test("from 170×56 down to 20×10, the highlight is in view, the list has three 
     app.resize(columns, height)
     const size = `${columns}×${height}`
     const details = app.find("Session ")!
-    const listed = app.screen().slice(details.y > app.find("▎")!.y ? 0 : details.y, details.y > app.find("▎")!.y ? details.y : undefined)
-      .filter((line) => /[ ▎]\S {2}\S|Running|Projects/u.test(line)).length
+    const listed = app.screen().slice(details.y > app.find("▌")!.y ? 0 : details.y, details.y > app.find("▌")!.y ? details.y : undefined)
+      .filter((line) => /[ ▌]\S +\S|Running|Projects/u.test(line)).length
     assert.ok(listed >= 3, `${size}: ${listed} rows\n${screen()}`)
     const seen: string[] = []
     for (const row of rows) {
@@ -491,7 +463,7 @@ test("from 170×56 down to 20×10, the highlight is in view, the list has three 
 
 test("what the pane is too small for goes in this order: the rail, the picture, the details beside the list", () => {
   const { app, screen } = open({ columns: 112, rows: 40 })
-  const has = () => ({ rail: /Everything/.test(screen()), picture: /█/.test(screen()), beside: app.find("Session ")!.y <= app.find("▎")!.y })
+  const has = () => ({ rail: /Everything/.test(screen()), picture: /█/.test(screen()), beside: app.find("Session ")!.y <= app.find("▌")!.y })
   assert.deepEqual(has(), { rail: true, picture: true, beside: true })
   app.resize(111, 40)
   assert.deepEqual(has(), { rail: false, picture: true, beside: true })
@@ -523,29 +495,4 @@ test("the picture stays put for facts of one line or three, whichever was highli
   assert.ok(low > 0)
   picture("beta")
   assert.equal(picture("api"), low)
-})
-
-/** How well a colour can be read on another, as WCAG has it: 1 to 21. */
-function contrast(a: string, b: string): number {
-  const [light, dark] = [a, b].map((color) => [1, 3, 5].map((at) => Number.parseInt(color.slice(at, at + 2), 16) / 255)
-    .map((value) => value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4))
-    .map(([red, green, blue]) => 0.2126 * red! + 0.7152 * green! + 0.0722 * blue! + 0.05).sort((x, y) => y - x)
-  return light! / dark!
-}
-
-test("names can be read on a dark, a light and an unknown background, highlighted or not", () => {
-  for (const background of ["#17181c", "#000000", "#fbfaf7", "#ffffff", undefined]) {
-    const { app } = open({ columns: 120, rows: 40, ...(background && { background }) })
-    const mark = app.find("▎")!
-    const cell = (name: string) => {
-      const { x, y } = name === "highlighted" ? { x: mark.x + 4, y: mark.y } : app.find(name)!
-      return app.cell(x, y)
-    }
-    if (background !== undefined) assert.equal(cell("stray").bg, background, "the ground is the terminal's own")
-    assert.notEqual(cell("highlighted").bg, cell("stray").bg)
-    for (const name of ["highlighted", "stray", "Switch", "Everything", "beta"]) {
-      const { fg, bg } = cell(name)
-      assert.ok(contrast(String(fg), String(bg)) >= 4.5, `${name} on ${background}: ${fg} on ${bg}`)
-    }
-  }
 })

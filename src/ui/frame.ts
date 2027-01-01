@@ -8,7 +8,7 @@
 //       { name: "Folder", value: [{ text: "~/code/api", path: true }], state: "done", press: backToFolder },
 //       { name: "Name", state: "now" },
 //     ] }],
-//     bar: { field: { text, cursor, ghost: "A name for the session" }, note: [{ text: "✓ free", tone: "live" }] },
+//     bar: { field: { text, cursor, ghost: "A name for the session" }, note: [{ text: "✓ free", tone: "soft" }] },
 //     body: (pen, area) => …,
 //     details: { facts: [{ label: "Session", ink: [{ text }] }, …], picture: { tabs, prompt } },
 //     enter: [{ text: "Start " }, { text, bold: true }], hints: [{ keys: "escape", does: "back", keep: 1 }],
@@ -24,7 +24,7 @@
 // The picture also goes if there are too few rows. What's too long for its place wraps, and scrolls with the details.
 import { matchesShortcut, widthOf } from "tui"
 import type { Frame, Key, Rect } from "tui"
-import { createPen, drawPicture, inkWidth, layPath, pictureRows, scrollField, wrapLine } from "./draw.ts"
+import { ICON_COLUMNS, ICON_GAP, createPen, drawGround, drawPicture, inkWidth, layPath, pictureRows, scrollField, wrapLine } from "./draw.ts"
 import type { Hit, Ink, Pen, Picture, Span } from "./draw.ts"
 
 // ---- What a screen says -----------------------------------------------------------
@@ -69,6 +69,8 @@ export interface Field {
 }
 
 export interface Bar {
+  /** In place of the ⚡, which is where typing goes. */
+  icon?: string
   /** What's chosen in the rail, for when there's no rail. */
   chosen?: string
   /** Before the field, or instead of one: a title, or where typing goes on from. */
@@ -261,9 +263,9 @@ export function createFrame(): LauncherFrame {
 
   function drawBar(frame: Frame, pen: Pen, at: Row, bar: Bar, chosenToo: boolean) {
     const { look } = pen
-    const { lead = [], field, note = [] } = bar
+    const { icon, lead = [], field, note = [] } = bar
     const end = at.x + at.columns
-    let x = pen.put(at.x, at.y, [{ text: "⚡ ", tone: "hot", bold: true }])
+    let x = pen.put(at.x, at.y, [{ text: icon === undefined ? "⚡ " : icon + ICON_GAP, tone: "hot", bold: true }])
     if (chosenToo && bar.chosen !== undefined) {
       x = 1 + pen.put(x, at.y, [{ text: ` ${bar.chosen} `, bold: true }], { bg: look.grey(0.14), width: end - x })
     }
@@ -301,15 +303,16 @@ export function createFrame(): LauncherFrame {
     const shown = scrolls && !few ? area.rows - 1 : area.rows
     const below = Math.max(0, lines.length - shown)
     detailsOffset = Math.min(detailsOffset, below)
+    const bg = drawGround(pen, area, lines.length, details.why)
     lines.slice(detailsOffset, detailsOffset + shown).forEach((ink, row) => {
-      pen.put(area.x, area.y + row, ink, { width: area.columns })
+      pen.put(area.x, area.y + row, ink, { width: area.columns, bg })
     })
     if (scrolls) {
       const left = below - detailsOffset
       const last = area.y + area.rows - 1
       const arrows = `${detailsOffset > 0 ? "↑" : " "}${left > 0 ? "↓" : " "}`
-      if (few) return void pen.put(area.x + area.columns - 2, last, [{ text: arrows, tone: "soft" }])
-      return void pen.put(area.x, last, moreInk(detailsOffset, left, area.columns))
+      if (few) return void pen.put(area.x + area.columns - 2, last, [{ text: arrows, tone: "soft" }], { bg })
+      return void pen.put(area.x, last, moreInk(detailsOffset, left, area.columns), { bg })
     }
     if (!pictured || details.picture === undefined) return
     // If all of it fits, it leaves room for facts that take more lines, so that it stays put as the highlight moves.
@@ -415,7 +418,7 @@ function factLines({ label, ink = [] }: Fact, width: number): Ink[] {
 // ---- The rail, or the line instead of it --------------------------------------------------
 
 const STEP: Record<Step["state"], Span> = {
-  done: { text: "✓", tone: "live" }, now: { text: "●", tone: "hot" }, next: { text: "○", tone: "faint" },
+  done: { text: "✓", tone: "soft" }, now: { text: "●", tone: "hot" }, next: { text: "○", tone: "faint" },
 }
 
 /** Values are quiet, unless they have a tone of their own. */
@@ -433,20 +436,20 @@ function drawRail(pen: Pen, rect: Rect, brandY: number, y: number, rail: readonl
     const bg = chosen ? look.grey(0.14) : ground
     const row = { x: rect.x + 1, y, columns: rect.columns - 2, rows: 1 }
     pen.fill(row, bg)
-    const left: Ink = [icon, { text: "  " }, { text: name, tone: chosen ? "text" : "soft", bold: chosen }]
+    const left: Ink = [icon, { text: ICON_GAP }, { text: name, tone: chosen ? "text" : "soft", bold: chosen }]
     pen.put(x, y, left, { bg, width: width - widthOf(right) - 1 })
     pen.put(x + width - widthOf(right), y, [{ text: right, tone: chosen ? "soft" : "faint" }], { bg })
     if (press) pen.hit(row, press)
   }
   const sections = rail.map((section): { heading: Line; rows: Line[] } => ({
-    heading: (y) => void pen.put(x, y, [{ text: section.heading, tone: "faint", bold: true }], { bg: ground, width }),
+    heading: (y) => void pen.put(x, y, [{ text: section.heading, tone: "title", bold: true }], { bg: ground, width }),
     rows: "entries" in section
       ? section.entries.map(({ icon, name, count, keys, chosen = false, press }) =>
         entry(icon, name, keys ? keyLabel(keys) : count?.toString() ?? "", chosen, press))
       : section.steps.flatMap(({ name, value, state, press }) => [
         entry(STEP[state], name, "", state === "now", press),
         ...(value && value.length > 0 ? [(y: number) => {
-          pen.put(x + 3, y, quietly(value), { bg: ground, width: width - 3 })
+          pen.put(x + ICON_COLUMNS, y, quietly(value), { bg: ground, width: width - ICON_COLUMNS })
           if (press) pen.hit({ x: rect.x + 1, y, columns: rect.columns - 2, rows: 1 }, press)
         }] : []),
       ]),
@@ -491,7 +494,7 @@ const lastParts = (ink: Ink): Ink => ink.map((span) => span.path ? { ...span, te
 // ---- The footer ---------------------------------------------------------------------------
 
 function drawFooter(pen: Pen, at: Row, enter: Ink, hints: readonly Hint[]) {
-  const whole: Ink = enter.length > 0 ? [{ text: "↵  ", tone: "hot", bold: true }, ...enter] : []
+  const whole: Ink = enter.length > 0 ? [{ text: `↵${ICON_GAP}`, tone: "hot", bold: true }, ...enter] : []
   const path = inkWidth(whole.filter((span) => span.path))
   const sentence = layPath(whole, inkWidth(whole) - Math.max(0, path - PATH_COLUMNS))
   const wanted = inkWidth(sentence)

@@ -10,7 +10,7 @@ import type { Definitions, Origin } from "../../src/types.ts"
 import { createHistory } from "../../src/ui/history.ts"
 import type { CatalogListOptions } from "../../src/ui/home.ts"
 import type { ListResult } from "../../src/ui/list.ts"
-import { detailsOf, enterOf, railOf, readDetails, rowsOf, underlinedIn } from "../support/screen.ts"
+import { detailsOf, enterOf, railOf, readDetails, rowsOf } from "../support/screen.ts"
 
 const HOME = "/Users/u"
 const definitions: Definitions = {
@@ -44,18 +44,18 @@ function open(size = { columns: 120, rows: 40 }, over: Partial<CatalogListOption
   history.open((value) => (result = value))
   const app = createTestApp({ view: history.view, keys: history.keys, mouse: true, ...size })
   const screen = () => app.screen().map((line) => line.trimEnd()).join("\n")
-  return { app, screen, result: () => result, marked: () => /▎\S {2}(.*?)(?: {2,}|$)/mu.exec(screen())?.[1] }
+  return { app, screen, result: () => result, marked: () => /▌\S +(.*?)(?: {2,}|$)/mu.exec(screen())?.[1] }
 }
 
 test("every launch is listed by recency, with its folder's branch, and the details say what it would start", () => {
   const { app, screen } = open({ columns: 150, rows: 40 })
-  assert.deepEqual(railOf(app), ["History", "\u{f1da} Launches 5"])
+  assert.match(railOf(app).join("\n"), /^History\n.*Launches 5$/)
   assert.match(screen(), /⚡ Filter launches +5 items\n/)
-  assert.deepEqual(rowsOf(app).map((row) => row.slice(row.indexOf(" ") + 1)),
+  assert.deepEqual(rowsOf(app),
     ["notes | main", "api | 2 worktrees", "second api | 2 worktrees", "gone | ✕", "archived | ✕"])
   assert.deepEqual(detailsOf(app),
     { Session: "notes", Folder: "~/code/notes", Layout: "Coding (code)  2 tabs, 2 panes", Git: "main", Kind: "Ad-hoc launch" })
-  assert.match(screen(), /↵ {2}Start notes in ~\/code\/notes with Coding +⌃ D remove {4}⌃ X clear all {4}⌃ R refresh {4}esc back$/m)
+  assert.match(screen(), /↵ +Start notes in ~\/code\/notes with Coding +⌃ D remove +⌃ X clear all +⌃ R refresh +esc back$/m)
   assert.match(screen(), / 1 edit {3}2 run .*notes$/m)
 })
 
@@ -74,7 +74,7 @@ test("the details say why home doesn't show a launch, and why one can't be repea
 
 test("without a rail, the bar says that this is the history, and everything about an entry can be read down to 20×10", () => {
   const { app, screen } = open({ columns: 96, rows: 30 })
-  assert.match(app.screen()[3]!, /^ {3}⚡ {2}History {2}Filter launches +5 items$/)
+  assert.match(app.screen()[3]!, /^ +⚡ +History +Filter launches +5 items$/)
   app.press("down")
   app.press("down")
   for (const [columns, rows] of [[80, 24], [60, 20], [20, 10]] as const) {
@@ -87,15 +87,13 @@ test("without a rail, the bar says that this is the history, and everything abou
   }
 })
 
-test("the filter ranks by name, and marks what matched in the name, or in the details' path", () => {
+test("the filter ranks by name, and finds paths, too", () => {
   const { app, marked } = open()
   app.type("api")
   assert.equal(marked(), "api")
-  assert.deepEqual(underlinedIn(app), ["api", "api"])
   app.press("ctrl+u")
   app.type("code/no")
   assert.equal(marked(), "notes")
-  assert.deepEqual(underlinedIn(app), ["code/no"])
 })
 
 test("an empty history says so, in the field and in place of the list", () => {

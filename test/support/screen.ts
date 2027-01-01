@@ -5,9 +5,6 @@ import type { createTestApp } from "tui"
 
 type App = ReturnType<typeof createTestApp>
 
-/** The icons of rows: a checkout or a branch, a new one, a directory. */
-export const [CHECKOUT, NEW, DIRECTORY] = ["\u{e0a0}", "\u{f067}", "\u{f07b}"]
-
 const [RAIL_COLUMNS, LABEL_COLUMNS] = [28, 10]
 
 /** Where the details begin: with the session, whose name is two spaces from its label at least, or what's cloned over it. */
@@ -32,17 +29,17 @@ export function clickRail(app: App, text: string): void {
   app.click(5, y)
 }
 
-/** The list's rows, or only the highlighted one: icon, name, and what's flush right, as "● beta | main". */
+/** The list's rows, or only the highlighted one, without their icons: the name, and what's flush right, as "beta | main". */
 export function rowsOf(app: App, { highlighted = false } = {}): string[] {
   return columns(app, RAIL_COLUMNS + 2, detailsAt(app)?.x).slice(4, -2)
-    .filter((line) => highlighted ? line.startsWith("▎") : /^[▎ ]\S {2}/u.test(line))
-    .map((line) => line.slice(1).trim().replace(/^(\S) {2}/u, "$1 ").replace(/ {2,}/g, " | "))
+    .filter((line) => highlighted ? line.startsWith("▌") : /^[▌ ]\S +/u.test(line))
+    .map((line) => line.slice(1).trim().replace(/^\S +/u, "").replace(/ {2,}/g, " | "))
 }
 export const highlightedIn = (app: App): string | undefined => rowsOf(app, { highlighted: true })[0]
 
 /** The name in the highlighted row, on the folder screen and in lists, in a pane of any size. */
 export const markedIn = (app: App): string | undefined =>
-  app.screen().find((line) => line.includes("▎"))?.split("▎")[1]!.replace(/^\S {2}/u, "").split(/ {2,}/)[0]!.trim()
+  app.screen().find((line) => line.includes("▌"))?.split("▌")[1]!.replace(/^\S +/u, "").split(/ {2,}/)[0]!.trim()
 
 /** Where the folder screen is, and what's typed there, up to the cursor: "~/sources/api". The ⚡ has two cells. */
 export function folderOf(app: App): string | undefined {
@@ -75,24 +72,20 @@ export function detailsOf(app: App): Record<string, string> {
 
 /**
  * The clone form's labels, with what's flush right over a field, and what's in its boxes: "Layout | 1 tab, 1 pane",
- * "base | Coding". The field that takes the keys starts with ▎.
+ * "base | Coding". The field that takes the keys starts with ⚡, or has ‹ › around the layout that's chosen.
  */
 export function formOf(app: App): string[] {
   const from = app.screen()[1]!.includes("SE/SESSION/IST") && app.frame.rect.columns >= 112 ? RAIL_COLUMNS + 2 : 0
   const { x, y } = app.find("Clone  ") ?? { x: undefined, y: 0 }
   return columns(app, from, x).slice(y, -2).map((line) => line.trim()).filter((line) => line !== "" && !/^[▄▀]+$/.test(line))
-    .map((line) => line.replace(/^▎ */, "▎").replace(/ {2,}/g, " | "))
+    .map((line) => line.replace(/^⚡ */, "⚡ ").replace(/ {2,}/g, " | "))
 }
 
 /** What the footer says that Enter does. */
-export const enterOf = (app: App): string | undefined => /↵ {2}(.*?)(?: {3,}|$)/m.exec(app.screen().join("\n"))?.[1]
+export const enterOf = (app: App): string | undefined => /↵ +(.*?)(?: {3,}|$)/m.exec(app.screen().join("\n"))?.[1]
 
 /** What's flush right in the bar. */
 export const noteOf = (app: App): string => app.screen()[1]!.trimEnd().split(/ {2,}/).at(-1)!
-
-/** What the filter matched, by screen row. */
-export const underlinedIn = (app: App): string[] => app.screen().map((line, y) =>
-  Array.from(line, (_, x) => app.cell(x, y)).filter(({ underline }) => underline).map(({ text }) => text).join("")).filter(Boolean)
 
 /** All that the details have to say in a pane of any size, scrolled through, without its spaces. */
 export function readDetails(app: App): string {

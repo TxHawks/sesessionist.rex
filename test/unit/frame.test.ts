@@ -1,6 +1,6 @@
 // The launcher's frame (src/ui/frame.ts) with the parts that home doesn't use: steps, a lead before the field, a body of its
 // own, a problem as the note. A made-up draft stands in for the screens that will. What home shows is in home-ui.test.ts.
-// Also the mouse, and "Space" and "What a screen says" in docs/design.md, for all that's drawn in it.
+// Also the mouse, and what gives way where there's little room, for all that's drawn in it.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { createTestApp } from "tui"
@@ -26,7 +26,7 @@ function open(size: Size, change: Change = (content) => content) {
       ] },
       { heading: "Places", entries: [{ icon: { text: "h" }, name: "Home", press: press("home") }] },
     ],
-    bar: { field: { text: "web", cursor: 3 }, note: [{ text: "✓ free", tone: "live" }] },
+    bar: { field: { text: "web", cursor: 3 }, note: [{ text: "✓ free", tone: "soft" }] },
     body(pen, area) {
       for (let y = area.y; y < area.y + area.rows; y++) pen.put(area.x, y, [{ text: "·".repeat(area.columns) }])
       pen.hit(area, press("body"), { of: "it", press: press("body twice") })
@@ -54,12 +54,12 @@ function open(size: Size, change: Change = (content) => content) {
 
 test("steps are in the rail with their values, and a click on a done one goes back to it", () => {
   const { app, click, pressed } = open({ columns: 120, rows: 30 })
-  const rail = app.screen().map((line) => line.slice(0, 28).trim()).filter(Boolean)
+  const rail = app.screen().map((line) => line.slice(0, 28).trim().replace(/ +/g, " ")).filter(Boolean)
   assert.deepEqual(rail, [
-    "SE/SESSION/IST", "New session", "✓  Folder", "~/code/acme/website", "✓  Layout", "Coding", "●  Name", "○  Worktree",
-    "Places", "h  Home",
+    "SE/SESSION/IST", "New session", "✓ Folder", "~/code/acme/website", "✓ Layout", "Coding", "● Name", "○ Worktree",
+    "Places", "h Home",
   ])
-  for (const text of ["✓  Folder", "Coding", "●  Name", "Home"]) click(text)
+  for (const text of ["Folder", "Coding", "Name", "Home"]) click(text)
   assert.deepEqual(pressed, ["folder", "layout", "home"])
 })
 
@@ -81,7 +81,7 @@ test("without a rail, the steps so far are on the top line, as much of them as f
 test("a problem that has no room beside the text is under it, and the text scrolls with its cursor", () => {
   const problem = "A running session has this name"
   const text = "a-name-that-goes-on-and-on-to-its-end"
-  const bar = { field: { text, cursor: text.length }, note: [{ text: problem, tone: "hot" as const }] }
+  const bar = { field: { text, cursor: text.length }, note: [{ text: problem, tone: "wrong" as const }] }
   const { app, lines } = open({ columns: 100, rows: 24 }, (content) => ({ ...content, bar }))
   assert.match(app.screen()[3]!, new RegExp(`⚡ ${text} +${problem}$`))
   app.resize(36, 24)
@@ -144,23 +144,23 @@ test("the footer drops its least important hints first, and the last one for the
   const { app, lines } = open({ columns: 80, rows: 24 })
   const footer = (columns: number) => {
     app.resize(columns, 24)
-    return lines().at(-1)!.replace(/ {4,}/g, " | ")
+    return lines().at(-1)!.replace(/ {4,}/g, " | ").replace(/ +/g, " ")
   }
-  assert.equal(footer(80), "↵  Start web | ⌥ P places | ← → choose | esc back")
-  assert.equal(footer(46), "↵  Start web | ← → choose | esc back")
-  assert.equal(footer(34), "↵  Start web | esc back")
-  assert.equal(footer(20), "↵  Start web")
+  assert.equal(footer(80), "↵ Start web | ⌥ P places | ← → choose | esc back")
+  assert.equal(footer(46), "↵ Start web | ← → choose | esc back")
+  assert.equal(footer(34), "↵ Start web | esc back")
+  assert.equal(footer(20), "↵ Start web")
 })
 
 test("a low pane keeps the rail's entries longest: the blank lines go first, then the headings", () => {
   const { app } = open({ columns: 120, rows: 30 })
   const rail = (rows: number) => {
     app.resize(120, rows)
-    return app.screen().map((line) => line.slice(0, 28).trim()).slice(1)
+    return app.screen().map((line) => line.slice(0, 28).trim().replace(/ +/g, " ")).slice(1)
   }
-  const entries = ["✓  Folder", "~/code/acme/website", "✓  Layout", "Coding", "●  Name", "○  Worktree"]
-  assert.deepEqual(rail(12).filter(Boolean), ["New session", ...entries, "Places", "h  Home"])
-  assert.deepEqual(rail(10).filter(Boolean), [...entries, "h  Home"])
+  const entries = ["✓ Folder", "~/code/acme/website", "✓ Layout", "Coding", "● Name", "○ Worktree"]
+  assert.deepEqual(rail(12).filter(Boolean), ["New session", ...entries, "Places", "h Home"])
+  assert.deepEqual(rail(10).filter(Boolean), [...entries, "h Home"])
 })
 
 test("a notice that has no room can be read below the body, even on a screen without details", () => {

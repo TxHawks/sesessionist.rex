@@ -129,7 +129,7 @@ export function fixture(t: Cleanup) {
       app.press("enter")
       await waitFor(expected)
     }
-    await waitFor("󰾍  atlas")
+    await waitFor("atlas")
     app.type("atlas")
     await waitFor("Desk  atlas")
     app.press("enter")

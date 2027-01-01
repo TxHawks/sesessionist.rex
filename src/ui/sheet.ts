@@ -2,7 +2,7 @@
 // confirmations (wait.ts, message.ts, confirm.ts) are all made with createSheet:
 //
 //   createSheet<"back" | "dismiss">({
-//     mark: () => ({ text: "✕", tone: "hot" }),
+//     mark: () => ({ text: "✕", tone: "wrong" }),
 //     lines: ["Couldn't launch project atlas.", "Directory not found:", "~/code/atlas"],
 //     buttons: [
 //       { label: "back", keys: ["b"], result: "back" },

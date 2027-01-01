@@ -12,7 +12,7 @@ import type { TakenBranch } from "../../src/ui/branches.ts"
 import { sessionRoots } from "../../src/worktrees/choices.ts"
 import { isRunning, waitFor as until } from "../support/git-fixture.ts"
 import type { Cleanup } from "../support/git-fixture.ts"
-import { CHECKOUT, enterOf, railOf } from "../support/screen.ts"
+import { enterOf, railOf } from "../support/screen.ts"
 import { ADDRESS, LIST, directory, fixture } from "../support/branch-screens.ts"
 
 const ID = "acme/widget"
@@ -42,7 +42,7 @@ test("in a clone, a branch only origin has becomes a tracking branch, in another
   await waitFor(LIST)
   assert.deepEqual(railOf(app), ["New clone", "✓ Folder", `…/${basename(source)}`, "✓ Layout", "dev", "✓ Name", "widget", "● Worktree", "main"])
   assert.match(app.screen().join("\n"), / Clone {5}github\.com\/acme\/widget$/m)
-  assert.deepEqual(rows().map((row) => row.split(" | ")[0]), [`${CHECKOUT} main`, `${CHECKOUT} feature/login`], "no names to enter")
+  assert.deepEqual(rows().map((row) => row.split(" | ")[0]), ["main", "feature/login"], "no names to enter")
   app.type("zzz")
   assert.match(app.screen().join("\n"), / No matches$/m)
   app.press("enter")

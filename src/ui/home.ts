@@ -1,6 +1,7 @@
 // The home screen, in the launcher's frame, and what Edit MRU's list of the same rows shares with it.
 import { matchesShortcut } from "tui"
 import { matchPositions, rankRows } from "../catalog/rank.ts"
+import { GLYPHS } from "../catalog/rows.ts"
 import type { Category, Row } from "../catalog/rows.ts"
 import { sanitize } from "../catalog/text.ts"
 import type { Git } from "../folders/finder.ts"
@@ -38,13 +39,13 @@ export interface HomeOptions extends CatalogListOptions {
 
 type Group = { category?: Category; name: string; icon: string }
 
-/** The groups of the list, as the rail has them. The first one is all of them. Escapes, as in src/catalog/rows.ts. */
+/** The groups of the list, as the rail has them. The first one is all of them. */
 const GROUPS: readonly Group[] = [
   { name: "Everything", icon: "\u{f0ca}" },
-  { category: "running", name: "Running", icon: "●" },
-  { category: "project", name: "Projects", icon: "\u{f07b}" },
-  { category: "preset", name: "Layouts", icon: "\u{f009}" },
-  { category: "adhoc", name: "Recent", icon: "\u{f017}" },
+  { category: "running", name: "Running", icon: GLYPHS.running },
+  { category: "project", name: "Projects", icon: GLYPHS.project },
+  { category: "preset", name: "Layouts", icon: GLYPHS.preset },
+  { category: "adhoc", name: "Recent", icon: GLYPHS.adhoc },
 ]
 const WAYS = [
   { keys: "alt+z", name: "A folder", short: "folder", icon: "\u{f07c}" },
@@ -128,13 +129,12 @@ function rowInk(row: Row, query: string, glance: Git | undefined): RowInk {
   const [hits = new Set<number>()] = matchesIn(row, query)
   const inName = new Set([...hits].map((at) => at - (row.glyph.length + 1)))
   const refused = row.unavailable !== undefined
-  const tone = row.category === "running" ? "live" : refused ? "hot" : "dim"
-  const note = row.action ?? glance?.label
+  const note: Span | undefined = row.action !== undefined ? { text: row.action, tone: "dim" } : glance && { text: glance.label, tone: "branch" }
   return {
-    icon: { text: row.glyph, tone, ...(hits.has(0) && { matched: true }) },
-    name: markMatches<Span>([{ text: row.name, tone: refused ? "dim" : "text" }], inName),
-    note: note === undefined ? [] : [{ text: note, tone: "dim" }],
-    mark: row.mark ? { text: "✕", tone: "hot" } : undefined,
+    icon: { text: row.glyph, tone: row.category === "running" ? "live" : "dim", ...(hits.has(0) && { matched: true }) },
+    name: markMatches<Span>([{ text: row.name }], inName),
+    note: note === undefined ? [] : [note],
+    mark: row.mark ? { text: "✕", tone: "wrong" } : undefined, refused,
   }
 }
 
@@ -164,7 +164,7 @@ function details(known: Known): Details {
     folder: folderInk(known), presetId, preset,
     facts: [{ label: "Git", ink: refusal === undefined ? gitInk(git, glance) : [] }],
     path: row.path && shortPath(folder ?? row.path), branch: glance?.kind === "container" ? undefined : glance?.label,
-    why: refusal !== undefined ? [{ text: refusal, tone: "hot" }] : presetId === undefined ? [{ text: unknown, tone: "faint" }] : undefined,
+    why: refusal !== undefined ? [{ text: refusal, tone: "wrong" }] : presetId === undefined ? [{ text: unknown, tone: "faint" }] : undefined,
   })
 }
 
@@ -182,7 +182,7 @@ function folderInk({ row, query, shortPath }: Known): Ink {
   if (!path) return category === "preset" ? [{ text: "No base directory; starts at home", tone: "dim" }] : []
   const ink = pathInk(path, shortPath(folder!), matchesIn(row, query)[1])
   if (category !== "preset") return ink
-  return [...ink, mark ? { text: "  Base directory missing", tone: "hot" } : { text: "  or below", tone: "faint" }]
+  return [...ink, mark ? { text: "  Base directory missing", tone: "wrong" } : { text: "  or below", tone: "faint" }]
 }
 
 /** What Enter does. */
@@ -213,7 +213,7 @@ export function createCatalogLook({ definitions, git, preview, redraw, shortPath
       }
       return {
         rest: row && restOf(row.name, query),
-        notices: notices.map((text) => [{ text, tone: "hot" }]),
+        notices: notices.map((text) => [{ text, tone: "wrong" }]),
         details: known && details(known),
         enter: known && sentence(known),
       }

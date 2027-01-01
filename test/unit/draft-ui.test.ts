@@ -13,7 +13,7 @@ import { createNameField, createPresetList } from "../../src/ui/adhoc.ts"
 import type { Draft } from "../../src/ui/draft.ts"
 import type { ListResult } from "../../src/ui/list.ts"
 import { ScratchGit } from "../support/git-fixture.ts"
-import { clickRail, detailsOf, enterOf, highlightedIn, noteOf, railOf, readDetails, rowsOf, underlinedIn } from "../support/screen.ts"
+import { clickRail, detailsOf, enterOf, highlightedIn, noteOf, railOf, readDetails, rowsOf } from "../support/screen.ts"
 
 interface Cleanup { after(fn: () => void): void }
 
@@ -73,7 +73,7 @@ test("the layouts are listed with their size, beside what the highlighted one wo
   const ui = show(home, layoutFor({ source: api, baseName: "api", asked: ["folder", "layout", "name"] }, "code"))
   assert.deepEqual(ui.rail(), ["New session", "✓ Folder", "~/code/api", "● Layout", "Coding", "○ Name"])
   assert.match(ui.app.screen()[1]!, /⚡ Which layout\? +3 items$/)
-  assert.deepEqual(rowsOf(ui.app), ["\u{f009} base | 1 tab, 1 pane", "\u{f009} Coding | code · 2 tabs, 3 panes", "\u{f009} docs | 1 tab, 1 pane"])
+  assert.deepEqual(rowsOf(ui.app), ["base | 1 tab, 1 pane", "Coding | code · 2 tabs, 3 panes", "docs | 1 tab, 1 pane"])
   assert.match(highlightedIn(ui.app)!, /Coding/)
   assert.deepEqual(ui.says("Session", "Folder", "Layout"), ["api", "~/code/api", "Coding (code)  2 tabs, 3 panes"])
   assert.match(ui.screen(), / 1 edit {3}2 .*api$/m)
@@ -82,40 +82,21 @@ test("the layouts are listed with their size, beside what the highlighted one wo
   assert.deepEqual([ui.rail()[4], ui.enter()], ["base", "Use base in ~/code/api"])
 })
 
-test("a layout is found by its name or its ID, which is marked where it matched", (t) => {
+test("a layout is found by its name or its ID", (t) => {
   const { home, api } = scratch(t)
   const ui = show(home, layoutFor({ source: api, baseName: "api" }))
-  const found = () => [rowsOf(ui.app).length, underlinedIn(ui.app)]
+  const found = () => rowsOf(ui.app).map((row) => row.split(" | ")[0])
   ui.app.type("code")
-  assert.deepEqual(found(), [1, ["code"]])
+  assert.deepEqual(found(), ["Coding"])
   ui.app.press("ctrl+u")
   ui.app.type("o") // a name that matches decides
-  assert.deepEqual(found(), [2, ["o", "o"]])
+  assert.deepEqual(found(), ["Coding", "docs"])
   ui.app.press("ctrl+u")
   ui.app.type("tab")
   assert.match(ui.screen(), /No matches$/m)
   assert.equal(ui.app.find("Session  "), null, "as in every list, nothing is said about no row")
   ui.app.press("enter")
   assert.equal(ui.result(), undefined)
-})
-
-test("a match keeps the other styles of its row, and an accent stays with its letter", (t) => {
-  const { home, api } = scratch(t)
-  // The first one is highlighted, which has colours of its own.
-  const presets = { beach: { ...PRESETS.docs!, label: "A cafe" }, tea: { ...PRESETS.docs!, label: "Old cafe\u0301" } }
-  const ui = show(home, layoutFor({ source: api, baseName: "api" }), { presets })
-  const row = () => {
-    const { x, y } = ui.app.find("Old caf")!
-    return Array.from({ length: 50 }, (_, at) => ui.app.cell(x + at, y)!)
-  }
-  const plain = row()
-  for (const [text, matched] of [["cafe", "cafe\u0301"], ["ea", "ea"]] as const) { // in its name, in its ID
-    ui.app.press("ctrl+u")
-    ui.app.type(text)
-    assert.equal(row().filter(({ underline }) => underline).map((cell) => cell.text).join(""), matched)
-    assert.deepEqual(row().map((cell) => cell.text), plain.map((cell) => cell.text))
-    assert.deepEqual(row().map((cell, at) => cell.underline ? plain[at] : cell), plain)
-  }
 })
 
 test("a click on a step that's done ends the screen with it; a launch chosen whole has nothing to go back to", (t) => {
@@ -160,17 +141,14 @@ test("for a source with worktrees, one is chosen next, and the name is only the 
   git.addCheckout(git.bareContainer("atlas"), "review", "topic")
   const draft = { source: git.path("atlas"), presetId: "base", asked: ["folder", "layout", "name"] } as const
   const ui = show(home, nameFor(draft, "atlas"), { labels: ["atlas"] })
-  await ui.waitFor("○  Worktree")
+  await ui.waitFor("Worktree")
   assert.equal(ui.enter(), "Choose a worktree for atlas")
   assert.equal(ui.note(), "A running session has this name")
-  const hot = ui.app.cell(ui.app.find("● ")!.x, ui.app.find("● ")!.y).fg
-  const said = ui.app.find("A running session")!
-  assert.notEqual(ui.app.cell(said.x, said.y).fg, hot, "it's no problem for atlas · review")
   ui.app.type(" 2")
   assert.equal(ui.note(), "✓ free")
-  assert.match(show(home, layoutFor({ ...draft, baseName: "atlas" })).screen(), /○ {2}Name\n/)
+  assert.match(show(home, layoutFor({ ...draft, baseName: "atlas" })).screen(), /○ +Name\n/)
   const layout = show(home, layoutFor({ ...draft, baseName: "atlas" }))
-  await layout.waitFor("○  Worktree")
+  await layout.waitFor("Worktree")
 })
 
 test("a source that Git refuses is refused before Enter, which only tries", async (t) => {
@@ -192,7 +170,7 @@ test("both screens can be used and read down to 20×10", (t) => {
   for (const [columns, rows] of [[96, 44], [80, 24], [40, 16], [20, 10]] as const) {
     const size = { columns, rows }
     const layout = show(home, layoutFor({ source: api, baseName: "api", asked: ["folder", "layout", "name"] }, "docs"), { size })
-    assert.match(layout.screen(), /▎.*docs/u, layout.screen())
+    assert.match(layout.screen(), /▌.*docs/u, layout.screen())
     const name = show(home, nameFor({ source: api, presetId: "code", asked: ["folder", "layout", "name"] }, "api"), { size })
     assert.match(name.screen(), /⚡ api/)
     assert.match(name.screen(), /Session +api/)

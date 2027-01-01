@@ -6,7 +6,7 @@ import type { ChooserRow } from "../worktrees/choices.ts"
 import { ON_BRANCH } from "../worktrees/discover.ts"
 import { BACK, viewDraft } from "./draft.ts"
 import type { Back, Draft, Step } from "./draft.ts"
-import { markMatches, plural } from "./draw.ts"
+import { ICONS, markMatches, plural } from "./draw.ts"
 import type { Ink, RowInk, Span } from "./draw.ts"
 import type { Details } from "./frame.ts"
 import { createList } from "./list.ts"
@@ -38,7 +38,7 @@ export function createWorktreeChooser(app: AppApi, draft: Draft, { rows, summary
       ...(runs === undefined ? { session: row.sessionName } : view.runningSession(runs)),
       folder: snapshot?.target ?? row.target, found: found?.target, branch,
       facts: [{ label: "Git", ink: [...git, { text: commit ? ` at ${commit}` : "", tone: "dim" }] }],
-      ...(unavailable !== undefined && { why: [{ text: row.status, tone: "hot" }] }),
+      ...(unavailable !== undefined && { why: [{ text: row.status, tone: "wrong" }] }),
     })
   }
 
@@ -106,7 +106,7 @@ const wordsBefore = ({ branch }: ChooserRow): number => branch === undefined ? 0
 function rowInk(row: ChooserRow, query: string): RowInk {
   const found = matched(row, query)
   if (row.kind !== "checkout") {
-    const icon: Span = row.kind === "create" ? { text: "\u{f067}", tone: "hot" } : { text: "\u{f07b}", tone: "dim" }
+    const icon: Span = row.kind === "create" ? { text: ICONS.plus, tone: "hot" } : { text: ICONS.folder, tone: "dim" }
     return { icon, name: markMatches<Span>([{ text: row.leaf }], found?.leaf), note: [{ text: noteOf(row), tone: "dim" }] }
   }
   const hits = new Set([...found?.state ?? new Set<number>()].map((at) => at - wordsBefore(row)))
@@ -114,10 +114,14 @@ function rowInk(row: ChooserRow, query: string): RowInk {
     { runs: row.runningSessionId !== undefined, refused: row.unavailable !== undefined })
 }
 
-/** The row of a checkout, or of a branch in the list of those: a session `runs` there, or it's `refused`, or neither. */
+/**
+ * The row of a checkout, or of a branch in the list of those: a session `runs` there, or it's `refused`, or the checkout
+ * `isNew`, as Enter would create it.
+ */
 export const checkoutInk = (name: string, hits: ReadonlySet<number> | undefined, note: Ink,
-                            { runs, refused }: { runs: boolean; refused: boolean }): RowInk => ({
-  icon: runs ? { text: "●", tone: "live" } : { text: "\u{e0a0}", tone: refused ? "hot" : "branch" },
-  name: markMatches<Span>([{ text: name, tone: refused ? "dim" : "text" }], hits),
-  note, mark: refused ? { text: "✕", tone: "hot" } : undefined,
+                            { runs, refused, isNew = false }: { runs: boolean; refused: boolean; isNew?: boolean }): RowInk => ({
+  icon: runs ? { text: "●", tone: "live" } : refused ? { text: "○" } : isNew ? { text: ICONS.branch, tone: "branch" }
+    : { text: ICONS.folder, tone: "dim" },
+  name: markMatches<Span>([{ text: name }], hits),
+  note, mark: refused ? { text: "✕", tone: "wrong" } : undefined, refused,
 })

@@ -10,14 +10,12 @@ import type { AppApi } from "../../src/app/api.ts"
 import type { BranchRow } from "../../src/git/branches.ts"
 import { createBranchList } from "../../src/ui/branches.ts"
 import type { Step } from "../../src/ui/draft.ts"
-import {
-  CHECKOUT, NEW, clickRail, highlightedIn, noteOf, railOf, readDetails, rowsOf, underlinedIn,
-} from "../support/screen.ts"
+import { clickRail, highlightedIn, noteOf, railOf, readDetails, rowsOf } from "../support/screen.ts"
 import { directory, LAYOUT, fixture } from "../support/branch-screens.ts"
 
 // ---- The branch list ------------------------------------------------------------
 
-test("typing keeps the branches whose name matches in the listed order, and marks what matched", async (t) => {
+test("typing keeps the branches whose name matches in the listed order", async (t) => {
   const { scratch, git, main, open } = fixture(t)
   for (const name of ["topic", "zz-main", "chore/x"]) git("branch", name, main)
   git("worktree", "add", "-q", scratch.path("elsewhere"), "topic")
@@ -26,13 +24,11 @@ test("typing keeps the branches whose name matches in the listed order, and mark
   const names = (query: string) => {
     app.press("ctrl+u")
     app.type(query)
-    return rows().map((row) => row.slice(2).split(" | ")[0])
+    return rows().map((row) => row.split(" | ")[0])
   }
   assert.deepEqual(names(""), ["main", "fix/picker", "chore/x", "topic", "zz-main", "Enter branch name…"])
-  assert.deepEqual(underlinedIn(app), [])
   assert.deepEqual(names("pic"), ["pic", "fix/picker", "topic"], "in the order listed")
-  assert.deepEqual(underlinedIn(app), ["pic", "pic"])
-  assert.equal(highlighted(), `${CHECKOUT} fix/picker | AGE`)
+  assert.equal(highlighted(), "fix/picker | AGE")
   assert.deepEqual(names(" f pick "), ["fix/picker"], "text with a space is only a filter, if it finds something")
   assert.deepEqual(names("existing"), ["existing"], "what a branch would do isn't searched")
   await cancelled()
@@ -48,14 +44,14 @@ test("a text that's no branch's name is a new one's, in the first row; the highl
     app.type(query)
     return highlighted()
   }
-  assert.equal(type("core"), `${NEW} core | new branch`, "chore/x only has its letters")
-  assert.deepEqual(rows(), [`${NEW} core | new branch`, `${CHECKOUT} chore/x | AGE`])
+  assert.equal(type("core"), "core | new branch", "chore/x only has its letters")
+  assert.deepEqual(rows(), ["core | new branch", "chore/x | AGE"])
   assert.equal(noteOf(app), "1 item")
-  assert.equal(type("PICK"), `${CHECKOUT} fix/picker | AGE`)
-  assert.equal(rows()[0], `${NEW} PICK | new branch`)
-  assert.equal(type("release"), `${CHECKOUT} Release | AGE`, "a name in other letters is another one, but this is likelier meant")
-  assert.equal(rows()[0], `${NEW} release | new branch`)
-  assert.equal(type("main"), `${CHECKOUT} main | AGE`)
+  assert.equal(type("PICK"), "fix/picker | AGE")
+  assert.equal(rows()[0], "PICK | new branch")
+  assert.equal(type("release"), "Release | AGE", "a name in other letters is another one, but this is likelier meant")
+  assert.equal(rows()[0], "release | new branch")
+  assert.equal(type("main"), "main | AGE")
   assert.equal(rows().length, 1, "it's there already")
 
   type("feat/New-one")
@@ -83,12 +79,11 @@ test("of the branches that have the text, the highlight prefers its exact name, 
   const type = (query: string) => {
     app.press("ctrl+u")
     app.type(query)
-    return highlightedIn(app)!.slice(2).split(" | ")[0]
+    return highlightedIn(app)!.split(" | ")[0]
   }
   assert.deepEqual(["topic", "TOPIC", "tOPIC", "opic", "TOPIC-"].map(type), ["topic", "TOPIC", "Topic", "topic-2", "topic-2"])
-  assert.equal(rowsOf(app)[0], `${NEW} TOPIC- | new branch`)
+  assert.equal(rowsOf(app)[0], "TOPIC- | new branch")
   assert.equal(type("X🍎Z"), "fix🍎z")
-  assert.deepEqual(underlinedIn(app), ["x🍎z"])
 })
 
 test("text with a space that finds nothing is explained like any other name Git refuses, without asking origin, and stays", async (t) => {
@@ -99,7 +94,7 @@ test("text with a space that finds nothing is explained like any other name Git 
   await enter("my new one", "'my new one' is not a valid branch name")
   app.press("escape")
   await waitFor("⚡ my new one")
-  assert.equal(highlighted(), `${NEW} my new one | new branch`)
+  assert.equal(highlighted(), "my new one | new branch")
   assert.deepEqual(origin.contacts(), [])
   await cancelled()
 })
@@ -145,7 +140,7 @@ test("a repository without branches still takes a name; Esc leaves each screen, 
   const { app, screen, waitFor, list, rows, details, doesOnEnter, nameField, enter, answers, exit } = await open({ from: empty })
   await list()
   assert.match(screen(), / No existing local branches\.$/m)
-  assert.deepEqual(rows(), [`${NEW} Enter branch name…`])
+  assert.deepEqual(rows(), ["Enter branch name…"])
   assert.equal(details().Branch, "Choose a branch by exact name")
   assert.equal(doesOnEnter(), "Enter a branch's exact name")
   await nameField()
@@ -205,7 +200,7 @@ test("the list and what follows it can be used and read in panes of any size", a
     const { app, screen, waitFor, list, cancelled } = await open()
     await list()
     app.resize(columns, rows)
-    assert.match(screen(), /▎.* {2}main/u)
+    assert.match(screen(), /▌.* main/u)
     const listed = readDetails(app)
     for (const text of ["Desk·main", join(source, "main"), "Defaultbranch·Localbranch", "yearsago·fixture"]) {
       assert.ok(listed.includes(text), `${columns}×${rows}: no ${text} in ${listed}\n${screen()}`)
@@ -240,7 +235,7 @@ test("names and paths with controls are drawn as text, and used exactly", async 
   await waitFor("⚡ new")
   app.press("escape")
   await list()
-  assert.ok(rows().includes(`${CHECKOUT} fix/café '$HOME | AGE`), rows().join("\n"))
+  assert.ok(rows().includes(`fix/café '$HOME | AGE`), rows().join("\n"))
   clean()
   await enter("fix/", /⚡ \S.*\/fix-café.'\$HOME$/m)
   assert.equal(details().Branch, "fix/café '$HOME")

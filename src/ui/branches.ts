@@ -39,7 +39,7 @@ import type { Choice } from "../worktrees/choices.ts"
 import { createConfirm } from "./confirm.ts"
 import { BACK, viewDraft, wayBack } from "./draft.ts"
 import type { Back, Draft, DraftView } from "./draft.ts"
-import { markMatches, plural } from "./draw.ts"
+import { ICONS, markMatches, plural } from "./draw.ts"
 import type { Ink, RowInk, Span } from "./draw.ts"
 import type { Details, Fact } from "./frame.ts"
 import { createList } from "./list.ts"
@@ -120,7 +120,7 @@ export function createBranchList(app: AppApi, repository: ListedRepository,
         rail: view.rail("worktree", press, item?.name === undefined ? undefined : [{ text: display(item.name), tone: "branch" }]),
         note: [{ text: plural(items.filter(({ kind }) => kind !== "new").length, "item"), tone: "faint" }],
         rest: item?.name === undefined ? undefined : restOf(display(item.name), query),
-        notices: notice.split("\n").filter(Boolean).map((line) => [{ text: display(line), tone: "hot" }]),
+        notices: notice.split("\n").filter(Boolean).map((line) => [{ text: display(line), tone: "wrong" }]),
         ...(item && (item.kind === "new" ? aboutName(view, repository, item.name) : aboutRow(view, item))),
         hints: BACK,
       }),
@@ -151,10 +151,10 @@ function matched({ name }: BranchRow, query: string): ReadonlySet<number> | unde
 const withoutSpaces = (query: string) => query.replace(/^ +| +$/g, "")
 
 const rowInk = ({ name, date, choice: { action } }: BranchRow, hits?: ReadonlySet<number>): RowInk =>
-  checkoutInk(display(name), hits, [{ text: age(date), tone: "dim" }], { runs: action === "switch", refused: action === "unavailable" })
+  checkoutInk(display(name), hits, [{ text: age(date), tone: "dim" }], { runs: action === "switch", refused: action === "unavailable", isNew: action === "create" })
 
 const nameInk = ({ name }: NameRow): RowInk => ({
-  icon: { text: "\u{f067}", tone: "hot" },
+  icon: { text: ICONS.plus, tone: "hot" },
   name: [{ text: name === undefined ? "Enter branch name…" : display(name) }],
   note: name === undefined ? [] : [{ text: "new branch", tone: "dim" }],
 })
@@ -194,7 +194,7 @@ function aboutRow(view: DraftView, row: BranchRow): { details: Details; enter: I
       // Most refusals say it already.
       facts: [branchFact(name, refusal?.includes(detail) ? "" : detail, trackingNote),
         { label: "Commit", ink: [{ text: [age(date), display(subject)].filter(Boolean).join(" · "), tone: "dim" }] }],
-      ...(refusal !== undefined && { why: [{ text: refusal, tone: "hot" }] }),
+      ...(refusal !== undefined && { why: [{ text: refusal, tone: "wrong" }] }),
     }),
     enter: enter(),
   }
@@ -451,7 +451,7 @@ function createDirectoryField(app: AppApi, repository: ListedRepository,
       return {
         rail: view.rail("worktree", press, [{ text: display(branch), tone: "branch" }]),
         lead: [{ text: `${view.shortPath(container)}/`, tone: "dim", path: true }],
-        notices: problem.split("\n").map((line) => [{ text: display(line), tone: "hot" }]),
+        notices: problem.split("\n").map((line) => [{ text: display(line), tone: "wrong" }]),
         details: view.details({ session: query && finalSessionName(baseName, query), folder, branch, facts: [branchFact(branch, note)] }),
         enter: [verb("Create a worktree"), word("of"), branchInk(branch), ...view.inFolder(folder), ...view.withLayout()],
         hints: BACK,

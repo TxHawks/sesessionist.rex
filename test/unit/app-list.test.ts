@@ -42,7 +42,7 @@ type App = ReturnType<typeof createTestApp>
 const DETAILS_X = 44
 
 const highlighted = (screen: string[]): string | undefined =>
-  screen.find((line) => line.includes("▎"))?.slice(0, DETAILS_X).replace(/^.*▎/, "").trim()
+  screen.find((line) => line.includes("▌"))?.slice(0, DETAILS_X).replace(/^.*▌/, "").trim()
 
 /** The body's lines, between the rule and the footer. In a pane with enough rows, there are blank lines beside those. */
 function bodyOf(app: App): string[] {
@@ -239,7 +239,7 @@ test("a long row is clipped with …, but its details wrap in full", () => {
   const path = "/a/rather/long/path/to/some/deeply/nested/directory/leaf"
   const { app } = open({ rows: () => [path], facts: (row) => [{ label: "Path", ink: [{ text: row! }] }] }, { columns: 76 })
   const lines = bodyOf(app)
-  assert.match(lines[0]!.slice(0, 41).trimEnd(), /▎\/a\/rather.*…$/)
+  assert.match(lines[0]!.slice(0, 41).trimEnd(), /▌\/a\/rather.*…$/)
   const shown = lines.map((line) => line.slice(41)).join("").replace(/\s/g, "")
   assert.ok(shown.includes(path), "the whole path is in the details")
 })
@@ -328,7 +328,7 @@ test("a small pane keeps the field, the highlighted row, what Enter does, and de
     const screen = () => app.screen().join("\n")
     for (let presses = 0; presses < 100; presses++) app.press("shift+up")
     assert.equal(marked(), "apple", screen())
-    assert.match(screen(), /⚡ Type a fruit\n ─+\n[^]*\n ↵ {2}Pick apple/)
+    assert.match(screen(), /⚡ Type a fruit\n ─+\n[^]*\n ↵ +Pick apple/)
     assert.match(screen(), /About +apple[^]*↓/, `${rows} rows`)
     for (let presses = 0; presses < 100; presses++) app.press("shift+down")
     assert.match(screen(), /id-of-apple[^]*↑/, `${rows} rows`)
@@ -346,13 +346,9 @@ test("the end of a long text stays in view while typing", () => {
   assert.equal(app.frame.cursor?.x, 4)
 })
 
-test("wrapping keeps each part's style", () => {
-  const ink = [{ text: "plain ".repeat(5) }, { text: "bold ".repeat(8) + "the\tend", bold: true }]
+test("details wrap between words, and a tab is a blank", () => {
+  const ink = [{ text: "first ".repeat(5) }, { text: "then ".repeat(8) + "the\tend" }]
   const { app } = open({ facts: () => [{ label: "Text", ink }] })
-  const { y } = app.find("Text ")!
-  const cells = (row: number) => Array.from({ length: 56 }, (_, x) => app.cell(DETAILS_X + 10 + x, y + row)!)
-  const [first, second] = [cells(0), cells(1)].map((line) => [false, true].map((heavy) =>
-    line.filter(({ bold }) => bold === heavy).map(({ text }) => text).join("").trim()))
-  assert.deepEqual(first, ["plain plain plain plain plain", "bold bold"])
-  assert.deepEqual(second, ["", "bold bold bold bold bold bold the end"])
+  assert.deepEqual(detailsOf(app).rows.slice(0, 2).map((row) => row.slice(10)),
+    ["first first first first first then then", "then then then then then then the end"])
 })

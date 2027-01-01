@@ -4,7 +4,6 @@ import { mkdirSync, readdirSync, renameSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { test } from "node:test"
 import { isRunning, waitFor as until } from "../support/git-fixture.ts"
-import { NEW } from "../support/screen.ts"
 import { CTRL_C_ONLY, ASKS, directory, LAYOUT, fixture, legendOf } from "../support/branch-screens.ts"
 
 const NO_CONTACT = "Couldn't check origin for topic. The remote branch may exist or may have changed since the last fetch."
@@ -71,14 +70,14 @@ test("a new name typed in the list is looked up and reviewed like one in the fie
   await enter("a..b", "'a..b' is not a valid branch name")
   app.press("escape")
   await waitFor("⚡ a..b")
-  assert.equal(highlighted(), `${NEW} a..b | new branch`)
+  assert.equal(highlighted(), "a..b | new branch")
   assert.deepEqual(origin.contacts(), [])
   await enter("fix/menu", "New branch fix/menu")
   assert.ok(seen("Checking starting point for fix/menu…"))
   assert.equal(origin.contacts().length, 1)
   app.press("escape")
   await waitFor("⚡ fix/menu")
-  assert.equal(highlighted(), `${NEW} fix/menu | new branch`)
+  assert.equal(highlighted(), "fix/menu | new branch")
   assert.deepEqual([git("branch", "--list", "fix/menu"), children()], ["", []])
   app.press("enter")
   await waitFor("New branch fix/menu")
@@ -224,8 +223,8 @@ test("a new branch where a session already runs needs a confirmed switch; Back l
   await waitFor("Prepared topic")
   app.press("escape")
   await list()
-  assert.equal(highlighted(), `${NEW} Enter branch name…`)
-  assert.ok(rows().some((row) => row.startsWith("● topic |")), rows().join("\n"))
+  assert.equal(highlighted(), "Enter branch name…")
+  assert.ok(rows().some((row) => row.startsWith("topic |")), rows().join("\n"))
   assert.deepEqual(switches, [])
   app.press("enter")
   await waitFor(ASKS)

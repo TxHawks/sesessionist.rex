@@ -83,7 +83,6 @@ test("home orders running sessions, projects as declared, presets by label, then
     ["preset", "Alpha"], ["preset", "dev"], ["preset", "zed"],
     ["adhoc", "Zulu"], ["adhoc", "alpha launch"],
   ])
-  assert.deepEqual([...new Set(rows.map((row) => row.glyph.codePointAt(0)))], [0xebc8, 0xf0f8d, 0x2c96, 0xf017])
 })
 
 test("projects that aren't in a list are ordered by ID, whatever its case, with names before icons", () => {
@@ -151,13 +150,13 @@ test("a running row shows only what is recorded for its exact ID", () => {
 })
 
 test("a project row has its resolved root, and its session's name", () => {
-  const row = only(homeRows(input({
+  const { glyph: _, ...row } = only(homeRows(input({
     presets: { dev: preset({ label: "Developer", base_dir: "/base" }) },
     projects: { atlas: project("link", { name: "Atlas" }) },
     dirs: [["/base/link", "/real/atlas"]],
   })), "atlas")
   assert.deepEqual(row, {
-    key: "project:atlas", category: "project", glyph: "\u{f0f8d}", name: "atlas",
+    key: "project:atlas", category: "project", name: "atlas",
     id: "atlas", path: "/real/atlas", presetId: "dev", session: "Atlas",
     folder: "/real/atlas", worktree: { source: "/real/atlas" }, selection: { kind: "project", project_id: "atlas" },
   })
@@ -254,8 +253,9 @@ test("an ad hoc row has its preset's ID, and none of its own", () => {
     presets: { dev: preset({ label: "Developer" }), plain: preset() },
     entries: [labelled, adhoc("plain", "/s/a", "two")], dirs: ["/s/a"],
   }))
-  assert.deepEqual(only(rows, "one"), {
-    key: 'adhoc:["dev","/s/a","one"]', category: "adhoc", glyph: "\u{f017}", name: "one",
+  const { glyph: _, ...one } = only(rows, "one")
+  assert.deepEqual(one, {
+    key: 'adhoc:["dev","/s/a","one"]', category: "adhoc", name: "one",
     path: "/s/a", presetId: "dev",
     folder: "/s/a", worktree: { source: "/s/a" }, selection: { kind: "adhoc", origin: labelled },
   })

@@ -6,7 +6,7 @@ import { join } from "node:path"
 import { test } from "node:test"
 import { verifySelectedCheckout } from "../../src/git/worktree-create.ts"
 import { isRunning, waitFor as until } from "../support/git-fixture.ts"
-import { CHECKOUT, NEW, railOf } from "../support/screen.ts"
+import { railOf } from "../support/screen.ts"
 import { CTRL_C_ONLY, directory, LAYOUT, fixture, legendOf } from "../support/branch-screens.ts"
 
 // ---- The branch list ------------------------------------------------------------
@@ -18,7 +18,7 @@ test("a branch without a checkout gets one at its local tip, and launches there 
   await list()
   assert.deepEqual(railOf(app), ["New session", "✓ Folder", "…/atlas/.bare", "✓ Layout", "dev", "✓ Name", "Desk", "● Worktree", "main"])
   assert.match(screen(), /⚡ Which branch\? A new name makes a new one +2 items$/m)
-  assert.deepEqual(rows(), [`${CHECKOUT} main | AGE`, `${CHECKOUT} fix/picker | AGE`, `${NEW} Enter branch name…`])
+  assert.deepEqual(rows(), ["main | AGE", "fix/picker | AGE", "Enter branch name…"])
   assert.deepEqual(details(), { Session: "Desk · main", Folder: join(source, "main"), Layout: LAYOUT,
     Branch: "main  Default branch · Local branch", Commit: "AGE · fixture 1700000060" })
   assert.match(screen(), /…\S*\/atlas\/main {2}main/, "in the picture's prompt")
@@ -92,7 +92,7 @@ test("a running session in the same directory of the branch's checkout is switch
   })
   await list()
   app.type("fix/picker")
-  assert.equal(highlighted(), "● fix/picker | AGE")
+  assert.equal(highlighted(), "fix/picker | AGE")
   assert.deepEqual([details().Session, details().Folder], ["named cli  ● running  session:cli", join(outside, "apps/cli")])
   assert.equal(doesOnEnter(), "Switch to named cli")
   app.press("enter")
@@ -115,7 +115,7 @@ test("a branch that can't be used explains itself, and the list comes back with 
     await open({ running: { "session:1": shared, "session:2": shared } })
   await list()
   app.type("fix/picker")
-  assert.equal(highlighted(), `${CHECKOUT} fix/picker | AGE ✕`)
+  assert.equal(highlighted(), "fix/picker | AGE ✕")
   assert.match(details().why!, /^Unavailable: Local branch · Stale: /)
   assert.equal(doesOnEnter(), "Explain fix/picker")
   app.press("enter")
@@ -124,8 +124,8 @@ test("a branch that can't be used explains itself, and the list comes back with 
   git("branch", "newer", main) // meanwhile
   app.press("escape")
   await list()
-  assert.equal(highlighted(), `${CHECKOUT} fix/picker | AGE ✕`)
-  assert.ok(rows().some((row) => row.startsWith(`${CHECKOUT} newer `)), "the branches are listed again")
+  assert.equal(highlighted(), "fix/picker | AGE ✕")
+  assert.ok(rows().some((row) => row.startsWith("newer ")), "the branches are listed again")
   app.type("second")
   app.press("enter")
   await waitFor("Multiple running sessions match this worktree. Choose a running session on the home screen.")
@@ -148,7 +148,7 @@ test("a directory name that's taken is corrected before anything is created, or 
   assert.match(screen(), new RegExp(` Path already exists: ${join(source, "fix-picker")}$`, "m"))
   app.press("escape")
   await list()
-  assert.equal(highlighted(), `${CHECKOUT} fix/picker | AGE`)
+  assert.equal(highlighted(), "fix/picker | AGE")
   app.press("enter")
   await waitFor(directory("fix-picker"))
   await enter("../review", "Enter one unused child directory name (not a path).")
@@ -177,7 +177,7 @@ test("a session that already runs where the checkout was prepared needs a confir
   assertCheckout(checkout, "fix/picker", tip)
   app.press("escape")
   await list()
-  assert.equal(highlighted(), "● fix/picker | AGE", "the prepared checkout stays, and is listed")
+  assert.equal(highlighted(), "fix/picker | AGE", "the prepared checkout stays, and is listed")
   assert.equal(doesOnEnter(), "Switch to named 1")
   await enter("main", "⚡ Prepared main")
   assert.deepEqual(switches, [])

@@ -36,7 +36,7 @@ export function createMessage(lines: MessageLines, actions: readonly MessageActi
   return createSheet({
     lines: messageText(lines),
     // A warning can be about something that worked, so only what can be tried again or left has certainly failed.
-    mark: () => ({ text: actions.length > 0 ? "✕" : "!", tone: "hot", bold: true }),
+    mark: () => ({ text: actions.length > 0 ? "✕" : "!", tone: "wrong", bold: true }),
     buttons,
     enter: () => back >= 0 ? back : buttons.length - 1,
     ignoresTypeAhead: true,

@@ -26,9 +26,9 @@ import { printable, safe } from "../folders/names.ts"
 import { isWithin, tidy } from "../folders/written.ts"
 import { resolveSource } from "../launch/paths.ts"
 import type { NewDirectory } from "../launch/paths.ts"
-import { drawRow, inkWidth, layPath, markMatches, plural, wrapLine } from "./draw.ts"
+import { ICONS, ICON_COLUMNS, ICON_GAP, drawRow, inkWidth, layPath, markMatches, plural, wrapLine } from "./draw.ts"
 import type { Ink, Pen, RowInk, Span, Tone } from "./draw.ts"
-import { FOLDER_ICON, createPreview } from "./folder-preview.ts"
+import { createPreview } from "./folder-preview.ts"
 import type { Subject } from "./folder-preview.ts"
 import { DETAILS_FROM, createFrame } from "./frame.ts"
 import type { Details, Entry, Fact, Hint, Section } from "./frame.ts"
@@ -111,9 +111,8 @@ interface Listed {
   problem?: string
 }
 
-const PLACE_ICONS = { home: "\u{f015}", base: FOLDER_ICON, often: "\u{f017}" }
+const PLACE_ICONS = { home: "\u{f015}", base: ICONS.folder, often: "\u{f017}" }
 const OPEN_ICON = "\u{f07c}"
-const PLUS_ICON = "\u{f067}"
 /** What the bar needs besides the folder's path: some room to type in, and the longest note. */
 const BAR_REST = 42
 /** Looking at the folders in view may take this long in a frame. The rest get their icons and branches in the next ones. */
@@ -123,7 +122,7 @@ const LOOSE_FROM = 4
 /** The Create line says why there's nothing to create in as many lines as it takes, but leaves the list this many. */
 const LIST_LEAST = 3
 /** What the margins and an icon take of a narrow pane's columns. */
-const NARROW_REST = 9
+const NARROW_REST = 6 + ICON_COLUMNS
 const NOWHERE: Rect = { x: 0, y: 0, columns: 0, rows: 0 }
 
 export function createFolders({ context, state, steps, layout, clones = false, clone }: FoldersOptions): FoldersScreen {
@@ -514,7 +513,7 @@ export function createFolders({ context, state, steps, layout, clones = false, c
     const about = subject(item)
     const { creation, problem } = list()
     const facts: Fact[] = about ? preview.facts(about) : ["Folder", "Git", "Inside"].map((label) => ({ label }))
-    const why: Ink = problem !== undefined ? [{ text: problem, tone: "hot" }]
+    const why: Ink = problem !== undefined ? [{ text: problem, tone: "wrong" }]
       : creation && creation.state !== "new" ? nothingNew(creation) : []
     const lines = problem !== undefined ? 2 : 1 // that the list surely has for it
     return { of: about?.path, facts, ...(inkWidth(why) > lines * (columns - NARROW_REST) && { why }) }
@@ -544,7 +543,7 @@ export function createFolders({ context, state, steps, layout, clones = false, c
     const middle = { ...area, x: x + left + 2, columns: columns - right - 4 - left }
     drawMiddle(pen, middle, item)
     previewArea = { ...area, x: x + columns - right + 2, columns: right - 1 }
-    const about = subject(item, isCut(item, columns, middle.columns - 5))
+    const about = subject(item, isCut(item, columns, middle.columns - 2 - ICON_COLUMNS))
     if (about) preview.draw(pen, previewArea, about)
   }
 
@@ -566,8 +565,8 @@ export function createFolders({ context, state, steps, layout, clones = false, c
         const on = siblings![index] === here
         const bg = on ? pen.look.grey(0.1) : pen.look.ground
         pen.fill(rect, bg)
-        const icon: Span = on ? { text: OPEN_ICON, tone: "hot" } : { text: FOLDER_ICON, tone: "faint" }
-        const name: Span = { text: `  ${shown}`, tone: on ? "text" : "dim", bold: on }
+        const icon: Span = on ? { text: OPEN_ICON, tone: "hot" } : { text: ICONS.folder, tone: "faint" }
+        const name: Span = { text: ICON_GAP + shown, tone: on ? "text" : "dim", bold: on }
         pen.put(rect.x + 1, rect.y, [icon, name], { bg, width: rect.columns - 2 })
         if (!on) pen.hit(rect, () => go(path))
       },
@@ -587,7 +586,7 @@ export function createFolders({ context, state, steps, layout, clones = false, c
     listArea = area
     if (area.rows <= 0) return
     if (rows.length === 0) {
-      const said: Span = problem !== undefined ? { text: problem, tone: "hot" }
+      const said: Span = problem !== undefined ? { text: problem, tone: "wrong" }
         : dim(!search ? "No folders in here" : finder.index().done ? "No folder like that" : "Still looking…")
       const width = area.columns - 2
       const lines = wrapLine([said], width).slice(0, area.rows)
@@ -610,7 +609,7 @@ export function createFolders({ context, state, steps, layout, clones = false, c
     const name = markMatches<Span>([{ text: row.shown, path: true }], row.matched())
     const opens = folders.some((folder) => state.hidden || !folder.startsWith("."))
     return {
-      icon: kind ? { text: kind.glyph, hue: kind.hue } : { text: FOLDER_ICON, tone: "dim" }, name,
+      icon: kind ? { text: kind.glyph, hue: kind.hue } : { text: ICONS.folder, tone: "dim" }, name,
       note: isThere(row) ? [dim("already there")] : [{ text: git?.label ?? "", tone: "branch" }],
       noteWhole: git?.kind === "container",
       ...(!list().search && { mark: { text: opens ? "›" : " ", tone: "faint" } }),
@@ -624,18 +623,18 @@ export function createFolders({ context, state, steps, layout, clones = false, c
   function drawCreate(pen: Pen, area: Rect, creation: Creation, item: Item | undefined): number {
     if (area.rows <= 1 && !(item && isNew(item))) return 0
     if (creation.state !== "new") {
-      const width = area.columns - 5
+      const width = area.columns - 2 - ICON_COLUMNS
       const ink = nothingNew(creation)
       // In a narrow pane, the details have what's cut.
       const lines = beside ? wrapLine(layPath(ink), width).slice(0, Math.max(1, area.rows - LIST_LEAST)) : [ink]
-      pen.put(area.x + 1, area.y, [{ text: PLUS_ICON, tone: "faint" }])
-      lines.forEach((line, row) => pen.put(area.x + 4, area.y + row, line, { width }))
+      pen.put(area.x + 1, area.y, [{ text: ICONS.plus, tone: "faint" }])
+      lines.forEach((line, row) => pen.put(area.x + 1 + ICON_COLUMNS, area.y + row, line, { width }))
       return lines.length
     }
     const rect = { ...area, rows: 1 }
     const path: Span = { text: finder.show(pathOf(creation)), path: true, bold: true }
     drawRow(pen, rect, {
-      icon: { text: PLUS_ICON, tone: "hot" }, name: [{ text: clone ? "Clone into " : "Create ", tone: "soft" }, path], note: [dim("⌥ N")],
+      icon: { text: ICONS.plus, tone: "hot" }, name: [{ text: clone ? "Clone into " : "Create ", tone: "soft" }, path], note: [dim("⌥ N")], fresh: true,
     }, item === creation)
     pen.hit(rect, () => select(creation, true), { of: pathOf(creation), press: () => choose(creation) })
     return 1

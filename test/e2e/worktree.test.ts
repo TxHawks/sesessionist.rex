@@ -80,7 +80,7 @@ test("`create` typed while the worktrees are looked up highlights Create worktre
   await reply.release()
   const chooser = (await app.waitFor("Create worktree…")).join("\n")
   assert.match(chooser, /⚡ +create/)
-  assert.match(chooser, /▎.*Create worktree…/)
+  assert.match(chooser, /▌.*Create worktree…/)
   app.press("enter")
   await app.waitFor("Which branch?")
   assert.deepEqual(creations(), [])

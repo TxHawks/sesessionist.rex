@@ -113,7 +113,7 @@ test("a branch that can't be used is explained; then the branches are refreshed,
   publish("three")
   await press("escape", BRANCHES)
   assert.match(branch()!, /^two /)
-  assert.ok(rowsOf(app).some((row) => / three /.test(row)), "asked origin again")
+  assert.ok(rowsOf(app).some((row) => row.startsWith("three ")), "asked origin again")
 
   await press("enter", "↵ esc b back")
   git("remote", "set-url", "origin", "git@github.com:other/widget.git")

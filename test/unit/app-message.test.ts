@@ -1,5 +1,5 @@
 // Messages, waits and confirmations, each a sheet: their keys and the mouse, when a wait's hint appears, what dismisses a wait
-// (the end of the terminal's input included) and what that does to a request, "Space" in docs/design.md, and the display of
+// (the end of the terminal's input included) and what that does to a request, how they fit in small panes, and the display of
 // text from Rex and Git without its escape sequences. What's under a sheet is in app-controller.test.ts.
 import assert from "node:assert/strict"
 import { EventEmitter } from "node:events"
@@ -237,7 +237,7 @@ test("the hint appears after its delay, and at once for slow work", (t) => {
   assert.equal(wait.hinted(), true)
   assert.equal(hints, 1)
   const said = sheetOf(createTestApp({ view: wait.view })).filter(Boolean)
-  assert.match(said.join("\n"), /^\S {2}Waiting for focus\.\nesc dismiss$/)
+  assert.match(said.join("\n"), /^\S +Waiting for focus\.\nesc dismiss$/)
   assert.equal(createWait({ hint: "Cloning", delayMs: 0, unwinds: true, onHint: () => {} }).hinted(), true)
 
   const closed = createWait({ hint: "x", delayMs: 500, unwinds: false, onHint: () => hints++ })

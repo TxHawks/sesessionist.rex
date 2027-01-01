@@ -67,10 +67,11 @@ Without a filter, home lists, in this order:
 3. **Layouts**: your [layouts](configuration.md#layouts), by name
 4. **Recent**: launches of a layout in a folder that you chose, most recently used first
 
-A red `✕` marks a row that can't be launched, or a layout whose base directory is missing. Beside
-the name of a session, project or recent launch is its folder's branch or short commit ID, or how
-many worktrees it has. That's missing if there's no room, and for folders that macOS guards, such
-as Documents, until you go into them or a folder inside on the folder screen.
+A red `✕` marks a row that can't be launched, or a layout whose base directory is missing. A row
+that can't be launched also has a `○` in place of its icon. Beside the name of a session, project
+or recent launch is its folder's branch or short commit ID, or how many worktrees it has. That's
+missing if there's no room, and for folders that macOS guards, such as Documents, until you go into
+them or a folder inside on the folder screen.
 
 | Key | Does |
 |---|---|
@@ -105,9 +106,8 @@ The details are about the highlighted row:
 | **Git** | The worktree or branch, or that you'll choose a worktree after Enter |
 
 Under them is a picture of the layout as it's defined now, even if a running session has changed:
-the first tab's panes in their real proportions, faintly green if the session runs, and up to three
-other tabs. If the row can't be launched, Git refuses its folder or the layout isn't defined any
-more, the reason is there instead.
+the first tab's panes in their real proportions, and up to three other tabs. If the row can't be
+launched, Git refuses its folder or the layout isn't defined any more, the reason is there instead.
 
 The folder and layout of a running session are known only if the launcher started it. Others show
 `—`.

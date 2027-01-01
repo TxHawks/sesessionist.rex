@@ -25,7 +25,7 @@ export const CLONING = `Cloning ${SSH}`
 export const FETCHING = `Fetching ${ID} from origin… (up to 10 seconds)`
 export const EXISTS = "Repository already exists"
 /** What tells the screens apart: the form's title, the folder screen's step in the rail, and what the branch list asks. */
-export const [FORM, FOLDER, BRANCHES] = ["Clone from GitHub", "●  Folder", "Which branch?"]
+export const [FORM, FOLDER, BRANCHES] = ["Clone from GitHub", /● +Folder/, "Which branch?"] as const
 export const TABS = [{ layout: {} }]
 /** A base directory that's there would be searched for folders, too: "/" all over this computer. */
 export const PRESETS: Record<string, Preset> = {
@@ -86,9 +86,9 @@ export function fixture(t: Cleanup) {
     const screen = () => frontOf(app).map((line) => line.trimEnd()).join("\n")
     /** The screen as one line, for texts that wrap. */
     const flat = () => frontOf(app).map((line) => line.trim()).filter(Boolean).join(" ")
-    const waitFor = async (what: string) => {
+    const waitFor = async (what: string | RegExp) => {
       const deadline = Date.now() + 20_000 // a hang detector
-      while (!flat().includes(what)) {
+      while (typeof what === "string" ? !flat().includes(what) : !what.test(flat())) {
         if (Date.now() > deadline) throw new Error(`never shown: ${what}\n${screen()}`)
         await sleep(5)
       }
@@ -97,7 +97,7 @@ export function fixture(t: Cleanup) {
       app, screen, flat, waitFor, exit, launches, switches,
       /** The highlighted row of the folder screen, and of the branch list, with what's beside it there. */
       highlighted: () => markedIn(app),
-      branch: () => highlightedIn(app)?.slice(2),
+      branch: () => highlightedIn(app),
       folder: () => folderOf(app),
       form: () => formOf(app),
       legend: () => screen().trimEnd().split("\n").at(-1)?.trim(),
@@ -105,13 +105,13 @@ export function fixture(t: Cleanup) {
         app.press("ctrl+u")
         app.type(text)
       },
-      async press(key: string, expected: string) {
+      async press(key: string, expected: string | RegExp) {
         app.press(key)
         await waitFor(expected)
         settle(app)
       },
       /** Replace the field's text and press Enter. */
-      async enter(text: string, expected: string) {
+      async enter(text: string, expected: string | RegExp) {
         ui.retype(text)
         await ui.press("enter", expected)
       },

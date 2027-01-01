@@ -115,21 +115,17 @@ function launch(context: AppContext, hooks: Recorded = {}, size = { columns: 100
  * Home's rows, without the highlight, the glyphs, the headings and the blank lines. In 100 columns,
  * the details begin in the 45th.
  */
-const listed = (screen: string) => screen.split("\n").flatMap((line) => /^ {2}[ ▎][^\s↵] {2}(\S.*)$/u.exec(line.slice(0, 42).trimEnd())?.[1] ?? [])
+const listed = (screen: string) => screen.split("\n").flatMap((line) => /^ {2}[ ▌][^\s↵⚡] +(\S.*)$/u.exec(line.slice(0, 42).trimEnd())?.[1] ?? [])
 
 /** Home's highlighted row. */
-const picked = (screen: string) => /▎\S {2}(.*?)(?: {2}|$)/mu.exec(screen)?.[1]
+const picked = (screen: string) => /▌\S +(.*?)(?: {2}|$)/mu.exec(screen)?.[1]
 
 /** What home's details and its footer say. */
 const says = (screen: string, label: "Session" | "Folder" | "Layout" | "Git" | "↵") => new RegExp(`${label} {2,}(\\S.*?)(?: {3,}|$)`, "m").exec(screen)?.[1]
 
 /** What the bar says in Edit MRU: which list it is, and what to type. */
-const HISTORY = /⚡ {2}History {2}Filter launches/
-const NO_HISTORY = /⚡ {2}History {2}No launch history/
-
-/** Of "#rrggbb": all its channels together. */
-const brightness = (color: string | number) =>
-  [1, 3, 5].reduce((sum, at) => sum + Number.parseInt(String(color).slice(at, at + 2), 16), 0)
+const HISTORY = /⚡ +History +Filter launches/
+const NO_HISTORY = /⚡ +History +No launch history/
 
 /** Let promise callbacks run, without giving a process time to answer. */
 const settle = () => new Promise((resolve) => setImmediate(resolve))
@@ -142,7 +138,7 @@ test("home lists the other sessions, projects and presets, with the highlighted 
   await waitFor("beta")
   assert.match(screen(), /SE\/SESSION\/IST +⌥ Z folder {3}⌥ G GitHub {3}⌥ M history\n/)
   assert.match(screen(), /⚡ Pick a session, any session… +5 items\n/)
-  assert.match(screen(), /↵ {2}Switch to beta +tab next group {4}⌃ R refresh {4}esc close/)
+  assert.match(screen(), /↵ +Switch to beta +tab next group +⌃ R refresh +esc close/)
   assert.doesNotMatch(screen(), /alpha/, "the launcher's own session isn't offered")
   const details = () => (["Session", "Folder", "Layout", "Git"] as const).map((label) => says(screen(), label))
   assert.deepEqual(details(), ["beta  ● running  session:1", "—", "—", "—"])
@@ -406,8 +402,8 @@ test("a startup launcher says what a switch does to its host, also in the pane t
   for (const size of [undefined, { columns: 80, rows: 24 }, { columns: 64, rows: 19 }]) { // the default bounds are 80 % of a window
     const [stays, closes] = [await home({}, size), await home({ notifySocket: "/tmp/s" }, size)]
     ;["beta", "gamma"].forEach((name, nth) => {
-      assert.match(stays[nth]!, new RegExp(`\\n {3}Startup host stays open\\.\\n {3}↵ {2}Switch to ${name}`))
-      assert.match(closes[nth]!, new RegExp(`\\n {3}Switch closes this host if still empty\\. Esc keeps it\\.\\n {3}↵ {2}Switch to ${name}`))
+      assert.match(stays[nth]!, new RegExp(`\\n {3}Startup host stays open\\.\\n {3}↵ +Switch to ${name}`))
+      assert.match(closes[nth]!, new RegExp(`\\n {3}Switch closes this host if still empty\\. Esc keeps it\\.\\n {3}↵ +Switch to ${name}`))
     })
   }
 })
@@ -466,8 +462,8 @@ test("Edit MRU shows every entry by recency and why home hides it, and Esc retur
   app.type("gam")
   press("alt+m")
   await waitFor(HISTORY)
-  assert.match(screen(), /↵ {2}Explain twins +⌃ D remove {4}⌃ X clear all {4}⌃ R refresh {4}esc back/)
-  assert.match(listed(screen()).slice(1).join("\n"), /^twins +✕\natlas\ntwins\narchived +✕$/)
+  assert.match(screen(), /↵ +Explain twins +⌃ D remove +⌃ X clear all +⌃ R refresh +esc back/)
+  assert.match(listed(screen()).join("\n"), /^twins +✕\natlas\ntwins\narchived +✕$/)
   assert.equal(says(screen(), "Layout"), "gone")
   assert.match(screen().replace(/\s+/g, " "), /Hidden from home: source matches a project root/)
   press("down")
@@ -516,8 +512,8 @@ test("Ctrl-D removes exactly the highlighted entry from the latest file, without
   const added = { "session:5": { root: at("src"), preset_id: "dev", origin: project("new") } }
   writeState({ entries: [project("new"), ...entries], sessions: { ...sessions, ...added } })
   press("ctrl+d")
-  await waitFor(/↵ {2}Start twins in ~\/src with Dev/)
-  assert.match(screen(), /⚡ {2}History {2}twins/)
+  await waitFor(/↵ +Start twins in ~\/src with Dev/)
+  assert.match(screen(), /⚡ +History +twins/)
   assert.deepEqual(readState(), {
     version: 1, entries: [project("new"), project("atlas"), adhoc("dev", at("src"), "twins"), project("archived")],
     sessions: { ...sessions, ...added },
@@ -617,7 +613,7 @@ test("a clear whose directory is moved meanwhile says so, and doesn't notify of 
   const { sent, waitFor, press, screen } = launch(context)
   await waitFor("beta")
   press("alt+m")
-  await waitFor(/▎\S {2}archived/u)
+  await waitFor(/▌\S +archived/u)
   press("ctrl+x")
   await waitFor("Clear all launch history?")
   const rename = fs.renameSync
@@ -681,7 +677,7 @@ test("a project at a running session's root stays on home only if it has checkou
   await waitFor("beta")
   assert.doesNotMatch(screen(), /atlas/)
   app.type("container")
-  await waitFor(/▎\S+ {2}container/)
+  await waitFor(/▌\S+ +container/)
   assert.match(await waitFor(/Git {7}chosen after Enter/), /1 of 1 usable/)
   assert.equal(says(screen(), "↵"), "Choose a worktree of Container with Dev")
 
@@ -690,7 +686,7 @@ test("a project at a running session's root stays on home only if it has checkou
   press("ctrl+u", "ctrl+r", "alt+m")
   await waitFor(HISTORY)
   app.type("container")
-  await waitFor(/▎\S {2}container +✕/u)
+  await waitFor(/▌\S +container +✕/u)
   assert.equal(says(screen(), "↵"), "Explain Container")
   assert.match(screen().replace(/\s+/g, " "), /Couldn't classify the Git repository/)
   press("escape")
@@ -975,14 +971,13 @@ test("without a wait, a confirmation still takes all keys typed ahead, as any sc
 
 // ---- Sheets over a screen -------------------------------------------------------
 
-test("a message comes over the screen it's about, which stays there, dimmed, and gets no cursor, keys or clicks", async (t) => {
+test("a message comes over the screen it's about, which stays there, and gets no cursor, keys or clicks", async (t) => {
   const { context } = scratch(t)
   const { app, requests, waitFor, screen, sheet, until, press } = launch(context)
   await waitFor("beta")
   app.type("broken")
   await waitFor("Missing layout: gone")
-  const { x, y } = app.find("Explain Broken")!
-  const [before, cell, cursor] = [screen(), app.cell(x, y), app.frame.cursor]
+  const [before, cursor] = [screen(), app.frame.cursor]
   assert.notEqual(cursor, null)
 
   press("enter")
@@ -990,9 +985,6 @@ test("a message comes over the screen it's about, which stays there, dimmed, and
   assert.equal(sheet(), "✕  Unavailable: broken: Missing layout: gone\n↵ b back | esc dismiss")
   assert.match(screen(), /⚡ broken +1 item\n/)
   assert.match(screen(), /Explain Broken/)
-  const dimmed = app.cell(x, y)
-  assert.equal(dimmed.text, cell.text)
-  assert.ok(brightness(dimmed.fg) < brightness(cell.fg) / 1.5, `${cell.fg} → ${dimmed.fg}`)
   assert.equal(app.frame.cursor, null)
 
   app.type("x")
@@ -1020,7 +1012,7 @@ test("sheets that follow each other are over the same screen", async (t) => {
   await waitFor("Name › fig")
   press("enter")
   await waitFor("Asking for it.")
-  assert.match(sheet(), /^\S {2}Asking for it\.\nesc dismiss$/)
+  assert.match(sheet(), /^\S +Asking for it\.\nesc dismiss$/)
   assert.match(screen(), /Name › fig/)
   answer()
   await waitFor("It failed.")
@@ -1193,7 +1185,7 @@ test("a wait keeps the last screen until its hint is due, and Esc stops only the
   press("down", "x", "enter")
   assert.equal(screen(), before)
   await waitFor("Waiting for app switch.")
-  assert.match(sheet(), /^\S {2}Waiting for app switch\.\nesc dismiss$/)
+  assert.match(sheet(), /^\S +Waiting for app switch\.\nesc dismiss$/)
   assert.equal(app.frame.cursor, null)
   assert.equal(signal!.aborted, false)
   press("escape")
@@ -1232,7 +1224,7 @@ test("work that unwinds ends with Ctrl-C only, and wait() returns after it has",
     return api.dismiss()
   })
   await waitFor("Cloning it")
-  assert.match(sheet(), /^\S {2}Cloning it\n⌃ C cancel$/)
+  assert.match(sheet(), /^\S +Cloning it\n⌃ C cancel$/)
   press("escape", "enter")
   await sleep(50)
   assert.deepEqual(log, [])

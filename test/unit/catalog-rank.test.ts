@@ -5,7 +5,7 @@ import { test } from "node:test"
 import { matchPositions, rankRows } from "../../src/catalog/rank.ts"
 import type { Category, Row } from "../../src/catalog/rows.ts"
 
-const GLYPHS: Record<Category, string> = { running: "\u{ebc8}", project: "\u{f0f8d}", preset: "\u{2c96}", adhoc: "\u{f017}" }
+const GLYPHS: Record<Category, string> = { running: "●", project: "\u{f07b}", preset: "\u{f009}", adhoc: "\u{f017}" }
 
 function row(category: Category, name: string, path?: string, extra: Partial<Row> = {}): Row {
   return {

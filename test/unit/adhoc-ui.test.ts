@@ -124,7 +124,7 @@ async function launcher(context: AppContext) {
       await driver.retype(name)
       await waitFor(`Choose a folder for ${name}`)
       await press("enter")
-      assert.match(screen(), /●  Folder/)
+      assert.equal(step(), "Folder")
     },
     /** Where the folder screen is, and what's typed there: "~/sources/api". */
     folder: () => step() === "Folder" ? folderOf(app) : screen(),
@@ -135,7 +135,7 @@ async function launcher(context: AppContext) {
     },
     /** The folder that the layout and the name are for. */
     source: () => detailsOf(app).Folder,
-    rows: () => rowsOf(app).map((row) => row.slice(2)),
+    rows: () => rowsOf(app),
     /** Assert that lines read exactly like this, apart from the space around them. */
     says(...lines: string[]) {
       const shown = screen().split("\n").map((line) => line.trim())
@@ -143,7 +143,7 @@ async function launcher(context: AppContext) {
     },
     highlighted: () => markedIn(app),
     /** What Enter does. */
-    enter: () => /↵ {2}(.*?)(?: {3}.*)?$/m.exec(screen())?.[1],
+    enter: () => /↵ +(.*?)(?: {3}.*)?$/m.exec(screen())?.[1],
   }
   await waitFor("beta")
   return driver
@@ -581,7 +581,7 @@ test("a click on a step that's done goes back to it, past those between, as it w
 test("Ctrl-C cancels the launcher from every screen, launches nothing, and leaves a created directory in place", async (t) => {
   const { base, context, calls, at } = scratch(t)
   const reach: Record<string, (ui: Awaited<ReturnType<typeof launcher>>) => Promise<void>> = {
-    "●  Folder": async (ui) => {
+    "● +Folder": async (ui) => {
       await ui.choosePreset("dev")
       await ui.retype("kept")
       await ui.press("enter", "escape")
@@ -597,7 +597,7 @@ test("Ctrl-C cancels the launcher from every screen, launches nothing, and leave
       await ui.choosePreset("dev")
       await ui.press("enter", "ctrl+u")
     },
-    "Which layout?": async (ui) => {
+    "Which layout\\?": async (ui) => {
       await ui.press("alt+z", "enter")
     },
   }
@@ -605,7 +605,7 @@ test("Ctrl-C cancels the launcher from every screen, launches nothing, and leave
     writeFileSync(at("calls"), "")
     const ui = await launcher(context)
     await go(ui)
-    assert.ok(ui.screen().includes(shows), ui.screen())
+    assert.match(ui.screen(), new RegExp(shows))
     await ui.press("ctrl+c")
     assert.equal(await ui.run, 0)
     assert.deepEqual(ui.launches, [])

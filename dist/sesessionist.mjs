@@ -7739,12 +7739,12 @@ function compareCodePoints(a, b) {
 
 // src/catalog/rows.ts
 var GLYPHS = {
-  running: "",
-  project: "󰾍",
-  preset: "Ⲗ",
-  // Ⲗ
+  running: "●",
+  project: "",
+  preset: "",
   adhoc: ""
 };
+var UNAVAILABLE = "○";
 function catalogRows(input) {
   const { definitions, state, fs: fs4 } = input;
   const associations = /* @__PURE__ */ new Map();
@@ -7902,6 +7902,7 @@ function launchRow(fields) {
   if (fields.id !== void 0) row.id = sanitize(fields.id);
   if (fields.reason !== void 0) {
     const reason = sanitize(fields.reason);
+    row.glyph = UNAVAILABLE;
     row.mark = true;
     row.unavailable = reason;
     row.selection = { kind: "unavailable", name, reason };
@@ -9372,35 +9373,44 @@ function oklch(lightness, chroma, hue) {
   return channel2(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s) << 16 | channel2(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s) << 8 | channel2(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s);
 }
 var hex = (color) => `#${color.toString(16).padStart(6, "0")}`;
+var [HONEY, BARK] = [16761856, 9790976];
+var [WING, VEIN, SHEEN] = [15659246, 9870502, 2194431];
 function lookOf(background) {
   const ground = background === null ? 1513500 : Number.parseInt(background.slice(1), 16);
   const light = ((ground >> 16 & 255) * 0.3 + (ground >> 8 & 255) * 0.59 + (ground & 255) * 0.11) / 255;
   const dark = light < 0.5;
-  const ink = dark ? 16052974 : 1381914;
+  const ink = dark ? WING : 1513757;
   const grey = (amount) => mix(ground, ink, amount);
-  const accent = (hue, chroma) => oklch(dark ? 0.79 : 0.53, chroma, hue);
-  const [hot, match, live2] = dark ? [16736095, 16756615, 8902535] : [accent(24, 0.2), accent(45, 0.15), accent(145, 0.14)];
-  const pick = mix(ground, oklch(dark ? 0.74 : 0.68, 0.15, 50), dark ? 0.3 : 0.26);
+  const honey = dark ? HONEY : BARK;
+  const wrong = dark ? 15882571 : 11740702;
+  const pick = mix(ground, VEIN, dark ? 0.2 : 0.22);
+  const name = dark ? mix(VEIN, WING, 0.45) : 4870234;
   return {
     ground,
     grey,
     shadow: 0,
-    hot,
+    hot: honey,
     onHot: dark ? ground : 16777215,
-    match,
-    live: live2,
+    match: honey,
+    live: honey,
     pick,
-    onPick: mix(pick, ink, 0.62),
-    hue: (degrees) => accent(degrees, 0.07),
+    onPick: mix(pick, ink, 0.8),
+    fresh: mix(ground, honey, dark ? 0.15 : 0.12),
+    freshPick: mix(ground, honey, dark ? 0.3 : 0.26),
+    wrong,
+    refused: mix(ground, wrong, dark ? 0.72 : 0.85),
+    wrongGround: dark ? mix(ground, 7212040, 0.26) : mix(ground, wrong, 0.07),
+    hue: (degrees) => mix(oklch(dark ? 0.72 : 0.53, 0.07, degrees), grey(0.5), 0.3),
     strong: ink,
     text: grey(0.9),
-    soft: grey(0.66),
-    dim: grey(0.45),
-    faint: grey(0.27),
-    rule: grey(0.13),
-    place: accent(78, 0.12),
-    layout: accent(195, 0.09),
-    branch: accent(248, 0.11)
+    soft: grey(0.72),
+    dim: grey(dark ? 0.56 : 0.64),
+    faint: grey(dark ? 0.44 : 0.54),
+    rule: grey(0.15),
+    title: dark ? mix(ground, honey, 0.58) : honey,
+    place: name,
+    layout: name,
+    branch: dark ? mix(VEIN, SHEEN, 0.16) : 4806255
   };
 }
 var inkWidth = (ink) => ink.reduce((width, span) => width + widthOf(span.text), 0);
@@ -9561,20 +9571,30 @@ function penIn(frame, hits, look, bounds, edge) {
   return pen;
 }
 var [BOLD2, UNDERLINE2, RGB2] = [1, 8, 16777215];
+var ICONS = { folder: "", layout: "", branch: "", plus: "" };
+var ICON_COLUMNS = 3;
+var ICON_GAP = " ".repeat(ICON_COLUMNS - 1);
 var NOTE_LEAST = 8;
-function drawRow(pen, rect, { icon, name, note = [], noteWhole = false, mark: mark2 }, picked) {
-  const bg = picked ? pen.look.pick : pen.look.ground;
+function drawRow(pen, rect, row, picked) {
+  const { look } = pen;
+  const { icon, name, note = [], noteWhole = false, mark: mark2, refused: refused2 = false, fresh = false } = row;
+  const bg = picked ? refused2 ? look.wrongGround : fresh ? look.freshPick : look.pick : fresh ? look.fresh : look.ground;
   pen.fill(rect, bg);
-  if (picked) pen.put(rect.x, rect.y, [{ text: "▎", tone: "hot" }], { bg });
-  const left = [...icon ? [icon, { text: "  " }] : [], ...name];
+  if (picked) pen.put(rect.x, rect.y, [{ text: "▌", tone: refused2 ? "wrong" : "hot" }], { bg });
+  const inked = (ink) => refused2 ? ink.map((span) => ({ ...span, tone: picked ? "wrong" : "refused" })) : ink;
+  const left = [...icon ? [...inked([icon]), { text: ICON_GAP }] : [], ...inked(name)];
   const [x, columns] = [rect.x + 1, rect.columns - 2];
   const markWidth = mark2 ? widthOf(mark2.text) + 1 : 0;
   const room2 = columns - inkWidth(left) - 2 - markWidth;
   const noteWidth = inkWidth(note) <= room2 ? inkWidth(note) : room2 >= NOTE_LEAST && !noteWhole ? room2 : 0;
-  const quiet = picked ? note : note.map((span) => ({ ...span, ...span.tone === "branch" && { faded: true } }));
   pen.put(x, rect.y, left.map((span) => ({ ...span, bold: picked || span.bold })), { width: columns - markWidth, bg, picked });
-  if (noteWidth > 0) pen.put(x + columns - markWidth - noteWidth, rect.y, quiet, { width: noteWidth, bg, picked });
+  if (noteWidth > 0) pen.put(x + columns - markWidth - noteWidth, rect.y, inked(note), { width: noteWidth, bg, picked });
   if (mark2) pen.put(x + columns - markWidth + 1, rect.y, [mark2], { bg, picked });
+}
+function drawGround(pen, rect, lines, why = []) {
+  if (!why.some(({ tone }) => tone === "wrong")) return pen.look.ground;
+  pen.fill({ x: rect.x - 1, y: rect.y, columns: rect.columns + 2, rows: Math.min(rect.rows, lines) }, pen.look.wrongGround);
+  return pen.look.wrongGround;
 }
 function paneBoxes(node, area) {
   if (!("split" in node)) return [area];
@@ -9609,7 +9629,7 @@ function drawPicture(pen, rect, { tabs, live: live2, title = "", typed = false, 
   const rows = Math.min(panesRows(columns), rect.rows - 1 - smaller);
   if (rows < PANES_LEAST || columns < 16) return;
   const edge = look.grey(0.085);
-  const pane = live2 ? mix(look.ground, look.live, 0.075) : look.grey(0.055);
+  const pane = look.grey(0.055);
   const panes = (at, layout2) => {
     const boxes = paneBoxes(layout2, { x: 1, y: 1, width: at.columns - 2, height: at.rows * 2 - 2 });
     pen.boxes(at, edge, boxes, pane);
@@ -9621,7 +9641,7 @@ function drawPicture(pen, rect, { tabs, live: live2, title = "", typed = false, 
   tabs.forEach((tab, index) => {
     const first2 = index === 0;
     const name = { text: ` ${tabName(tab, index)} `, tone: first2 ? "text" : "dim", bold: first2 };
-    x = pen.put(x, rect.y, [name], { bg: first2 ? look.grey(0.17) : edge, width: end - x }) + 1;
+    x = pen.put(x, rect.y, [name], { bg: look.grey(first2 ? 0.24 : 0.13), width: end - x }) + 1;
   });
   const room2 = end - x - 1;
   if (title && room2 > 8) {
@@ -9632,7 +9652,7 @@ function drawPicture(pen, rect, { tabs, live: live2, title = "", typed = false, 
   const big = { x: rect.x, y: rect.y + 1, columns, rows };
   panes(big, first.layout).forEach((box, index) => {
     const top = Math.ceil(box.y / 2);
-    const lines = index > 0 ? [[{ text: "❯", tone: "faint" }]] : [prompt, [{ text: "❯ ", tone: "live" }, { text: "█", tone: "dim" }]];
+    const lines = index > 0 ? [[{ text: "❯", tone: "faint" }]] : [prompt, [{ text: "❯ ", tone: live2 ? "live" : "soft" }, { text: "█", tone: "dim" }]];
     const end2 = Math.min(big.rows - 1, Math.floor((box.y + box.height) / 2));
     lines.slice(0, Math.max(0, end2 - top)).forEach((line, row) => {
       pen.put(big.x + box.x + 1, big.y + top + row, line, { width: box.width - 2, bg: pane });
@@ -9742,9 +9762,9 @@ function createFrame2() {
   }
   function drawBar(frame, pen, at, bar, chosenToo) {
     const { look } = pen;
-    const { lead = [], field: field2, note = [] } = bar;
+    const { icon, lead = [], field: field2, note = [] } = bar;
     const end = at.x + at.columns;
-    let x = pen.put(at.x, at.y, [{ text: "⚡ ", tone: "hot", bold: true }]);
+    let x = pen.put(at.x, at.y, [{ text: icon === void 0 ? "⚡ " : icon + ICON_GAP, tone: "hot", bold: true }]);
     if (chosenToo && bar.chosen !== void 0) {
       x = 1 + pen.put(x, at.y, [{ text: ` ${bar.chosen} `, bold: true }], { bg: look.grey(0.14), width: end - x });
     }
@@ -9775,15 +9795,16 @@ function createFrame2() {
     const shown = scrolls && !few ? area.rows - 1 : area.rows;
     const below = Math.max(0, lines.length - shown);
     detailsOffset = Math.min(detailsOffset, below);
+    const bg = drawGround(pen, area, lines.length, details2.why);
     lines.slice(detailsOffset, detailsOffset + shown).forEach((ink, row) => {
-      pen.put(area.x, area.y + row, ink, { width: area.columns });
+      pen.put(area.x, area.y + row, ink, { width: area.columns, bg });
     });
     if (scrolls) {
       const left = below - detailsOffset;
       const last = area.y + area.rows - 1;
       const arrows = `${detailsOffset > 0 ? "↑" : " "}${left > 0 ? "↓" : " "}`;
-      if (few) return void pen.put(area.x + area.columns - 2, last, [{ text: arrows, tone: "soft" }]);
-      return void pen.put(area.x, last, moreInk(detailsOffset, left, area.columns));
+      if (few) return void pen.put(area.x + area.columns - 2, last, [{ text: arrows, tone: "soft" }], { bg });
+      return void pen.put(area.x, last, moreInk(detailsOffset, left, area.columns), { bg });
     }
     if (!pictured || details2.picture === void 0) return;
     const most = Math.max(lines.length, details2.facts.length + 2);
@@ -9865,7 +9886,7 @@ function factLines({ label, ink = [] }, width) {
   return wrapLine(value, width - LABEL_COLUMNS).map((line, row) => [row === 0 ? name : under, ...line]);
 }
 var STEP2 = {
-  done: { text: "✓", tone: "live" },
+  done: { text: "✓", tone: "soft" },
   now: { text: "●", tone: "hot" },
   next: { text: "○", tone: "faint" }
 };
@@ -9880,17 +9901,17 @@ function drawRail(pen, rect, brandY, y, rail) {
     const bg = chosen ? look.grey(0.14) : ground;
     const row = { x: rect.x + 1, y: y2, columns: rect.columns - 2, rows: 1 };
     pen.fill(row, bg);
-    const left = [icon, { text: "  " }, { text: name, tone: chosen ? "text" : "soft", bold: chosen }];
+    const left = [icon, { text: ICON_GAP }, { text: name, tone: chosen ? "text" : "soft", bold: chosen }];
     pen.put(x, y2, left, { bg, width: width - widthOf(right) - 1 });
     pen.put(x + width - widthOf(right), y2, [{ text: right, tone: chosen ? "soft" : "faint" }], { bg });
     if (press) pen.hit(row, press);
   };
   const sections = rail.map((section) => ({
-    heading: (y2) => void pen.put(x, y2, [{ text: section.heading, tone: "faint", bold: true }], { bg: ground, width }),
+    heading: (y2) => void pen.put(x, y2, [{ text: section.heading, tone: "title", bold: true }], { bg: ground, width }),
     rows: "entries" in section ? section.entries.map(({ icon, name, count: count2, keys, chosen = false, press }) => entry2(icon, name, keys ? keyLabel(keys) : count2?.toString() ?? "", chosen, press)) : section.steps.flatMap(({ name, value, state, press }) => [
       entry2(STEP2[state], name, "", state === "now", press),
       ...value && value.length > 0 ? [(y2) => {
-        pen.put(x + 3, y2, quietly(value), { bg: ground, width: width - 3 });
+        pen.put(x + ICON_COLUMNS, y2, quietly(value), { bg: ground, width: width - ICON_COLUMNS });
         if (press) pen.hit({ x: rect.x + 1, y: y2, columns: rect.columns - 2, rows: 1 }, press);
       }] : []
     ])
@@ -9919,7 +9940,7 @@ function drawTop(pen, at, rail) {
 }
 var lastParts = (ink) => ink.map((span) => span.path ? { ...span, text: span.text.replace(/^.*\/(?=.)/, "") } : span);
 function drawFooter(pen, at, enter, hints) {
-  const whole = enter.length > 0 ? [{ text: "↵  ", tone: "hot", bold: true }, ...enter] : [];
+  const whole = enter.length > 0 ? [{ text: `↵${ICON_GAP}`, tone: "hot", bold: true }, ...enter] : [];
   const path = inkWidth(whole.filter((span) => span.path));
   const sentence2 = layPath(whole, inkWidth(whole) - Math.max(0, path - PATH_COLUMNS));
   const wanted = inkWidth(sentence2);
@@ -10094,7 +10115,7 @@ function createMessage(lines, actions, opts = {}) {
   return createSheet({
     lines: messageText(lines),
     // A warning can be about something that worked, so only what can be tried again or left has certainly failed.
-    mark: () => ({ text: actions.length > 0 ? "✕" : "!", tone: "hot", bold: true }),
+    mark: () => ({ text: actions.length > 0 ? "✕" : "!", tone: "wrong", bold: true }),
     buttons,
     enter: () => back >= 0 ? back : buttons.length - 1,
     ignoresTypeAhead: true
@@ -10547,9 +10568,9 @@ async function describe(source, sessionRoot, signal, show = display) {
 }
 var NO_CHECKOUTS = "no checkout worktrees; choose first worktree or open directly";
 var CHOSEN_AFTER = "chosen after Enter";
-var UNAVAILABLE = "Unavailable: ";
+var UNAVAILABLE2 = "Unavailable: ";
 function enterMeans(preview3) {
-  if (preview3.startsWith(UNAVAILABLE)) return "refused";
+  if (preview3.startsWith(UNAVAILABLE2)) return "refused";
   return preview3 === NO_CHECKOUTS || preview3.startsWith(CHOSEN_AFTER) ? "choice" : void 0;
 }
 async function preview(source, sessionRoot, signal, show = display) {
@@ -10558,7 +10579,7 @@ async function preview(source, sessionRoot, signal, show = display) {
   try {
     destinations = await discover(source, signal);
   } catch (error) {
-    if (error instanceof Refusal) return UNAVAILABLE + display(error.message);
+    if (error instanceof Refusal) return UNAVAILABLE2 + display(error.message);
     throw error;
   }
   if (destinations === null) return "—";
@@ -10812,7 +10833,7 @@ function createRows() {
       lines.slice(offset, offset + area.rows).forEach((line, y) => {
         const rect = { ...area, y: area.y + y, rows: 1 };
         if (typeof line === "string") {
-          pen.put(area.x + 1, rect.y, [{ text: line, tone: "faint", bold: true }], { width: area.columns - 2 });
+          pen.put(area.x + 1, rect.y, [{ text: line, tone: "title", bold: true }], { width: area.columns - 2 });
         }
         if (typeof line === "number") drawRow2(rows[line], rect, line);
       });
@@ -10889,10 +10910,10 @@ function createWorktreeLine(preview3, redraw) {
 // src/ui/home.ts
 var GROUPS2 = [
   { name: "Everything", icon: "" },
-  { category: "running", name: "Running", icon: "●" },
-  { category: "project", name: "Projects", icon: "" },
-  { category: "preset", name: "Layouts", icon: "" },
-  { category: "adhoc", name: "Recent", icon: "" }
+  { category: "running", name: "Running", icon: GLYPHS.running },
+  { category: "project", name: "Projects", icon: GLYPHS.project },
+  { category: "preset", name: "Layouts", icon: GLYPHS.preset },
+  { category: "adhoc", name: "Recent", icon: GLYPHS.adhoc }
 ];
 var WAYS = [
   { keys: "alt+z", name: "A folder", short: "folder", icon: "" },
@@ -10971,13 +10992,13 @@ function rowInk(row, query2, glance) {
   const [hits = /* @__PURE__ */ new Set()] = matchesIn(row, query2);
   const inName = new Set([...hits].map((at) => at - (row.glyph.length + 1)));
   const refused2 = row.unavailable !== void 0;
-  const tone = row.category === "running" ? "live" : refused2 ? "hot" : "dim";
-  const note = row.action ?? glance?.label;
+  const note = row.action !== void 0 ? { text: row.action, tone: "dim" } : glance && { text: glance.label, tone: "branch" };
   return {
-    icon: { text: row.glyph, tone, ...hits.has(0) && { matched: true } },
-    name: markMatches([{ text: row.name, tone: refused2 ? "dim" : "text" }], inName),
-    note: note === void 0 ? [] : [{ text: note, tone: "dim" }],
-    mark: row.mark ? { text: "✕", tone: "hot" } : void 0
+    icon: { text: row.glyph, tone: row.category === "running" ? "live" : "dim", ...hits.has(0) && { matched: true } },
+    name: markMatches([{ text: row.name }], inName),
+    note: note === void 0 ? [] : [note],
+    mark: row.mark ? { text: "✕", tone: "wrong" } : void 0,
+    refused: refused2
   };
 }
 function details(known) {
@@ -10995,7 +11016,7 @@ function details(known) {
     facts: [{ label: "Git", ink: refusal3 === void 0 ? gitInk(git2, glance) : [] }],
     path: row.path && shortPath(folder ?? row.path),
     branch: glance?.kind === "container" ? void 0 : glance?.label,
-    why: refusal3 !== void 0 ? [{ text: refusal3, tone: "hot" }] : presetId === void 0 ? [{ text: unknown, tone: "faint" }] : void 0
+    why: refusal3 !== void 0 ? [{ text: refusal3, tone: "wrong" }] : presetId === void 0 ? [{ text: unknown, tone: "faint" }] : void 0
   });
 }
 function gitInk(git2, glance) {
@@ -11009,7 +11030,7 @@ function folderInk({ row, query: query2, shortPath }) {
   if (!path) return category === "preset" ? [{ text: "No base directory; starts at home", tone: "dim" }] : [];
   const ink = pathInk(path, shortPath(folder), matchesIn(row, query2)[1]);
   if (category !== "preset") return ink;
-  return [...ink, mark2 ? { text: "  Base directory missing", tone: "hot" } : { text: "  or below", tone: "faint" }];
+  return [...ink, mark2 ? { text: "  Base directory missing", tone: "wrong" } : { text: "  or below", tone: "faint" }];
 }
 function sentence({ row, git: git2, preset: preset2, shortPath }) {
   const name = { text: row.session ?? row.name, bold: true };
@@ -11041,7 +11062,7 @@ function createCatalogLook({ definitions, git: git2, preview: preview3, redraw, 
       };
       return {
         rest: row && restOf(row.name, query2),
-        notices: notices.map((text3) => [{ text: text3, tone: "hot" }]),
+        notices: notices.map((text3) => [{ text: text3, tone: "wrong" }]),
         details: known && details(known),
         enter: known && sentence(known)
       };
@@ -11488,7 +11509,7 @@ function createPresetList(app, { draft, highlight }) {
         const { name, shownId } = row;
         const size = { text: layoutSize(presets[row.id].tabs), tone: "dim" };
         return {
-          icon: { text: "", tone: "dim" },
+          icon: { text: ICONS.layout, tone: "dim" },
           name: markMatches([{ text: name }], inName),
           note: shownId === void 0 ? [size] : [...markMatches([{ text: shownId, tone: "dim" }], inId), { text: " · ", tone: "dim" }, size]
         };
@@ -11532,8 +11553,8 @@ function createNameField(app, { draft, text: text2 }) {
         else enter = [verb(taken ?? refusal3 ? "Try to start " : "Start "), shown, ...view.inFolder(), ...view.withLayout()];
         return {
           rail: view.rail("name", press, name === "" ? void 0 : [{ text: name }]),
-          note: problem === void 0 ? [{ text: "✓ free", tone: "live" }] : [{ text: problem, tone: invalid === void 0 && means === "choice" ? "dim" : "hot" }],
-          details: view.details({ session: name, typed: true, ...refusal3 !== void 0 && { why: [{ text: refusal3, tone: "hot" }] } }),
+          note: problem === void 0 ? [{ text: "✓ free", tone: "soft" }] : [{ text: problem, tone: invalid === void 0 && means === "choice" ? "dim" : "wrong" }],
+          details: view.details({ session: name, typed: true, ...refusal3 !== void 0 && { why: [{ text: refusal3, tone: "wrong" }] } }),
           enter,
           hints: BACK
         };
@@ -11551,7 +11572,6 @@ import { basename as basename6, dirname as dirname5, join as join8 } from "node:
 var README_LINES2 = 5;
 var README_FROM = 12;
 var MARK_FROM = 3;
-var FOLDER_ICON = "";
 var FILE_ICON = "";
 function createPreview(finder, home) {
   let of;
@@ -11571,7 +11591,7 @@ function createPreview(finder, home) {
     if (guarded) return [{ text: "macOS asks before this is read. Open it to look inside.", tone: "dim" }];
     if (folders.length + files.length > 0) return void 0;
     const found = resolveSource(path, "/", home);
-    return found.ok ? void 0 : [{ text: found.reason, tone: "hot" }];
+    return found.ok ? void 0 : [{ text: found.reason, tone: "wrong" }];
   }
   function top({ path, isNew: isNew2, cut: cut2, more }, columns) {
     const shown = finder.show(path);
@@ -11587,10 +11607,10 @@ function createPreview(finder, home) {
     const isShown = (name) => hidden || !name.startsWith(".");
     const lines = [
       ...folders.flatMap((name, at) => !isShown(name) ? [] : [{
-        ink: [{ text: `${FOLDER_ICON}  `, tone: "dim" }, { text: name, tone: "soft" }],
+        ink: [{ text: ICONS.folder + ICON_GAP, tone: "dim" }, { text: name, tone: "soft" }],
         press: () => enter(name, folders.slice(0, at).filter((other) => other === name).length)
       }]),
-      ...files.filter(isShown).map((name) => ({ ink: [{ text: `${FILE_ICON}  `, tone: "faint" }, { text: name, tone: "dim" }] }))
+      ...files.filter(isShown).map((name) => ({ ink: [{ text: FILE_ICON + ICON_GAP, tone: "faint" }, { text: name, tone: "dim" }] }))
     ];
     return lines.length > 0 ? lines : [{ ink: [{ text: "Empty", tone: "faint" }] }];
   }
@@ -11611,7 +11631,8 @@ function createPreview(finder, home) {
     const marked = lines.length > room2 && room2 >= MARK_FROM;
     const most = marked ? room2 - 1 : Math.min(room2, lines.length);
     offset = Math.min(offset, lines.length - most);
-    const put = (row, ink) => void pen.put(rect.x, rect.y + row, ink, { width: rect.columns });
+    const bg = drawGround(pen, rect, lines.length, why);
+    const put = (row, ink) => void pen.put(rect.x, rect.y + row, ink, { width: rect.columns, bg });
     lines.slice(offset, offset + most).forEach(({ ink, press }, row) => {
       put(row, ink);
       if (press) pen.hit({ ...rect, y: rect.y + row, rows: 1 }, press);
@@ -11620,7 +11641,7 @@ function createPreview(finder, home) {
       put(most, moreInk(offset, lines.length - offset - most, rect.columns));
     }
     if (intro.length === 0) return;
-    put(room2 + 1, [{ text: "README", tone: "faint", bold: true }]);
+    put(room2 + 1, [{ text: "README", tone: "title", bold: true }]);
     intro.forEach((line, row) => {
       const title = /^#+\s*(.*)$/.exec(line)?.[1];
       put(room2 + 2 + row, [title === void 0 ? { text: line, tone: "dim" } : { text: title, tone: "soft", bold: true }]);
@@ -11649,14 +11670,13 @@ var isNew = (item) => "state" in item;
 var pathOf = (item) => isNew(item) ? join8(item.folder, item.name) : item.path;
 var isSame = (a, b) => pathOf(a) === pathOf(b);
 var dim = (text2) => ({ text: text2, tone: "dim" });
-var PLACE_ICONS = { home: "", base: FOLDER_ICON, often: "" };
+var PLACE_ICONS = { home: "", base: ICONS.folder, often: "" };
 var OPEN_ICON = "";
-var PLUS_ICON = "";
 var BAR_REST = 42;
 var GLANCES_MS = 6;
 var LOOSE_FROM3 = 4;
 var LIST_LEAST = 3;
-var NARROW_REST = 9;
+var NARROW_REST = 6 + ICON_COLUMNS;
 var NOWHERE2 = { x: 0, y: 0, columns: 0, rows: 0 };
 function createFolders({ context, state, steps, layout: layout2, clones = false, clone: clone2 }) {
   const { home } = context;
@@ -11981,7 +12001,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
     const about = subject(item);
     const { creation, problem } = list2();
     const facts = about ? preview3.facts(about) : ["Folder", "Git", "Inside"].map((label) => ({ label }));
-    const why = problem !== void 0 ? [{ text: problem, tone: "hot" }] : creation && creation.state !== "new" ? nothingNew(creation) : [];
+    const why = problem !== void 0 ? [{ text: problem, tone: "wrong" }] : creation && creation.state !== "new" ? nothingNew(creation) : [];
     const lines = problem !== void 0 ? 2 : 1;
     return { of: about?.path, facts, ...inkWidth(why) > lines * (columns - NARROW_REST) && { why } };
   }
@@ -12008,7 +12028,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
     const middle = { ...area, x: x + left + 2, columns: columns - right - 4 - left };
     drawMiddle(pen, middle, item);
     previewArea = { ...area, x: x + columns - right + 2, columns: right - 1 };
-    const about = subject(item, isCut(item, columns, middle.columns - 5));
+    const about = subject(item, isCut(item, columns, middle.columns - 2 - ICON_COLUMNS));
     if (about) preview3.draw(pen, previewArea, about);
   }
   function isCut(item, bar, row) {
@@ -12027,8 +12047,8 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
         const on = siblings[index] === here;
         const bg = on ? pen.look.grey(0.1) : pen.look.ground;
         pen.fill(rect, bg);
-        const icon = on ? { text: OPEN_ICON, tone: "hot" } : { text: FOLDER_ICON, tone: "faint" };
-        const name = { text: `  ${shown}`, tone: on ? "text" : "dim", bold: on };
+        const icon = on ? { text: OPEN_ICON, tone: "hot" } : { text: ICONS.folder, tone: "faint" };
+        const name = { text: ICON_GAP + shown, tone: on ? "text" : "dim", bold: on };
         pen.put(rect.x + 1, rect.y, [icon, name], { bg, width: rect.columns - 2 });
         if (!on) pen.hit(rect, () => go(path));
       }
@@ -12045,7 +12065,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
     listArea = area;
     if (area.rows <= 0) return;
     if (rows.length === 0) {
-      const said = problem !== void 0 ? { text: problem, tone: "hot" } : dim(!search ? "No folders in here" : finder.index().done ? "No folder like that" : "Still looking…");
+      const said = problem !== void 0 ? { text: problem, tone: "wrong" } : dim(!search ? "No folders in here" : finder.index().done ? "No folder like that" : "Still looking…");
       const width = area.columns - 2;
       const lines = wrapLine([said], width).slice(0, area.rows);
       return lines.forEach((line, row) => pen.put(area.x + 1, area.y + row, line, { width }));
@@ -12069,7 +12089,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
     const name = markMatches([{ text: row.shown, path: true }], row.matched());
     const opens = folders.some((folder) => state.hidden || !folder.startsWith("."));
     return {
-      icon: kind ? { text: kind.glyph, hue: kind.hue } : { text: FOLDER_ICON, tone: "dim" },
+      icon: kind ? { text: kind.glyph, hue: kind.hue } : { text: ICONS.folder, tone: "dim" },
       name,
       note: isThere2(row) ? [dim("already there")] : [{ text: git2?.label ?? "", tone: "branch" }],
       noteWhole: git2?.kind === "container",
@@ -12079,19 +12099,20 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
   function drawCreate(pen, area, creation, item) {
     if (area.rows <= 1 && !(item && isNew(item))) return 0;
     if (creation.state !== "new") {
-      const width = area.columns - 5;
+      const width = area.columns - 2 - ICON_COLUMNS;
       const ink = nothingNew(creation);
       const lines = beside ? wrapLine(layPath(ink), width).slice(0, Math.max(1, area.rows - LIST_LEAST)) : [ink];
-      pen.put(area.x + 1, area.y, [{ text: PLUS_ICON, tone: "faint" }]);
-      lines.forEach((line, row) => pen.put(area.x + 4, area.y + row, line, { width }));
+      pen.put(area.x + 1, area.y, [{ text: ICONS.plus, tone: "faint" }]);
+      lines.forEach((line, row) => pen.put(area.x + 1 + ICON_COLUMNS, area.y + row, line, { width }));
       return lines.length;
     }
     const rect = { ...area, rows: 1 };
     const path = { text: finder.show(pathOf(creation)), path: true, bold: true };
     drawRow(pen, rect, {
-      icon: { text: PLUS_ICON, tone: "hot" },
+      icon: { text: ICONS.plus, tone: "hot" },
       name: [{ text: clone2 ? "Clone into " : "Create ", tone: "soft" }, path],
-      note: [dim("⌥ N")]
+      note: [dim("⌥ N")],
+      fresh: true
     }, item === creation);
     pen.hit(rect, () => select(creation, true), { of: pathOf(creation), press: () => choose(creation) });
     return 1;
@@ -13580,7 +13601,7 @@ function createWorktreeChooser(app, draft, { rows, summary }) {
       found: found?.target,
       branch,
       facts: [{ label: "Git", ink: [...git2, { text: commit ? ` at ${commit}` : "", tone: "dim" }] }],
-      ...unavailable !== void 0 && { why: [{ text: row.status, tone: "hot" }] }
+      ...unavailable !== void 0 && { why: [{ text: row.status, tone: "wrong" }] }
     });
   }
   function sentence2(row) {
@@ -13635,7 +13656,7 @@ var wordsBefore = ({ branch }) => branch === void 0 ? 0 : ON_BRANCH.length;
 function rowInk2(row, query2) {
   const found = matched(row, query2);
   if (row.kind !== "checkout") {
-    const icon = row.kind === "create" ? { text: "", tone: "hot" } : { text: "", tone: "dim" };
+    const icon = row.kind === "create" ? { text: ICONS.plus, tone: "hot" } : { text: ICONS.folder, tone: "dim" };
     return { icon, name: markMatches([{ text: row.leaf }], found?.leaf), note: [{ text: noteOf(row), tone: "dim" }] };
   }
   const hits = new Set([...found?.state ?? /* @__PURE__ */ new Set()].map((at) => at - wordsBefore(row)));
@@ -13646,11 +13667,12 @@ function rowInk2(row, query2) {
     { runs: row.runningSessionId !== void 0, refused: row.unavailable !== void 0 }
   );
 }
-var checkoutInk = (name, hits, note, { runs, refused: refused2 }) => ({
-  icon: runs ? { text: "●", tone: "live" } : { text: "", tone: refused2 ? "hot" : "branch" },
-  name: markMatches([{ text: name, tone: refused2 ? "dim" : "text" }], hits),
+var checkoutInk = (name, hits, note, { runs, refused: refused2, isNew: isNew2 = false }) => ({
+  icon: runs ? { text: "●", tone: "live" } : refused2 ? { text: "○" } : isNew2 ? { text: ICONS.branch, tone: "branch" } : { text: ICONS.folder, tone: "dim" },
+  name: markMatches([{ text: name }], hits),
   note,
-  mark: refused2 ? { text: "✕", tone: "hot" } : void 0
+  mark: refused2 ? { text: "✕", tone: "wrong" } : void 0,
+  refused: refused2
 });
 
 // src/ui/branches.ts
@@ -13690,7 +13712,7 @@ function createBranchList(app, repository, { last, names } = {}) {
         rail: view.rail("worktree", press, item?.name === void 0 ? void 0 : [{ text: display(item.name), tone: "branch" }]),
         note: [{ text: plural(items.filter(({ kind }) => kind !== "new").length, "item"), tone: "faint" }],
         rest: item?.name === void 0 ? void 0 : restOf(display(item.name), query2),
-        notices: notice.split("\n").filter(Boolean).map((line) => [{ text: display(line), tone: "hot" }]),
+        notices: notice.split("\n").filter(Boolean).map((line) => [{ text: display(line), tone: "wrong" }]),
         ...item && (item.kind === "new" ? aboutName(view, repository, item.name) : aboutRow(view, item)),
         hints: BACK
       })
@@ -13713,9 +13735,9 @@ function matched2({ name }, query2) {
   return new Set(whole.length === shown.length ? Array.from({ length: text2.length }, (_, offset) => at + offset) : []);
 }
 var withoutSpaces = (query2) => query2.replace(/^ +| +$/g, "");
-var rowInk3 = ({ name, date, choice: { action } }, hits) => checkoutInk(display(name), hits, [{ text: age(date), tone: "dim" }], { runs: action === "switch", refused: action === "unavailable" });
+var rowInk3 = ({ name, date, choice: { action } }, hits) => checkoutInk(display(name), hits, [{ text: age(date), tone: "dim" }], { runs: action === "switch", refused: action === "unavailable", isNew: action === "create" });
 var nameInk = ({ name }) => ({
-  icon: { text: "", tone: "hot" },
+  icon: { text: ICONS.plus, tone: "hot" },
   name: [{ text: name === void 0 ? "Enter branch name…" : display(name) }],
   note: name === void 0 ? [] : [{ text: "new branch", tone: "dim" }]
 });
@@ -13756,7 +13778,7 @@ function aboutRow(view, row) {
         branchFact(name, refusal3?.includes(detail) ? "" : detail, trackingNote),
         { label: "Commit", ink: [{ text: [age(date), display(subject)].filter(Boolean).join(" · "), tone: "dim" }] }
       ],
-      ...refusal3 !== void 0 && { why: [{ text: refusal3, tone: "hot" }] }
+      ...refusal3 !== void 0 && { why: [{ text: refusal3, tone: "wrong" }] }
     }),
     enter: enter()
   };
@@ -13966,7 +13988,7 @@ function createDirectoryField(app, repository, { branch, note, child, problem })
       return {
         rail: view.rail("worktree", press, [{ text: display(branch), tone: "branch" }]),
         lead: [{ text: `${view.shortPath(container)}/`, tone: "dim", path: true }],
-        notices: problem.split("\n").map((line) => [{ text: display(line), tone: "hot" }]),
+        notices: problem.split("\n").map((line) => [{ text: display(line), tone: "wrong" }]),
         details: view.details({ session: query2 && finalSessionName(baseName, query2), folder, branch, facts: [branchFact(branch, note)] }),
         enter: [verb("Create a worktree"), word("of"), branchInk(branch), ...view.inFolder(folder), ...view.withLayout()],
         hints: BACK
@@ -14012,6 +14034,7 @@ var MOVES2 = { tab: 1, down: 1, "ctrl+n": 1, "shift+tab": -1, up: -1, "ctrl+p": 
 var startsWith = (name, typed) => [name, name.replace(/^[^\p{L}\p{N}]+/u, "")].some((text2) => (literalFit(nameOf(text2), partOf(typed))?.close ?? LOOSE) <= START);
 var LABELS = { repository: "Repository", layout: "Layout", name: "Session name" };
 var SPACINGS = [[1, 1], [1, 0], [0, 1]];
+var BOX_MARGINS = 1 + ICON_COLUMNS + 2;
 var next = (all, now, by) => all[(all.indexOf(now) + by + all.length) % all.length];
 var NO_LAYOUTS = "No layouts are defined. Clone from GitHub needs a layout to launch.";
 var textOf = (value) => ({ value, cursor: value.length });
@@ -14049,15 +14072,15 @@ function createCloneForm(app, presetId) {
       case "repository": {
         if (!(address instanceof Refusal)) return {};
         const text2 = repository.value.trim() !== "" ? "Not a GitHub address" : told ? "Which repository?" : void 0;
-        return { problem: address.message, ...text2 !== void 0 && { note: { text: text2, tone: "hot", matters: true } } };
+        return { problem: address.message, ...text2 !== void 0 && { note: { text: text2, tone: "wrong", matters: true } } };
       }
       case "layout":
         return layout2 ? { note: { text: layoutSize(presets[layout2.id].tabs), tone: "dim" } } : { problem: NO_LAYOUTS };
       case "name": {
         if (sessionName() === "") return {};
         const { invalid, taken } = checkName(sessionName(), labels);
-        if (invalid !== void 0) return { problem: invalid, note: { text: invalid, tone: "hot", matters: true } };
-        return { note: taken === void 0 ? { text: "✓ free", tone: "live" } : { text: taken, tone: "dim", matters: true } };
+        if (invalid !== void 0) return { problem: invalid, note: { text: invalid, tone: "wrong", matters: true } };
+        return { note: taken === void 0 ? { text: "✓ free", tone: "soft" } : { text: taken, tone: "dim", matters: true } };
       }
     }
   }
@@ -14145,7 +14168,7 @@ function createCloneForm(app, presetId) {
   }
   function why(columns) {
     const problem = (told ? FIELDS : ["name"]).map((field2) => check2(field2).problem).find((said) => said !== void 0);
-    if (problem !== void 0) return [{ text: problem, tone: "hot" }];
+    if (problem !== void 0) return [{ text: problem, tone: "wrong" }];
     const { note } = check2("name");
     return columns < DETAILS_FROM && note?.matters ? [note] : void 0;
   }
@@ -14155,7 +14178,7 @@ function createCloneForm(app, presetId) {
     pane.draw(frame, {
       rail: columns >= RAIL_FROM ? rail() : [],
       // else the form says it all
-      bar: { lead: [{ text: "Clone from GitHub", bold: true }] },
+      bar: { icon: ICONS.branch, lead: [{ text: "Clone from GitHub", bold: true }] },
       body: (pen, area) => drawForm(frame, pen, area),
       details: view.details({
         repository: cloned?.identity ?? "",
@@ -14179,7 +14202,7 @@ function createCloneForm(app, presetId) {
     const at = { x: area.x + 1, columns: area.columns - 2 };
     const contents2 = {
       repository: typed(frame, area, repository, HOST, "owner/repo"),
-      layout: layout2 ? chips(at.columns - 2, layout2) : words([{ text: NO_LAYOUTS, tone: "hot" }], at.columns - 4),
+      layout: layout2 ? chips(at.columns - BOX_MARGINS + 2, layout2) : words([{ text: NO_LAYOUTS, tone: "wrong" }], at.columns - BOX_MARGINS),
       name: typed(frame, area, name, "", repositoryName() || "the repository's")
     };
     const least = FIELDS.reduce((rows, field2) => rows + 1 + contents2[field2].rows, 0);
@@ -14208,14 +14231,14 @@ function createCloneForm(app, presetId) {
     const { note } = check2(field2);
     const beside = note !== void 0 && widthOf(LABELS[field2]) + 2 + widthOf(note.text) <= columns;
     if (beside) pen.put(x + columns - widthOf(note.text), y, [note]);
-    const label = !beside && note?.matters ? note : { text: LABELS[field2], tone: on ? "text" : "dim", bold: true };
+    const label = !beside && note?.matters ? note : { text: LABELS[field2], tone: "title", bold: true };
     pen.put(x, y, [label], { width: columns });
     const bg = pen.look.grey(on ? 0.13 : 0.06);
     const box = { x, y: y + 1, columns, rows: rows + 2 * edge };
     if (edge > 0) pen.boxes(box, pen.look.ground, [{ x: 0, y: 1, width: columns, height: 2 * box.rows - 2 }], bg);
     pen.fill({ ...box, y: box.y + edge, rows }, bg);
-    if (on) for (let row = 0; row < rows; row++) pen.put(x, box.y + edge + row, [{ text: "▎", tone: "hot" }], { bg });
-    draw2(pen, { x: x + 2, y: box.y + edge, columns: columns - 4, rows }, bg, on);
+    if (on && !(field2 === "layout" && layout2)) pen.put(x + 1, box.y + edge, [{ text: "⚡", tone: "hot", bold: true }], { bg });
+    draw2(pen, { x: x + 1 + ICON_COLUMNS, y: box.y + edge, columns: columns - BOX_MARGINS, rows }, bg, on);
   }
   function typed(frame, area, { value, cursor }, before2, ghost) {
     return { rows: 1, draw(pen, { x, y, columns }, bg, on) {
@@ -14251,9 +14274,10 @@ function createCloneForm(app, presetId) {
       row: lines.findIndex((line) => line.some(({ row }) => row === chosen)),
       draw: (pen, room2, ground, on) => lines.forEach((line, index) => line.forEach(({ row, x: x2, width }) => {
         const chip = { x: room2.x - 1 + x2, y: room2.y + index, columns: width, rows: 1 };
-        const bg = row !== chosen ? ground : on ? pen.look.pick : pen.look.grey(0.2);
-        const name2 = { text: ` ${row.name} `, tone: row === chosen ? "strong" : "soft", bold: row === chosen };
-        pen.put(chip.x, chip.y, [name2], { bg, width });
+        const bg = row !== chosen ? ground : pen.look.grey(on ? 0.3 : 0.2);
+        const name2 = { text: row.name, tone: row === chosen ? "strong" : "soft", bold: row === chosen };
+        const edge = (text2) => ({ text: on && row === chosen ? text2 : " ", tone: "hot", bold: true });
+        pen.put(chip.x, chip.y, [edge("‹"), name2, edge("›")], { bg, width });
         pen.hit(chip, () => choose(row));
       }))
     };

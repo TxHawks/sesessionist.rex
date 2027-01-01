@@ -15,7 +15,7 @@ import { Refusal } from "../git/run.ts"
 import { checkName, presetRows } from "./adhoc.ts"
 import type { PresetRow } from "./adhoc.ts"
 import { BACK, STEP_NAMES, viewDraft } from "./draft.ts"
-import { layoutSize, scrollField, wrapLine } from "./draw.ts"
+import { ICONS, ICON_COLUMNS, layoutSize, scrollField, wrapLine } from "./draw.ts"
 import type { Ink, Pen, Rgb, Span } from "./draw.ts"
 import { DETAILS_FROM, RAIL_FROM, createFrame, inside } from "./frame.ts"
 import type { Section, Step } from "./frame.ts"
@@ -54,6 +54,9 @@ const LABELS: Record<Field, string> = { repository: "Repository", layout: "Layou
  * With enough rows, the boxes have an edge above and below, and a blank line between them; else only the one or the other.
  */
 const SPACINGS = [[1, 1], [1, 0], [0, 1]] as const
+
+/** What's in a box starts after the ⚡, or the room for it, and ends two columns before the box does. */
+const BOX_MARGINS = 1 + ICON_COLUMNS + 2
 
 /** A line of text, and the cursor's place in it. */
 interface Text { value: string; cursor: number }
@@ -115,16 +118,16 @@ export function createCloneForm(app: AppApi, presetId?: string): CloneForm {
         if (!(address instanceof Refusal)) return {}
         // While it's being typed, a few words are enough.
         const text = repository.value.trim() !== "" ? "Not a GitHub address" : told ? "Which repository?" : undefined
-        return { problem: address.message, ...(text !== undefined && { note: { text, tone: "hot", matters: true } }) }
+        return { problem: address.message, ...(text !== undefined && { note: { text, tone: "wrong", matters: true } }) }
       }
       case "layout":
         return layout ? { note: { text: layoutSize(presets[layout.id]!.tabs), tone: "dim" } } : { problem: NO_LAYOUTS }
       case "name": {
         if (sessionName() === "") return {} // the repository's, which isn't known yet
         const { invalid, taken } = checkName(sessionName(), labels)
-        if (invalid !== undefined) return { problem: invalid, note: { text: invalid, tone: "hot", matters: true } }
+        if (invalid !== undefined) return { problem: invalid, note: { text: invalid, tone: "wrong", matters: true } }
         // A branch's worktree adds its name to it. In a clone that's there already, the launch checks it.
-        return { note: taken === undefined ? { text: "✓ free", tone: "live" } : { text: taken, tone: "dim", matters: true } }
+        return { note: taken === undefined ? { text: "✓ free", tone: "soft" } : { text: taken, tone: "dim", matters: true } }
       }
     }
   }
@@ -234,7 +237,7 @@ export function createCloneForm(app: AppApi, presetId?: string): CloneForm {
    */
   function why(columns: number): Ink | undefined {
     const problem = (told ? FIELDS : ["name"] as const).map((field) => check(field).problem).find((said) => said !== undefined)
-    if (problem !== undefined) return [{ text: problem, tone: "hot" }]
+    if (problem !== undefined) return [{ text: problem, tone: "wrong" }]
     const { note } = check("name")
     return columns < DETAILS_FROM && note?.matters ? [note] : undefined
   }
@@ -244,7 +247,7 @@ export function createCloneForm(app: AppApi, presetId?: string): CloneForm {
     const { columns } = frame.rect
     pane.draw(frame, {
       rail: columns >= RAIL_FROM ? rail() : [], // else the form says it all
-      bar: { lead: [{ text: "Clone from GitHub", bold: true }] },
+      bar: { icon: ICONS.branch, lead: [{ text: "Clone from GitHub", bold: true }] },
       body: (pen, area) => drawForm(frame, pen, area),
       details: view.details({
         repository: cloned?.identity ?? "", folder: cloned?.destination, suggested: true, presetId: layout?.id,
@@ -265,7 +268,7 @@ export function createCloneForm(app: AppApi, presetId?: string): CloneForm {
     const at = { x: area.x + 1, columns: area.columns - 2 }
     const contents: Record<Field, Content> = {
       repository: typed(frame, area, repository, HOST, "owner/repo"),
-      layout: layout ? chips(at.columns - 2, layout) : words([{ text: NO_LAYOUTS, tone: "hot" }], at.columns - 4),
+      layout: layout ? chips(at.columns - BOX_MARGINS + 2, layout) : words([{ text: NO_LAYOUTS, tone: "wrong" }], at.columns - BOX_MARGINS),
       name: typed(frame, area, name, "", repositoryName() || "the repository's"),
     }
     const least = FIELDS.reduce((rows, field) => rows + 1 + contents[field].rows, 0)
@@ -299,7 +302,7 @@ export function createCloneForm(app: AppApi, presetId?: string): CloneForm {
     const { note } = check(field)
     const beside = note !== undefined && widthOf(LABELS[field]) + 2 + widthOf(note.text) <= columns
     if (beside) pen.put(x + columns - widthOf(note.text), y, [note])
-    const label: Span = !beside && note?.matters ? note : { text: LABELS[field], tone: on ? "text" : "dim", bold: true }
+    const label: Span = !beside && note?.matters ? note : { text: LABELS[field], tone: "title", bold: true }
     pen.put(x, y, [label], { width: columns })
 
     const bg = pen.look.grey(on ? 0.13 : 0.06)
@@ -307,8 +310,8 @@ export function createCloneForm(app: AppApi, presetId?: string): CloneForm {
     // The edges are half a row each.
     if (edge > 0) pen.boxes(box, pen.look.ground, [{ x: 0, y: 1, width: columns, height: 2 * box.rows - 2 }], bg)
     pen.fill({ ...box, y: box.y + edge, rows }, bg)
-    if (on) for (let row = 0; row < rows; row++) pen.put(x, box.y + edge + row, [{ text: "▎", tone: "hot" }], { bg })
-    draw(pen, { x: x + 2, y: box.y + edge, columns: columns - 4, rows }, bg, on)
+    if (on && !(field === "layout" && layout)) pen.put(x + 1, box.y + edge, [{ text: "⚡", tone: "hot", bold: true }], { bg })
+    draw(pen, { x: x + 1 + ICON_COLUMNS, y: box.y + edge, columns: columns - BOX_MARGINS, rows }, bg, on)
   }
 
   /** A line of text, after what stands `before` it as long as both fit. The cursor is drawn only in `area`. */
@@ -348,9 +351,11 @@ export function createCloneForm(app: AppApi, presetId?: string): CloneForm {
       rows: lines.length, row: lines.findIndex((line) => line.some(({ row }) => row === chosen)),
       draw: (pen, room, ground, on) => lines.forEach((line, index) => line.forEach(({ row, x, width }) => {
         const chip = { x: room.x - 1 + x, y: room.y + index, columns: width, rows: 1 }
-        const bg = row !== chosen ? ground : on ? pen.look.pick : pen.look.grey(0.2)
-        const name: Span = { text: ` ${row.name} `, tone: row === chosen ? "strong" : "soft", bold: row === chosen }
-        pen.put(chip.x, chip.y, [name], { bg, width })
+        const bg = row !== chosen ? ground : pen.look.grey(on ? 0.3 : 0.2)
+        const name: Span = { text: row.name, tone: row === chosen ? "strong" : "soft", bold: row === chosen }
+        // ← → choose another one.
+        const edge = (text: string): Span => ({ text: on && row === chosen ? text : " ", tone: "hot", bold: true })
+        pen.put(chip.x, chip.y, [edge("‹"), name, edge("›")], { bg, width })
         pen.hit(chip, () => choose(row))
       })),
     }

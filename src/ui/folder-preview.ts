@@ -3,7 +3,7 @@
 import type { Rect } from "tui"
 import type { Finder } from "../folders/finder.ts"
 import { resolveSource } from "../launch/paths.ts"
-import { inkWidth, layPath, plural, wrapLine } from "./draw.ts"
+import { ICONS, ICON_GAP, drawGround, inkWidth, layPath, plural, wrapLine } from "./draw.ts"
 import type { Ink, Pen, Span } from "./draw.ts"
 import { moreInk } from "./frame.ts"
 import type { Fact } from "./frame.ts"
@@ -29,7 +29,6 @@ const README_LINES = 5
 const README_FROM = 12
 /** Below this many, there's no line that says there's more. */
 const MARK_FROM = 3
-export const FOLDER_ICON = "\u{f07b}"
 const FILE_ICON = "\u{f15b}"
 
 export function createPreview(finder: Finder, home: string) {
@@ -54,7 +53,7 @@ export function createPreview(finder: Finder, home: string) {
     if (guarded) return [{ text: "macOS asks before this is read. Open it to look inside.", tone: "dim" }]
     if (folders.length + files.length > 0) return undefined
     const found = resolveSource(path, "/", home)
-    return found.ok ? undefined : [{ text: found.reason, tone: "hot" }]
+    return found.ok ? undefined : [{ text: found.reason, tone: "wrong" }]
   }
 
   /** Its name, what it is, and what else there is to say. */
@@ -74,10 +73,10 @@ export function createPreview(finder: Finder, home: string) {
     const isShown = (name: string) => hidden || !name.startsWith(".")
     const lines = [
       ...folders.flatMap((name, at): Line[] => !isShown(name) ? [] : [{
-        ink: [{ text: `${FOLDER_ICON}  `, tone: "dim" }, { text: name, tone: "soft" }],
+        ink: [{ text: ICONS.folder + ICON_GAP, tone: "dim" }, { text: name, tone: "soft" }],
         press: () => enter(name, folders.slice(0, at).filter((other) => other === name).length),
       }]),
-      ...files.filter(isShown).map((name): Line => ({ ink: [{ text: `${FILE_ICON}  `, tone: "faint" }, { text: name, tone: "dim" }] })),
+      ...files.filter(isShown).map((name): Line => ({ ink: [{ text: FILE_ICON + ICON_GAP, tone: "faint" }, { text: name, tone: "dim" }] })),
     ]
     return lines.length > 0 ? lines : [{ ink: [{ text: "Empty", tone: "faint" }] }]
   }
@@ -102,7 +101,8 @@ export function createPreview(finder: Finder, home: string) {
     const marked = lines.length > room && room >= MARK_FROM
     const most = marked ? room - 1 : Math.min(room, lines.length)
     offset = Math.min(offset, lines.length - most)
-    const put = (row: number, ink: Ink) => void pen.put(rect.x, rect.y + row, ink, { width: rect.columns })
+    const bg = drawGround(pen, rect, lines.length, why)
+    const put = (row: number, ink: Ink) => void pen.put(rect.x, rect.y + row, ink, { width: rect.columns, bg })
     lines.slice(offset, offset + most).forEach(({ ink, press }, row) => {
       put(row, ink)
       if (press) pen.hit({ ...rect, y: rect.y + row, rows: 1 }, press)
@@ -111,7 +111,7 @@ export function createPreview(finder: Finder, home: string) {
       put(most, moreInk(offset, lines.length - offset - most, rect.columns))
     }
     if (intro.length === 0) return
-    put(room + 1, [{ text: "README", tone: "faint", bold: true }])
+    put(room + 1, [{ text: "README", tone: "title", bold: true }])
     intro.forEach((line, row) => {
       const title = /^#+\s*(.*)$/.exec(line)?.[1]
       put(room + 2 + row, [title === undefined ? { text: line, tone: "dim" } : { text: title, tone: "soft", bold: true }])

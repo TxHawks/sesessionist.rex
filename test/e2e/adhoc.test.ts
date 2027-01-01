@@ -49,20 +49,20 @@ function launcher(t: Parameters<typeof createFixture>[0]) {
 }
 
 /** Wait for the name's field to hold exactly this text. What's beside it says that it's a free name. */
-const named = (app: App, text: string) => app.waitFor((lines) => lines.some((line) => line.includes("●  Name")) &&
+const named = (app: App, text: string) => app.waitFor((lines) => lines.some((line) => /● +Name/.test(line)) &&
   lines.some((line) => /⚡.?(.*?) {2,}✓ free *$/.exec(line)?.[1]!.slice(1) === text.trimEnd()))
 /** Wait for the list of layouts to have this row highlighted. */
 const layout = (app: App, name: string) => app.waitFor(`Use ${name} in `)
 /** Wait for the folder screen to be here, with this typed: "~/sources/api". The emulator gives ⚡ one cell, tui two. */
 const folder = (app: App, text: string) =>
-  app.waitFor((lines) => lines.some((line) => /●  Folder|› Folder/.test(line)) &&
+  app.waitFor((lines) => lines.some((line) => /● +Folder|› Folder/.test(line)) &&
     lines.some((line) => {
       const [, after] = line.split(/⚡.? +/)
       return after?.startsWith(text) && /^(find a folder|  |[-\w]* {2,}| ?$)/.test(after.slice(text.length))
     }))
 /** Wait for the highlighted row to read exactly this, besides its icon and what's beside it. */
 const highlighted = (app: App, text: string) =>
-  app.waitFor((lines) => lines.some((line) => line.split("▎")[1]?.replace(/^\S {2}/u, "").split(/ {2,}/)[0]!.trim() === text))
+  app.waitFor((lines) => lines.some((line) => line.split("▌")[1]?.replace(/^\S +/u, "").split(/ {2,}/)[0]!.trim() === text))
 
 async function choosePreset(app: App, name: string) {
   app.press("ctrl+u")
@@ -174,7 +174,7 @@ test("a directory made while browsing, a preset and a name launch one session, s
   app.press("enter")
   await app.waitFor("Which layout?")
   app.write("desk")
-  await app.waitFor(/▎.*Review desk +review · 2 tabs, 3 panes/)
+  await app.waitFor(/▌.*Review desk +review · 2 tabs, 3 panes/)
   app.press("enter")
   await named(app, "new $(: >pwned)")
   app.press("ctrl+u")

@@ -330,7 +330,7 @@ export function createRows() {
       lines.slice(offset, offset + area.rows).forEach((line, y) => {
         const rect = { ...area, y: area.y + y, rows: 1 }
         if (typeof line === "string") {
-          pen.put(area.x + 1, rect.y, [{ text: line, tone: "faint", bold: true }], { width: area.columns - 2 })
+          pen.put(area.x + 1, rect.y, [{ text: line, tone: "title", bold: true }], { width: area.columns - 2 })
         }
         if (typeof line === "number") drawRow(rows[line]!, rect, line)
       })

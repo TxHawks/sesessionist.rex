@@ -36,31 +36,23 @@ function open({ presets = PRESETS, presetId, labels = [] as string[], size = SIZ
   return {
     app, results, click, missed,
     /** The label of the field that takes the keys, and the layout that's chosen. */
-    now: () => formOf(app)[formOf(app).findIndex((line) => line.startsWith("▎")) - 1]?.split(" | ")[0],
-    chosen: () => chosenIn(app),
+    now: () => formOf(app)[formOf(app).findIndex((line) => /^⚡|‹/.test(line)) - 1]?.split(" | ")[0],
+    chosen: () => detailsOf(app).Layout!.replace(/(?: \(\w+\))? {2}.*$/, ""),
     press: (...keys: string[]) => keys.forEach((key) => app.press(key)),
     form: () => formOf(app), rail: () => railOf(app), enter: () => enterOf(app), details: () => detailsOf(app),
     screen: () => app.screen().map((line) => line.trimEnd()).join("\n"),
   }
 }
 
-/** The chosen layout: the bold text between the fields' labels. */
-function chosenIn(app: ReturnType<typeof createTestApp>): string {
-  const [from, to] = ["Layout", "Session name"].map((label) => app.screen().findIndex((line) => line.slice(31).startsWith(label)))
-  const cells = Array.from({ length: to! - from! - 1 }, (_, y) =>
-    Array.from({ length: app.find("Clone  ")!.x }, (_, x) => app.cell(x, from! + 1 + y)))
-  return cells.flat().filter(({ bold }) => bold).map(({ text }) => text).join("").trim()
-}
-
 test("a repository is all it needs: the layout is chosen already, and the name is the repository's", () => {
   const ui = open()
-  assert.match(ui.app.screen()[1]!, /⚡ Clone from GitHub$/)
+  assert.match(ui.app.screen()[1]!, /Clone from GitHub$/)
   const LAYOUTS = ["Layout | 2 tabs, 3 panes", "base | Coding | docs"]
-  assert.deepEqual(ui.form(), ["Repository", "▎github.com/owner/repo", ...LAYOUTS, "Session name", "the repository's"])
+  assert.deepEqual(ui.form(), ["Repository", "⚡ github.com/owner/repo", ...LAYOUTS, "Session name", "the repository's"])
   assert.equal(ui.enter(), undefined)
   assert.deepEqual([ui.details().Clone, ui.details().Folder], ["—", "asked next"])
   ui.app.type("acme/widget")
-  assert.deepEqual(ui.form(), ["Repository", "▎github.com/acme/widget", ...LAYOUTS, "Session name | ✓ free", "widget"])
+  assert.deepEqual(ui.form(), ["Repository", "⚡ github.com/acme/widget", ...LAYOUTS, "Session name | ✓ free", "widget"])
   assert.equal(ui.enter(), "Choose where to clone widget")
   assert.deepEqual(ui.details(), {
     Clone: "github.com/acme/widget", Session: "widget", Folder: "~/code/widget  asked next", Layout: "Coding (code)  2 tabs, 3 panes",
@@ -87,7 +79,7 @@ test("an address in any form loses its host, which the field shows itself, wheth
     const typed = open()
     typed.app.type(address)
     for (const { app, form, results } of [pasted, typed]) {
-      assert.equal(form()[1], `▎github.com/${left}`, address)
+      assert.equal(form()[1], `⚡ github.com/${left}`, address)
       app.press("enter")
       assert.equal(results[0]?.address.ssh, "git@github.com:acme/widget.git", address)
       assert.equal(results[0]?.baseName, "widget")
@@ -101,7 +93,7 @@ test("the cursor stays where the text is that's typed", () => {
   app.press("home")
   app.input("\x1b[200~https://github.com/acme/\x1b[201~")
   app.type("x-")
-  assert.equal(form()[1], "▎github.com/acme/x-widget")
+  assert.equal(form()[1], "⚡ github.com/acme/x-widget")
 })
 
 // ---- Going from field to field ----------------------------------------------------
@@ -120,7 +112,7 @@ test("Tab, the arrows and a click go from field to field, and each keeps what's 
   app.type("-2")
   clickRail(app, "Repository")
   app.type("s")
-  assert.deepEqual([form()[1], form()[5]], ["▎github.com/acme/widgets", "widget-2"])
+  assert.deepEqual([form()[1], form()[5]], ["⚡ github.com/acme/widgets", "widget-2"])
   const box = app.find("docs")!
   app.click(box.x + 10, box.y)
   assert.equal(now(), "Layout")
@@ -190,7 +182,7 @@ test("the name follows the repository until it's edited, and again once it's emp
 
   goTo("Name")
   press("ctrl+u")
-  assert.deepEqual([form()[5], details().Session], ["▎widgets", "widgets"], "it says what the name will be")
+  assert.deepEqual([form()[5], details().Session], ["⚡ widgets", "widgets"], "it says what the name will be")
   goTo("Repository")
   press("backspace")
   assert.equal(form()[5], "widget")
@@ -218,7 +210,7 @@ test("a name that was typed stays, though a repository has it for a while and th
   app.type("acme/demo")
   press("up", "left", "tab")
   app.type("s")
-  assert.deepEqual([form()[1], form()[5]], ["▎github.com/acme/demos", "demo"])
+  assert.deepEqual([form()[1], form()[5]], ["⚡ github.com/acme/demos", "demo"])
 })
 
 test("the name is checked as it is after a folder: a running session's is no problem, because a branch is added to it", () => {
@@ -250,8 +242,8 @@ test("an address that isn't GitHub's says so over the field, and in full after E
   const reason = "Enter a GitHub.com HTTPS or SSH clone address, or owner/repo."
   press("tab", "tab", "enter")
   assert.deepEqual([form()[0], now(), details().why], ["Repository | Which repository?", "Repository", reason])
-  app.type("https://other.invalid/acme/widget")
-  assert.deepEqual([form().slice(0, 2), details().why], [["Repository | Not a GitHub address", "▎https://other.invalid/acme/widget"], undefined])
+  app.type("https://git.invalid/acme/widget")
+  assert.deepEqual([form().slice(0, 2), details().why], [["Repository | Not a GitHub address", "⚡ https://git.invalid/acme/widget"], undefined])
   assert.deepEqual([form()[5], enter()], ["the repository's", undefined])
   press("tab", "enter")
   assert.deepEqual([now(), details().why, results], ["Repository", reason, []])
@@ -276,9 +268,9 @@ test("without any layouts the form says so, and Enter goes no further", () => {
 
 test("Esc leaves it, and Ctrl-C is left to the launcher; the footer has the keys of the field", () => {
   const { press, results, screen, missed } = open()
-  assert.match(screen(), /tab next field {4}esc back$/m)
+  assert.match(screen(), /tab next field +esc back$/m)
   press("tab")
-  assert.match(screen(), /tab next field {4}← → choose {4}esc back$/m)
+  assert.match(screen(), /tab next field {4}← → choose +esc back$/m)
   press("ctrl+c", "escape")
   assert.deepEqual([missed, results], [["c"], [undefined]])
 })
@@ -286,13 +278,13 @@ test("Esc leaves it, and Ctrl-C is left to the launcher; the footer has the keys
 // ---- Sizes -------------------------------------------------------------------------
 
 const MANY = Object.fromEntries(["code", ..."abcdefghijkl"].map((id) => [id, { label: `Layout ${id}`, tabs: [{ layout: {} }] }]))
-/** The lines with the mark of the field that takes the keys. */
-const marked = (screen: string) => screen.split("\n").filter((line) => line.includes("▎")).map((line) => line.replace(/^.*▎/, ""))
+/** The field that takes the keys: what follows its ⚡, or the line with the ‹chosen› layout. */
+const marked = (screen: string) => screen.split("\n").filter((line) => /[⚡‹]/u.test(line)).map((line) => line.replace(/^.*⚡/, ""))
 
 test("layouts take as many lines as they need, and each can be clicked", () => {
   const { app, form, press, chosen } = open({ presets: MANY })
-  assert.deepEqual(form().slice(2, 8), ["Layout | 1 tab, 1 pane", "Layout a | Layout b | Layout c", "Layout code | Layout d | Layout e",
-    "Layout f | Layout g | Layout h", "Layout i | Layout j | Layout k", "Layout l"])
+  assert.deepEqual(form().slice(2, 8), ["Layout | 1 tab, 1 pane", "Layout a | Layout b | Layout c", "Layout code | Layout d",
+    "Layout e | Layout f | Layout g", "Layout h | Layout i | Layout j", "Layout k | Layout l"])
   const at = app.find("Layout j")!
   app.click(at.x, at.y)
   assert.equal(chosen(), "Layout j")
@@ -317,7 +309,7 @@ test("the wheel scrolls a form that doesn't fit, until a key or a click goes on"
   assert.equal(details().Layout, "Layout 66 (l56)  1 tab, 1 pane")
   assert.match(app.screen()[at.y]!.slice(0, 40), /Layout 66/, "it stays where it was clicked")
   press("tab", "tab")
-  assert.match(screen(), /▎ github\.com/)
+  assert.match(screen(), /⚡ github\.com/)
   wheel("up", 100)
   assert.match(screen(), /Repository/)
 })
@@ -335,7 +327,7 @@ test("at any size the field that takes the keys can be seen and used, with the c
       press("home")
       if (app.frame.cursor) press("tab")
       app.type(label)
-      seen(new RegExp(` ${label}( |$)`, "m"))
+      seen(new RegExp(`‹${label}›`))
     }
     press("tab")
     seen(/widget/)
@@ -369,12 +361,12 @@ test("what's cut over a field in a small pane can be read in the details", () =>
 test("what's typed is drawn as text, whatever it is, and what can't be a name isn't taken", () => {
   const { app, form, screen, press, details, results, now } = open()
   app.input("\x1b[200~ac\u202eme/widget\x07\x1b[201~")
-  assert.equal(form()[1], "▎github.com/ac\ufffdme/widget\ufffd")
+  assert.equal(form()[1], "⚡ github.com/ac\ufffdme/widget\ufffd")
   press("ctrl+u")
   app.type("acme/widget")
   press("up", "ctrl+u")
   app.input("\x1b[200~Mi\u202ene\x1b[201~")
-  assert.deepEqual([form()[5], details().Session], ["▎Mi\ufffdne", "Mi\ufffdne"])
+  assert.deepEqual([form()[5], details().Session], ["⚡ Mi\ufffdne", "Mi\ufffdne"])
   app.input("\x1b[200~\x07\x1b[201~")
   assert.doesNotMatch(screen(), /[\u202e\x07]/)
   press("enter")

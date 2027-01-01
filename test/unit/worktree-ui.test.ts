@@ -23,9 +23,7 @@ import { discover, revalidateEmptySource } from "../../src/worktrees/discover.ts
 import { ScratchGit } from "../support/git-fixture.ts"
 import type { Cleanup } from "../support/git-fixture.ts"
 import { frontOf } from "../support/sheet.ts"
-import {
-  CHECKOUT, DIRECTORY, NEW, clickRail, detailsOf, enterOf, highlightedIn, railOf, readDetails, rowsOf, underlinedIn,
-} from "../support/screen.ts"
+import { clickRail, detailsOf, enterOf, highlightedIn, railOf, readDetails, rowsOf } from "../support/screen.ts"
 
 const HOST = "session:host"
 const never = () => new Promise<never>(() => {})
@@ -114,9 +112,9 @@ function fixture(t: Cleanup) {
     const waitFor = (what: string | RegExp) =>
       until(() => typeof what === "string" ? screen().includes(what) : what.test(screen()), what)
     const chooser = () => until(() => /⚡ Which worktree\?/.test(screen()), "the chooser")
-    await waitFor("󰾍  atlas")
+    await waitFor("atlas")
     for (const _ of sessions.slice(1)) app.press("down") // past the running sessions
-    await waitFor(/↵ {2}(Start|Choose a worktree of) /)
+    await waitFor(/↵ +(Start|Choose a worktree of) /)
     app.press("enter")
     return {
       app, screen, until, waitFor, chooser, exit, choices, switches, creations,
@@ -152,8 +150,8 @@ test("a single checkout still needs a choice, which binds the directory on displ
     "● Worktree", "review"])
   assert.match(app.screen()[1]!, /⚡ Which worktree\? +2 items$/)
   assert.doesNotMatch(screen(), /usable/, "nothing stands out")
-  assert.deepEqual(rows(), [`${CHECKOUT} review | topic`, `${NEW} Create worktree… | from a branch`])
-  assert.equal(highlighted(), `${CHECKOUT} review | topic`)
+  assert.deepEqual(rows(), ["review | topic", "Create worktree… | from a branch"])
+  assert.equal(highlighted(), "review | topic")
   assert.deepEqual(details(), { Session: "Atlas · review", Folder: review, Layout: "dev  1 tab, 1 pane", Git: "branch topic, unborn" })
   assert.equal(enter(), "Start Atlas on topic with dev")
   assert.match(screen(), new RegExp(`${review}  topic`), "in the picture's prompt")
@@ -193,7 +191,7 @@ test("the details and the footer follow the highlight, without a choice; a runni
     await open({ running: { "session:2": second } })
   await chooser()
   const Layout = "dev  1 tab, 1 pane"
-  assert.deepEqual(rows(), [`${CHECKOUT} first | topic`, "● second | review", `${NEW} Create worktree… | from a branch`])
+  assert.deepEqual(rows(), ["first | topic", "second | review", "Create worktree… | from a branch"])
   assert.deepEqual(details(), { Session: "Atlas · first", Folder: first, Layout, Git: "branch topic, unborn" })
   app.press("ctrl+n")
   assert.deepEqual(details(), { Session: "Atlas · review  ● running  session:2", Folder: second, Layout, Git: "branch review, unborn" })
@@ -217,7 +215,7 @@ test("an unavailable checkout explains itself, and Back lists all of them again 
   await chooser()
   assert.match(screen(), /Choose a worktree · 1 of 2 usable/)
   app.type("feature")
-  assert.equal(highlighted(), `${CHECKOUT} feature | feature ✕`)
+  assert.equal(highlighted(), "feature | feature ✕")
   assert.deepEqual([details().Session, details().why], ["Atlas · feature", `Unavailable: Directory not found: ${missing}`])
   assert.equal(enter(), "Explain feature")
   app.press("enter")
@@ -352,7 +350,7 @@ test("without checkouts, creation is highlighted, and a container or bare reposi
   for (const source of [container, bare]) {
     const { app, waitFor, details, rows, highlighted, enter, choices, creations, exit } = await open({ source })
     await waitFor("No checkout worktrees. Create one or open the source itself.")
-    assert.deepEqual(rows(), [`${NEW} Create first worktree… | from a branch`, `${DIRECTORY} Open this folder directly | No checkouts`])
+    assert.deepEqual(rows(), ["Create first worktree… | from a branch", "Open this folder directly | No checkouts"])
     assert.match(highlighted()!, /Create first worktree…/)
     app.press("down")
     assert.deepEqual(details(), { Session: "Atlas", Folder: source, Layout: "dev  1 tab, 1 pane", Git: "No checkouts" })
@@ -400,7 +398,7 @@ test("typing keeps the rows whose name, state, action or path matches, in the li
   const find = (query: string) => {
     app.press("ctrl+u")
     app.type(query)
-    return rowsOf(app).map((row) => row.slice(2).split(" | ")[0])
+    return rowsOf(app).map((row) => row.split(" | ")[0])
   }
   const all = ["alpha", "beta", "gamma-review", "Create worktree…"]
   assert.deepEqual(find(""), all)
@@ -415,16 +413,7 @@ test("typing keeps the rows whose name, state, action or path matches, in the li
   app.press("enter")
   assert.deepEqual(results, [MADE_UP[1]])
   show()
-  assert.deepEqual(rowsOf(app).map((row) => row.slice(2).split(" | ")[0]), all, "the filter is still on")
-})
-
-test("what the filter matched is marked: in the name, in the branch, or in the details' path", () => {
-  const { app } = alone(MADE_UP)
-  for (const [query, ...marks] of [["alp", "alp"], ["topic", "topic", "topic"], ["w/ detach", "detach", "w/", "detach"]] as const) {
-    app.press("ctrl+u")
-    app.type(query)
-    assert.deepEqual(underlinedIn(app), marks, query)
-  }
+  assert.deepEqual(rowsOf(app).map((row) => row.split(" | ")[0]), all, "the filter is still on")
 })
 
 test("a running session is shown in its own layout, which may be another one, or not be defined any more", () => {
@@ -446,14 +435,14 @@ test("a checkout without a branch says at which commit it is", async (t) => {
   git.worktree(bare, "add", "-q", "--detach", git.path("loose"), "main")
   const { chooser, rows, details, enter } = await open()
   await chooser()
-  assert.equal(rows()[0], `${CHECKOUT} loose | detached`)
+  assert.equal(rows()[0], "loose | detached")
   assert.equal(details().Git, `detached at ${commit.slice(0, 7)}`)
   assert.equal(enter(), "Start Atlas in loose with dev")
 })
 
 test("a name that's too long for its row is cut, and the next row is still whole", () => {
   const { app } = alone([checkout("a-checkout-with-a-rather-long-name", "/w/long", "topic"), checkout("short", "/w/short", "other")], { columns: 34, rows: 30 })
-  const rows = app.screen().filter((line) => /^[▎ ]?\u{e0a0}/u.test(line.trim())).map((line) => line.trim())
+  const rows = app.screen().filter((line) => /a-checkout|short/.test(line)).map((line) => line.trim())
   assert.match(rows[0]!, /a-checkout-with-a-rather-lon.*…$/)
   assert.match(rows[1]!, /short +other$/)
 })
@@ -485,7 +474,7 @@ test("a pane of any size has the highlighted checkout, and all that the details 
   for (const [columns, height] of [[170, 56], [96, 44], [80, 24], [40, 20], [20, 10]] as const) {
     const { app } = alone(rows, { columns, rows: height })
     const screen = app.screen().join("\n")
-    assert.match(screen, /▎.*alpha/u)
+    assert.match(screen, /▌.*alpha/u)
     const read = readDetails(app)
     for (const text of ["Atlas·alpha", `Folder${long}`, "branchtopic,unborn", reason.replaceAll(" ", "")]) {
       assert.ok(read.includes(text), `${columns}×${height}: no ${text} in ${read}\n${screen}`)

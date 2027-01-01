@@ -62,7 +62,7 @@ function launcher(t: Parameters<typeof createFixture>[0]) {
       app.press("alt+g")
       await app.waitFor("Clone from GitHub")
       app.write(address)
-      await app.waitFor("▎ github.com/acme/widget")
+      await app.waitFor(typed("github.com/acme/widget"))
       app.press("tab")
       if (preset !== undefined) app.write(preset)
       await app.waitFor(preset === undefined ? "Workspace (code)" : `Layout    ${preset}  `)
@@ -71,9 +71,9 @@ function launcher(t: Parameters<typeof createFixture>[0]) {
         app.press("ctrl+u")
         app.write(name)
       }
-      await app.waitFor(`▎ ${name ?? "widget"}`)
+      await app.waitFor(typed(name ?? "widget"))
       app.press("enter")
-      await app.waitFor("●  Folder")
+      await app.waitFor(/● +Folder/)
       return app
     },
   }
@@ -81,6 +81,8 @@ function launcher(t: Parameters<typeof createFixture>[0]) {
 
 const adhoc = (preset_id: string, source_dir: string, base_name: string): Origin =>
   ({ kind: "adhoc", preset_id, source_dir, base_name })
+/** The form's field that takes the keys starts with this. The emulator gives ⚡ one cell, tui two: see home.test.ts. */
+const typed = (text: string) => (lines: string[]) => lines.some((line) => line.split(/⚡.? +/)[1]?.startsWith(text))
 /** The screen as one line, for texts that wrap. */
 const flat = (lines: string[]) => lines.map((line) => line.trim()).filter(Boolean).join(" ")
 const says = (what: string) => (lines: string[]) => flat(lines).includes(what)

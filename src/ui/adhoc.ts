@@ -10,7 +10,7 @@ import { foldCase, nameKey, validateName } from "../launch/fields.ts"
 import type { Preset } from "../types.ts"
 import { BACK, viewDraft } from "./draft.ts"
 import type { Draft } from "./draft.ts"
-import { layoutSize, markMatches, plural } from "./draw.ts"
+import { ICONS, layoutSize, markMatches, plural } from "./draw.ts"
 import type { Ink, Span } from "./draw.ts"
 import { createList } from "./list.ts"
 import type { ListScreen } from "./list.ts"
@@ -57,7 +57,7 @@ export function createPresetList(app: AppApi, { draft, highlight }: PresetListOp
         const { name, shownId } = row
         const size: Span = { text: layoutSize(presets[row.id]!.tabs), tone: "dim" }
         return {
-          icon: { text: "\u{f009}", tone: "dim" }, name: markMatches<Span>([{ text: name }], inName),
+          icon: { text: ICONS.layout, tone: "dim" }, name: markMatches<Span>([{ text: name }], inName),
           note: shownId === undefined ? [size]
             : [...markMatches<Span>([{ text: shownId, tone: "dim" }], inId), { text: " · ", tone: "dim" }, size],
         }
@@ -120,9 +120,9 @@ export function createNameField(app: AppApi, { draft, text }: { draft: Partial<D
         else enter = [verb(taken ?? refusal ? "Try to start " : "Start "), shown, ...view.inFolder(), ...view.withLayout()]
         return {
           rail: view.rail("name", press, name === "" ? undefined : [{ text: name }]),
-          note: problem === undefined ? [{ text: "✓ free", tone: "live" }]
-            : [{ text: problem, tone: invalid === undefined && means === "choice" ? "dim" : "hot" }],
-          details: view.details({ session: name, typed: true, ...(refusal !== undefined && { why: [{ text: refusal, tone: "hot" }] }) }),
+          note: problem === undefined ? [{ text: "✓ free", tone: "soft" }]
+            : [{ text: problem, tone: invalid === undefined && means === "choice" ? "dim" : "wrong" }],
+          details: view.details({ session: name, typed: true, ...(refusal !== undefined && { why: [{ text: refusal, tone: "wrong" }] }) }),
           enter,
           hints: BACK,
         }

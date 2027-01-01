@@ -39,11 +39,12 @@ function oklch(lightness: number, chroma: number, hue: number): Rgb {
 const hex = (color: Rgb): `#${string}` => `#${color.toString(16).padStart(6, "0")}`
 
 /**
- * What a text is, or how much it matters. `hot` is the launcher itself, and what's wrong; `live` is what runs. A `place`,
- * a `layout` and a `branch` have their colours only where docs/design.md says so. `onHot` is for text on a
- * ground of `hot`.
+ * What a text is, or how much it matters. `hot` is the launcher itself, `live` is what runs, `wrong` is a problem, and
+ * `refused` a row that can't be chosen. A `title` is over a group. `place`, `layout` and `branch` are for the names of a
+ * folder, a layout, and a branch or worktree. `onHot` is for text on a ground of `hot`.
  */
-export type Tone = "strong" | "text" | "soft" | "dim" | "faint" | "rule" | "hot" | "onHot" | "live" | "place" | "layout" | "branch"
+export type Tone = "strong" | "text" | "soft" | "dim" | "faint" | "rule" | "title" | "hot" | "onHot" | "live" | "wrong" | "refused" |
+  "place" | "layout" | "branch"
 
 export interface Look extends Record<Tone, Rgb> {
   ground: Rgb
@@ -58,25 +59,37 @@ export interface Look extends Record<Tone, Rgb> {
   /** The highlighted row, and its quieter words. */
   pick: Rgb
   onPick: Rgb
+  /** A row that makes something new, and the same highlighted. */
+  fresh: Rgb
+  freshPick: Rgb
+  /** What can't be chosen: its details, and its row if that's highlighted. */
+  wrongGround: Rgb
 }
+
+// The launcher's own colours: a bee's honey and its shades, and the white, the slate and the blue sheen of its wings.
+const [HONEY, BARK] = [0xffc400, 0x956600]
+const [WING, VEIN, SHEEN] = [0xeef0ee, 0x969ca6, 0x217bff]
 
 /** `background` is the terminal's, or null if it hasn't said: then it's taken to be dark. */
 function lookOf(background: string | null): Look {
   const ground = background === null ? 0x17181c : Number.parseInt(background.slice(1), 16)
   const light = (((ground >> 16) & 255) * 0.3 + ((ground >> 8) & 255) * 0.59 + (ground & 255) * 0.11) / 255
   const dark = light < 0.5
-  const ink = dark ? 0xf4f2ee : 0x15161a
+  const ink = dark ? WING : 0x17191d
   const grey = (amount: number) => mix(ground, ink, amount)
-  const accent = (hue: number, chroma: number) => oklch(dark ? 0.79 : 0.53, chroma, hue)
-  // On a dark ground, the terminal's colours 203, 216 and 114.
-  const [hot, match, live] = dark ? [0xff5f5f, 0xffaf87, 0x87d787] : [accent(24, 0.2), accent(45, 0.15), accent(145, 0.14)]
-  // The launcher's red turns maroon as a surface, so the highlight is a real orange.
-  const pick = mix(ground, oklch(dark ? 0.74 : 0.68, 0.15, 50), dark ? 0.3 : 0.26)
+  // On a light ground, honey can't be read.
+  const honey = dark ? HONEY : BARK
+  const wrong = dark ? 0xf2594b : 0xb3261e
+  const pick = mix(ground, VEIN, dark ? 0.2 : 0.22)
+  const name = dark ? mix(VEIN, WING, 0.45) : 0x4a505a
   return {
-    ground, grey, shadow: 0x000000, hot, onHot: dark ? ground : 0xffffff, match, live, pick, onPick: mix(pick, ink, 0.62),
-    hue: (degrees) => accent(degrees, 0.07),
-    strong: ink, text: grey(0.9), soft: grey(0.66), dim: grey(0.45), faint: grey(0.27), rule: grey(0.13),
-    place: accent(78, 0.12), layout: accent(195, 0.09), branch: accent(248, 0.11),
+    ground, grey, shadow: 0x000000, hot: honey, onHot: dark ? ground : 0xffffff, match: honey, live: honey, pick, onPick: mix(pick, ink, 0.8),
+    fresh: mix(ground, honey, dark ? 0.15 : 0.12), freshPick: mix(ground, honey, dark ? 0.3 : 0.26),
+    wrong, refused: mix(ground, wrong, dark ? 0.72 : 0.85), wrongGround: dark ? mix(ground, 0x6e0c08, 0.26) : mix(ground, wrong, 0.07),
+    hue: (degrees) => mix(oklch(dark ? 0.72 : 0.53, 0.07, degrees), grey(0.5), 0.3),
+    strong: ink, text: grey(0.9), soft: grey(0.72), dim: grey(dark ? 0.56 : 0.64), faint: grey(dark ? 0.44 : 0.54), rule: grey(0.15),
+    title: dark ? mix(ground, honey, 0.58) : honey,
+    place: name, layout: name, branch: dark ? mix(VEIN, SHEEN, 0.16) : 0x49566f,
   }
 }
 
@@ -324,6 +337,14 @@ function penIn(frame: Frame, hits: Hit[], look: Look, bounds: Rect, edge: number
 // How tui keeps a style's attributes and colours. All that's drawn with a pen has colours of its own.
 const [BOLD, UNDERLINE, RGB] = [1, 8, 0xffffff]
 
+// ---- Icons ------------------------------------------------------------------------
+
+/** Escapes, because the private-use glyphs are invisible in many editors. Home's are in src/catalog/rows.ts. */
+export const ICONS = { folder: "\u{f07b}", layout: "\u{f009}", branch: "\u{f418}", plus: "\u{f067}" }
+/** An icon's cell and the blanks after it. Terminals draw many icons wider than their cell. */
+export const ICON_COLUMNS = 3
+export const ICON_GAP = " ".repeat(ICON_COLUMNS - 1)
+
 // ---- Rows of a list ---------------------------------------------------------------
 
 export interface RowInk {
@@ -335,26 +356,41 @@ export interface RowInk {
   noteWhole?: boolean
   /** Flush right after them, and always there: ✕. */
   mark?: Span
+  /** It can't be chosen, so all of it is red. */
+  refused?: boolean
+  /** It makes something new, so it has a ground of its own. */
+  fresh?: boolean
 }
 
 /** The fewest cells in which a cut note still says something. */
 const NOTE_LEAST = 8
 
 /** One row, in the whole width of `rect`. The highlighted one has a ground and a mark of its own. */
-export function drawRow(pen: Pen, rect: Rect, { icon, name, note = [], noteWhole = false, mark }: RowInk, picked: boolean): void {
-  const bg = picked ? pen.look.pick : pen.look.ground
+export function drawRow(pen: Pen, rect: Rect, row: RowInk, picked: boolean): void {
+  const { look } = pen
+  const { icon, name, note = [], noteWhole = false, mark, refused = false, fresh = false } = row
+  const bg = picked ? refused ? look.wrongGround : fresh ? look.freshPick : look.pick : fresh ? look.fresh : look.ground
   pen.fill(rect, bg)
-  if (picked) pen.put(rect.x, rect.y, [{ text: "▎", tone: "hot" }], { bg })
-  const left = [...(icon ? [icon, { text: "  " }] : []), ...name]
+  if (picked) pen.put(rect.x, rect.y, [{ text: "▌", tone: refused ? "wrong" : "hot" }], { bg })
+  const inked = (ink: Ink): Ink => refused ? ink.map((span): Span => ({ ...span, tone: picked ? "wrong" : "refused" })) : ink
+  const left = [...(icon ? [...inked([icon]), { text: ICON_GAP }] : []), ...inked(name)]
   const [x, columns] = [rect.x + 1, rect.columns - 2]
   const markWidth = mark ? widthOf(mark.text) + 1 : 0
   const room = columns - inkWidth(left) - 2 - markWidth
   const noteWidth = inkWidth(note) <= room ? inkWidth(note) : room >= NOTE_LEAST && !noteWhole ? room : 0
-  // A branch beside a name keeps its colour, but quieter than the name.
-  const quiet = picked ? note : note.map((span): Span => ({ ...span, ...(span.tone === "branch" && { faded: true }) }))
   pen.put(x, rect.y, left.map((span) => ({ ...span, bold: picked || span.bold })), { width: columns - markWidth, bg, picked })
-  if (noteWidth > 0) pen.put(x + columns - markWidth - noteWidth, rect.y, quiet, { width: noteWidth, bg, picked })
+  if (noteWidth > 0) pen.put(x + columns - markWidth - noteWidth, rect.y, inked(note), { width: noteWidth, bg, picked })
   if (mark) pen.put(x + columns - markWidth + 1, rect.y, [mark], { bg, picked })
+}
+
+/**
+ * What `lines` of details are drawn on, in `rect`. If `why` says that something's wrong, that's a ground of its own, a column
+ * wider on both sides.
+ */
+export function drawGround(pen: Pen, rect: Rect, lines: number, why: Ink = []): Rgb {
+  if (!why.some(({ tone }) => tone === "wrong")) return pen.look.ground
+  pen.fill({ x: rect.x - 1, y: rect.y, columns: rect.columns + 2, rows: Math.min(rect.rows, lines) }, pen.look.wrongGround)
+  return pen.look.wrongGround
 }
 
 // ---- Pictures of layouts ------------------------------------------------------------
@@ -420,7 +456,7 @@ export function drawPicture(pen: Pen, rect: Rect, { tabs, live, title = "", type
   if (rows < PANES_LEAST || columns < 16) return
 
   const edge = look.grey(0.085)
-  const pane = live ? mix(look.ground, look.live, 0.075) : look.grey(0.055)
+  const pane = look.grey(0.055)
   const panes = (at: Rect, layout: LayoutNode): Box[] => {
     const boxes = paneBoxes(layout, { x: 1, y: 1, width: at.columns - 2, height: at.rows * 2 - 2 })
     pen.boxes(at, edge, boxes, pane)
@@ -433,7 +469,7 @@ export function drawPicture(pen: Pen, rect: Rect, { tabs, live, title = "", type
   tabs.forEach((tab, index) => {
     const first = index === 0
     const name: Span = { text: ` ${tabName(tab, index)} `, tone: first ? "text" : "dim", bold: first }
-    x = pen.put(x, rect.y, [name], { bg: first ? look.grey(0.17) : edge, width: end - x }) + 1
+    x = pen.put(x, rect.y, [name], { bg: look.grey(first ? 0.24 : 0.13), width: end - x }) + 1
   })
   const room = end - x - 1
   if (title && room > 8) {
@@ -446,7 +482,7 @@ export function drawPicture(pen: Pen, rect: Rect, { tabs, live, title = "", type
   panes(big, first!.layout).forEach((box, index) => {
     const top = Math.ceil(box.y / 2)
     const lines: Ink[] = index > 0 ? [[{ text: "❯", tone: "faint" }]]
-      : [prompt, [{ text: "❯ ", tone: "live" }, { text: "█", tone: "dim" }]]
+      : [prompt, [{ text: "❯ ", tone: live ? "live" : "soft" }, { text: "█", tone: "dim" }]]
     // Only whole cells of the pane, and of the picture: many panes don't all fit.
     const end = Math.min(big.rows - 1, Math.floor((box.y + box.height) / 2))
     lines.slice(0, Math.max(0, end - top)).forEach((line, row) => {
