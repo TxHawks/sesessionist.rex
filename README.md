@@ -79,16 +79,18 @@ All but the last of these start on **home**, the launcher's first screen. In a l
 and choose with ↑ ↓ and Enter. The line at the bottom says what Enter will do.
 
 A filter finds what you type literally and in order: `web log` finds `web-login`, and `code/r` finds
-`~/code/rex`. Lists of branches still find scattered letters, too, and the folder screen searches in
-its own way. See [Filtering](docs/guide/screens-and-keys.md#filtering).
+`~/code/rex`. On home and in the history, a whole name comes first, then the running sessions that you
+use most and most recently. Lists of branches still find scattered letters, too, and the folder screen
+searches in its own way. See [Filtering](docs/guide/screens-and-keys.md#filtering).
 
 ### Switch to a running session
 
 Press Tab once to list only running sessions. Type part of the session's name, and press Enter on
 it. The session that you're in isn't listed.
 
-The sessions that you used last come first. To go back to the last one without opening the launcher,
-set [a key for it](docs/guide/configuration.md#a-key-for-the-last-session).
+The sessions that you used last come first, or with a filter, those that you use most and most
+recently. To go back to the last one without opening the launcher, set
+[a key for it](docs/guide/configuration.md#a-key-for-the-last-session).
 
 ### Launch a project
 

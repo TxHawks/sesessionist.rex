@@ -60,8 +60,10 @@ type, literally and in order:
 The matches are in this order:
 
 1. The row whose whole name you typed
-2. Those where each part that you typed is at the start of a word
-3. The others
+2. Running sessions that you've used, first those that you
+   [use most and most recently](#how-much-a-session-was-used)
+3. Those where each part that you typed is at the start of a word
+4. The others
 
 On home, matches that are equal in this go by group. Otherwise they keep the order that they have
 without a filter. So a group's heading can be there more than once.
@@ -111,7 +113,7 @@ them or a folder inside on the folder screen.
 | Alt-Z | Choose a [folder](new-sessions.md#folder) first, then a [layout](new-sessions.md#layout) |
 | Alt-G | [Clone from GitHub](new-sessions.md#clone-from-github) |
 | Alt-M | Open the [history](#history) |
-| Ctrl-R | List the sessions and read the history and the branches again. The filter stays, and the definitions [aren't reloaded](configuration.md#definitions) |
+| Ctrl-R | List the sessions and read the history, the uses and the branches again. The filter stays, and the definitions [aren't reloaded](configuration.md#definitions) |
 | Esc | Close the launcher |
 
 | Row | Enter |
@@ -170,6 +172,19 @@ doesn't count, and neither does opening the launcher again where you last arrive
 
 Sessions that haven't been used in any of these ways are at the end, by name. What the launcher records
 about all this is in [Files and limits](files-and-limits.md#record-of-uses).
+
+### How much a session was used
+
+With a filter, the order of the running sessions depends on all their uses, not only on the last one.
+Each counts half as much after 7 days, a quarter after 14, and so on. So a session that you use every
+day comes before one that you've just used for the first time. If you use nothing for a while, the
+order stays as it was.
+
+- **At most one use an hour counts,** so flipping between two sessions doesn't lift them over the
+  others. Without a filter, each switch changes their order all the same.
+- **Uses outlive the session.** A new one has those of earlier ones that were started from the same
+  project, or with the same layout, folder and name, in the same folder. Each worktree has its own.
+- **A session that the launcher didn't start** has only its own uses.
 
 ### Rows that home hides
 

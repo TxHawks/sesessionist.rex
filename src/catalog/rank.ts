@@ -8,8 +8,8 @@ const GROUPS: readonly Category[] = ["running", "project", "preset", "adhoc"]
  * The rows that the filter `query` finds by name or path (src/catalog/filter.ts), best first; without one, all of them in the
  * given order. The glyph, action, preset and ID are never searched.
  *
- * Order: the rows whose whole name was typed, then those where each part that was typed is at a word's start, then the
- * others. Ties go by category if they're `grouped` (home), then by the given order.
+ * Order: the rows whose whole name was typed, then those with the highest frecency, then those where each part that was typed
+ * is at a word's start. Ties go by category if they're `grouped` (home), then by the given order.
  */
 export function rankRows(rows: Row[], query: string, { grouped }: { grouped: boolean }): Row[] {
   if (query.trim() === "") return rows.slice()
@@ -17,7 +17,8 @@ export function rankRows(rows: Row[], query: string, { grouped }: { grouped: boo
   rows.forEach((row, index) => {
     const match = matchFilter(query, row.name, row.path)
     if (match === undefined) return
-    found.push({ row, rank: [match.whole ? 0 : 1, match.atWords ? 0 : 1, grouped ? GROUPS.indexOf(row.category) : 0, index] })
+    const group = grouped ? GROUPS.indexOf(row.category) : 0
+    found.push({ row, rank: [match.whole ? 0 : 1, -(row.frecency ?? 0), match.atWords ? 0 : 1, group, index] })
   })
   return found.sort((a, b) => compareRanks(a.rank, b.rank)).map(({ row }) => row)
 }
