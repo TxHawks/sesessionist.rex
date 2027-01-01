@@ -68,7 +68,9 @@ test("identical labels switch by ID, and only the chosen session's own origin is
   const { choose, bytes, read, saved, requests } = launcher(fx)
   const before = bytes()
   const sessions = fx.sessions()
-  let app = await choose("dup", TWIN)
+  let app = await choose("dup", KNOWN_TWIN) // the history has it, so it was used before
+  app.press("down")
+  await app.waitFor(TWIN)
   app.press("enter")
   assert.equal(await app.waitExit(), 0)
   assert.equal(fx.selected(), TWIN)
@@ -183,12 +185,14 @@ test("a switch accepted after Esc, or after the pane closed, is recorded once an
 })
 
 test("a late refusal, or a late acceptance for a session of unknown origin, leaves history alone; only the latter is a use", async (t) => {
-  for (const [query, id, refused] of [["/src/topic-worktree", KNOWN_TWIN, true], ["dup", TWIN, false]] as const) {
+  for (const [id, refused] of [[KNOWN_TWIN, true], [TWIN, false]] as const) {
     const fx = createFixture(t)
     const { choose, bytes, saved, uses, jobEnded, requests } = launcher(fx)
     const before = bytes()
     if (refused) fx.setFlag("switch-error", "Error: client timed out (status=504 code=timeout)\n")
-    const app = await choose(query, id)
+    const app = await choose("dup", KNOWN_TWIN)
+    if (id === TWIN) app.press("down")
+    await app.waitFor(id)
     const earlier = uses()
     const hold = fx.hold("switch")
     app.press("enter")

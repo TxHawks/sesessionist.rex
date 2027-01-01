@@ -51,6 +51,8 @@ export interface Row {
   unavailable?: string
   /** Edit MRU only: why home doesn't show this entry. */
   hidden?: string
+  /** How much and how lately it was used (src/state/frecency.ts). It only orders what a filter finds. Absent: as 0. */
+  frecency?: number
   selection: Selection
   /** Edit MRU: the entry itself (for removal). Running: the known launch origin (promoted on a switch). */
   origin?: Origin
@@ -73,6 +75,8 @@ export interface CatalogInput {
   hostSessionId: string
   /** The IDs of the sessions that the user arrived in, the last one first (src/state/uses.ts). */
   recent: string[]
+  /** How much and how lately a session was used (src/state/frecency.ts). */
+  frecency: (sessionId: string) => number
   state: StateDoc
   home: string
   fs: FsProbe
@@ -136,7 +140,7 @@ export function catalogRows(input: CatalogInput): { home: Row[]; history: Row[] 
 }
 
 /** The last used first. Those that were never recorded follow, by name. */
-function runningRows({ sessions, hostSessionId, recent }: CatalogInput, associations: Map<string, Association>): Row[] {
+function runningRows({ sessions, hostSessionId, recent, frecency }: CatalogInput, associations: Map<string, Association>): Row[] {
   const places = new Map(recent.map((id, place) => [id, place]))
   const place = (id: string) => places.get(id) ?? recent.length
   return sessions
@@ -146,7 +150,7 @@ function runningRows({ sessions, hostSessionId, recent }: CatalogInput, associat
     .map(({ session_id, name }): Row => {
       const row: Row = {
         key: `running:${session_id}`, category: "running", glyph: GLYPHS.running, name,
-        id: sanitize(session_id), selection: { kind: "running", session_id },
+        id: sanitize(session_id), selection: { kind: "running", session_id }, frecency: frecency(session_id),
       }
       const known = associations.get(session_id)
       if (known) {

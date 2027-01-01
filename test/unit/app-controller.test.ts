@@ -170,6 +170,64 @@ test("the running sessions are in the order of their last use, which breaks the 
   assert.deepEqual(readUses(context.state.path).order, ["session:1", HOST, "session:2", "session:3"])
 })
 
+/** A line of the record: a use some hours ago, with what it counts for if that's known. */
+const useLine = (hours: number, sessionId: string, launch?: { origin: Origin; root: string }) =>
+  `${Math.floor(Date.now() / 1000) - hours * 3600}\t${sessionId}${launch ? `\t${JSON.stringify(launch)}` : ""}\n`
+
+test("with a filter, the running sessions that are used most and most recently come first, after a whole name", async (t) => {
+  const { context, at, setSessions, writeState } = scratch(t)
+  const [main, fix, idle] = ["", "/fix", "/idle"].map((folder) => ({ origin: project("atlas"), root: `/code/atlas${folder}` }))
+  const known = (launch: { origin: Origin; root: string } | undefined) => ({ ...launch!, preset_id: "dev" })
+  setSessions([HOST, "alpha"], ["session:bet", "bet"], ["session:never", "bet never"], ["session:once", "bet once"],
+    ["session:old", "bet old"], ["session:new", "bet new"], ["session:idle", "bet idle"], ["session:outside", "alphabet outside"])
+  writeState({ sessions: {
+    "session:ended": known(main), "session:new": known(main), "session:once": known(fix), "session:idle": known(idle),
+  } })
+  writeFileSync(at("state/uses"), `${HOST}\nsession:old\nsession:once\n` + [
+    useLine(1, "session:once", fix), useLine(2, "session:ended"), useLine(4, "session:ended", main), useLine(6, "session:ended"),
+    useLine(8, "session:outside"), useLine(10, "session:outside"),
+    ...[500, 510, 520, 530].map((hours) => useLine(hours, "session:old")), // three weeks ago, so they're worth half a use
+  ].join(""))
+  const { app, waitFor, until, screen, press } = launch(context)
+  const running = () => listed(screen()).filter((row) => row.includes("bet"))
+  await waitFor("bet once")
+  const unfiltered = ["bet old", "bet once", "alphabet outside", "bet", "bet idle", "bet never", "bet new"]
+  assert.deepEqual(running(), unfiltered)
+  app.type("bet")
+  const filtered = ["bet", "bet new", "alphabet outside", "bet once", "bet old", "bet idle", "bet never"]
+  assert.deepEqual(running(), filtered)
+
+  // What's recorded meanwhile counts once the list is loaded again.
+  const uses = readFileSync(at("state/uses"), "utf8")
+  writeFileSync(at("state/uses"), uses + [1, 3, 5, 7].map((hours) => useLine(hours, "session:idle", idle)).join(""))
+  app.press("backspace")
+  app.type("t")
+  assert.deepEqual(running(), filtered)
+  press("ctrl+r")
+  await until(() => running()[1] === "bet idle", "the new uses count")
+  assert.deepEqual(running(), ["bet", "bet idle", ...filtered.slice(1, 5), "bet never"])
+  press("ctrl+u")
+  assert.deepEqual(running(), unfiltered)
+})
+
+test("flipping between two sessions changes their order each time, but only without a filter", async (t) => {
+  const { context, at, setSessions } = scratch(t)
+  setSessions([HOST, "alpha"], ["session:1", "beta one"], ["session:2", "beta two"], ["session:3", "beta three"])
+  writeFileSync(at("state/uses"), `${HOST}\n${useLine(1, "session:3")}${useLine(3, "session:3")}`)
+  const { app, waitFor, until, screen, press } = launch(context)
+  const running = () => listed(screen()).filter((row) => row.startsWith("beta"))
+  await waitFor("beta one")
+  const now = Date.now() / 1000
+  for (const [nth, [target, first, second]] of [["session:1", "beta one", "beta three"], ["session:2", "beta two", "beta one"],
+    ["session:1", "beta one", "beta two"], ["session:2", "beta two", "beta one"]].entries()) {
+    recordArrivals(context.state.path, now - 50 + nth, readUses(context.state.path).order[0]!, { sessionId: target! })
+    press("ctrl+u", "ctrl+r")
+    await until(() => running()[0] === first && running()[1] === second, `${first} after flip ${nth + 1}`)
+    app.type("beta")
+    assert.equal(running()[0], "beta three", "it was used in two hours, the others only in one")
+  }
+})
+
 test("the first launcher after an upgrade keeps the order of the running sessions, and counts the earlier ones", async (t) => {
   const { context, at, writeState, setSessions } = scratch(t)
   setSessions([HOST, "alpha"], ["session:1", "beta"], ["session:2", "gamma"], ["session:3", "delta"])

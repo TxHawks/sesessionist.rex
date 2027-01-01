@@ -7809,7 +7809,7 @@ function catalogRows(input) {
   }
   return { home, history };
 }
-function runningRows({ sessions, hostSessionId, recent }, associations) {
+function runningRows({ sessions, hostSessionId, recent, frecency }, associations) {
   const places = new Map(recent.map((id, place2) => [id, place2]));
   const place = (id) => places.get(id) ?? recent.length;
   return sessions.filter(({ session_id }) => session_id !== hostSessionId).map(({ session_id, label }) => ({ session_id, name: sanitize(label) || "—" })).sort((a, b) => place(a.session_id) - place(b.session_id) || compareCodePoints(foldCase(a.name), foldCase(b.name))).map(({ session_id, name }) => {
@@ -7819,7 +7819,8 @@ function runningRows({ sessions, hostSessionId, recent }, associations) {
       glyph: GLYPHS.running,
       name,
       id: sanitize(session_id),
-      selection: { kind: "running", session_id }
+      selection: { kind: "running", session_id },
+      frecency: frecency(session_id)
     };
     const known = associations.get(session_id);
     if (known) {
@@ -9319,6 +9320,29 @@ async function gitChecked(args, opts = {}) {
   return result;
 }
 
+// src/state/frecency.ts
+var HOUR = 60 * 60;
+var HALF_LIFE = 7 * 24 * HOUR;
+var launchKey = ({ origin, root }) => JSON.stringify(origin.kind === "project" ? [root, origin.project_id] : [root, origin.preset_id, origin.source_dir, origin.base_name]);
+function sessionFrecency(uses, launches, now) {
+  const launchOf = (sessionId) => Object.hasOwn(launches, sessionId) ? launches[sessionId] : void 0;
+  const counted = /* @__PURE__ */ new Map();
+  const count2 = (key2, time) => {
+    const before2 = counted.get(key2);
+    if (before2 !== void 0 && time - before2.last < HOUR) return;
+    counted.set(key2, { last: time, sum: (before2?.sum ?? 0) + 2 ** ((time - now) / HALF_LIFE) });
+  };
+  for (const { time, sessionId, launch: launch2 = launchOf(sessionId), presetId } of uses.slice().sort((a, b) => a.time - b.time)) {
+    if (presetId !== void 0) continue;
+    count2(sessionId, time);
+    if (launch2 !== void 0) count2(launchKey(launch2), time);
+  }
+  return (sessionId) => {
+    const launch2 = launchOf(sessionId);
+    return counted.get(launch2 === void 0 ? sessionId : launchKey(launch2))?.sum ?? 0;
+  };
+}
+
 // src/state/uses.ts
 import { randomBytes as randomBytes2 } from "node:crypto";
 import fs4 from "node:fs";
@@ -9516,7 +9540,8 @@ function rankRows(rows, query2, { grouped }) {
   rows.forEach((row, index) => {
     const match = matchFilter(query2, row.name, row.path);
     if (match === void 0) return;
-    found.push({ row, rank: [match.whole ? 0 : 1, match.atWords ? 0 : 1, grouped ? GROUPS.indexOf(row.category) : 0, index] });
+    const group = grouped ? GROUPS.indexOf(row.category) : 0;
+    found.push({ row, rank: [match.whole ? 0 : 1, -(row.frecency ?? 0), match.atWords ? 0 : 1, group, index] });
   });
   return found.sort((a, b) => compareRanks(a.rank, b.rank)).map(({ row }) => row);
 }
@@ -15636,7 +15661,8 @@ function stateWarning({ status, path }) {
   return status === "unreadable" ? [UNREADABLE, displayPath(path)] : [];
 }
 async function loadCatalog(definitions, running, state, { home, hostSession, state: { path } }) {
-  const { order: recent } = readUses(path);
+  const { order: recent, uses } = readUses(path);
+  const frecency = sessionFrecency(uses, state.doc.sessions, Date.now() / 1e3);
   const roots = /* @__PURE__ */ new Map();
   const fs5 = {
     projectRoot(project2, preset2) {
@@ -15652,6 +15678,7 @@ async function loadCatalog(definitions, running, state, { home, hostSession, sta
     sessions: running,
     hostSessionId: hostSession,
     recent,
+    frecency,
     state: state.doc,
     home,
     fs: { ...fs5, isWorktreeSource }
