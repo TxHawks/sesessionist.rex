@@ -10,7 +10,7 @@ import type { Definitions, Origin } from "../../src/types.ts"
 import { createHistory } from "../../src/ui/history.ts"
 import type { CatalogListOptions } from "../../src/ui/home.ts"
 import type { ListResult } from "../../src/ui/list.ts"
-import { detailsOf, enterOf, railOf, readDetails, rowsOf } from "../support/screen.ts"
+import { detailsOf, enterOf, matchesIn, railOf, readDetails, rowsOf } from "../support/screen.ts"
 
 const HOME = "/Users/u"
 const definitions: Definitions = {
@@ -98,6 +98,7 @@ test("the filter finds names and paths, whole names first, then matches at the s
   app.press("ctrl+u")
   app.type("code/no")
   assert.deepEqual(names(), ["my api"])
+  assert.deepEqual(matchesIn(app), { name: "my api", folder: "~/[code/no]tes" })
   app.press("ctrl+u")
   app.type("ap")
   assert.deepEqual(names(), ["my api", "api", "other", "rapid"])

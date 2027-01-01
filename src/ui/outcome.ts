@@ -58,11 +58,13 @@ export const restOf = (name: string, typed: string): Ink =>
 
 /** A path as the user writes it, `short`, unless the filter matched what that leaves out. `hits` are offsets in `path`. */
 export function pathInk(path: string, short: string, hits: ReadonlySet<number> = new Set()): Ink {
+  // The Finder writes é as e and ´, which `short` has put together (src/folders/names.ts).
+  const full = path.normalize("NFC")
+  const found = [...hits].map((at) => path.slice(0, at + 1).normalize("NFC").length - 1)
   let same = 0 // how much of the end both have
-  while (same < short.length && same < path.length && short.at(-1 - same) === path.at(-1 - same)) same++
-  const shown = [...hits].some((at) => at < path.length - same) ? path : short
-  const marks = new Set([...hits].map((at) => at + shown.length - path.length))
-  return markMatches<Span>([{ text: shown, tone: "place", path: true }], marks)
+  while (same < short.length && same < full.length && short.at(-1 - same) === full.at(-1 - same)) same++
+  const shown = found.some((at) => at < full.length - same) ? full : short
+  return markMatches<Span>([{ text: shown, tone: "place", path: true }], new Set(found.map((at) => at + shown.length - full.length)))
 }
 
 /** `Coding (code)  2 tabs, 4 panes` */

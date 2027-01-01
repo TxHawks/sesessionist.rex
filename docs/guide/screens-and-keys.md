@@ -72,8 +72,10 @@ count only in words where you type them, but lists of branches also find the who
 capitals. These lists keep their order. The [folder screen](new-sessions.md#folder) searches in its
 own way.
 
-What matched is marked, in the row or, for a path, in the details. A name that's too long for its
-row is cut at the right, even if the match is in the hidden part.
+What matched is marked, in the row or, for a path, in the details. If home and the history can match a
+filter in several ways, they mark the one with the most in the row's name, then the one at the starts
+of words, then the first. A name that's too long for its row is cut at the right, even if the match is
+in the hidden part.
 
 ### Steps of a new session
 

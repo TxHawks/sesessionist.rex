@@ -41,6 +41,24 @@ export const highlightedIn = (app: App): string | undefined => rowsOf(app, { hig
 export const markedIn = (app: App): string | undefined =>
   app.screen().find((line) => line.includes("▌"))?.split("▌")[1]!.replace(/^\S +/u, "").split(/ {2,}/)[0]!.trim()
 
+/**
+ * The highlighted row's name, and the folder in the details if that's in one line, with what the filter matched in brackets: on
+ * the screen, that's underlined.
+ */
+export function matchesIn(app: App): { name: string; folder: string } {
+  const from = ({ x, y }: { x: number; y: number }): string => {
+    let [text, underlined] = ["", false]
+    for (let at = x; at < app.frame.rect.columns; at++) {
+      const cell = app.cell(at, y)
+      if (cell.underline !== underlined) text += underlined ? "]" : "["
+      underlined = cell.underline
+      text += cell.text
+    }
+    return text.slice(text.search(/ /)).trimStart().split(/ {2,}/)[0]! // without the icon or the label
+  }
+  return { name: from(app.find("▌")!), folder: from(app.find("Folder  ")!) }
+}
+
 /** Where the folder screen is, and what's typed there, up to the cursor: "~/sources/api". The ⚡ has two cells. */
 export function folderOf(app: App): string | undefined {
   const lines = app.screen()
