@@ -83,6 +83,9 @@ and choose with ↑ ↓ and Enter. The line at the bottom says what Enter will d
 Press Tab once to list only running sessions. Type part of the session's name, and press Enter on
 it. The session that you're in isn't listed.
 
+The sessions that you used last come first. To go back to the last one without opening the launcher,
+set [a key for it](docs/guide/configuration.md#a-key-for-the-last-session).
+
 ### Launch a project
 
 [Define the project](docs/guide/configuration.md#projects) first. Then type part of its ID or

@@ -11,6 +11,7 @@ import type { AppApi, AppContext, Screen } from "../../src/app/api.ts"
 import { createController } from "../../src/app/controller.ts"
 import type { Hooks } from "../../src/app/hooks/index.ts"
 import { createFinder } from "../../src/folders/finder.ts"
+import { recordRecent } from "../../src/state/recent.ts"
 import type { Definitions, Origin, StateDoc } from "../../src/types.ts"
 import { createCloneForm } from "../../src/ui/clone-form.ts"
 import { createConfirm } from "../../src/ui/confirm.ts"
@@ -150,6 +151,23 @@ test("home lists the other sessions, projects and presets, with the highlighted 
   assert.deepEqual(details(), ["The Atlas  atlas", "~/src", "Dev (dev)  1 tab, 1 pane", "—"])
   assert.match(screen(), /~\/src█/)
   assert.ok(!screen().includes(at("src")))
+})
+
+test("the running sessions are in the order of their last use, which breaks the ties of a filter and counts the launcher's own", async (t) => {
+  const { context, at, setSessions } = scratch(t)
+  setSessions([HOST, "alpha"], ["session:1", "beta one"], ["session:2", "beta two"], ["session:3", "beta three"])
+  recordRecent(context.state.path, ["session:2", "session:3", HOST])
+  const { waitFor, until, screen, press, app } = launch(context)
+  const running = () => listed(screen()).filter((row) => row.startsWith("beta"))
+  await waitFor("beta one")
+  assert.deepEqual(running(), ["beta two", "beta three", "beta one"])
+  app.type("bet")
+  assert.deepEqual(running(), ["beta two", "beta three", "beta one"])
+  recordRecent(context.state.path, ["session:1"]) // another launcher's switch
+  press("ctrl+r")
+  await until(() => running()[0] === "beta one", "the other launcher's switch counts")
+  assert.deepEqual(running(), ["beta one", "beta two", "beta three"])
+  assert.equal(readFileSync(at("state/recent-sessions"), "utf8"), `session:1\n${HOST}\nsession:2\nsession:3\n`)
 })
 
 test("a layout's base directory is shown as it's defined, also if that's a link to another place", async (t) => {

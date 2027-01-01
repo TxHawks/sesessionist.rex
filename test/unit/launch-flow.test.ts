@@ -7,6 +7,7 @@ import { join } from "node:path"
 import { test } from "node:test"
 import { setTimeout as sleep } from "node:timers/promises"
 import { withCreationLock } from "../../src/launch/lock.ts"
+import { readRecent } from "../../src/state/recent.ts"
 import { SWITCH_GUIDANCE } from "../../src/switch/flow.ts"
 import type { Origin } from "../../src/types.ts"
 import { HOST_SESSION, SESSIONS } from "../support/fixture.ts"
@@ -26,7 +27,7 @@ const LIMIT = "Error: session limit reached (status=409 code=conflict)\n"
 // ---- Projects -----------------------------------------------------------------
 
 test("a project's session is created, recorded, focused and switched to, by its returned ID", async (t) => {
-  const { fx, work, run, atlas, readState, created } = scratch(t)
+  const { fx, context, work, run, atlas, readState, created } = scratch(t)
   assert.deepEqual((await run(atlas)).ending, launched)
   assert.deepEqual(created(), [["The Atlas", work]])
   assert.deepEqual(fx.calls().map(({ args }) => args.slice(0, args[2] === "session.create" ? 3 : undefined)), [
@@ -36,6 +37,7 @@ test("a project's session is created, recorded, focused and switched to, by its 
   assert.deepEqual(readState(), {
     version: 1, entries: [project("atlas")], sessions: { [CREATED]: { root: work, preset_id: "dev", origin: project("atlas") } },
   })
+  assert.deepEqual(readRecent(context.state.path), [CREATED, HOST_SESSION])
 })
 
 test("a project that can't be launched says why, and Back leaves it", async (t) => {

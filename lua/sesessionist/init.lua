@@ -1,16 +1,19 @@
--- SE/SESSION/IST, the Rex side: one action that toggles the launcher, a
--- floating pane running bin/sesessionist. Amber calls setup(opts, ctx) on
--- every config load, reload and `rex config check`, so setup only validates and
--- registers: it runs no command, calls no server method and writes nothing.
+-- SE/SESSION/IST, the Rex side: an action that toggles the launcher, a
+-- floating pane running bin/sesessionist, and one that goes back to the last
+-- session without it. Amber calls setup(opts, ctx) on every config load, reload
+-- and `rex config check`, so setup only validates and registers: it runs no
+-- command, calls no server method and writes nothing.
 --
 -- Options (all optional; an unknown one is an error):
---   key          string or false   key that runs the action; false binds nothing
+--   key          string or false   key that runs the launcher; false binds nothing
+--   last_key     string or false   key that goes to the last session
 --   bounds       { x, y, w, h }    the pane, as fractions of the window
 --   runtime      absolute path     the Node (24+) or Bun that runs the app
 --   definitions  table             v1 presets and projects (definitions.lua)
 local definitions = require("sesessionist.definitions")
 
 local NAME = "sesessionist"
+local LAST_NAME = "sesessionist_last"
 local TITLE = "SE/SESSION/IST"
 local DEFAULT_BOUNDS = { 0.1, 0.1, 0.8, 0.8 }
 
@@ -22,9 +25,9 @@ local function bad_option(name, expected)
 	error(NAME .. ": option " .. name .. " must be " .. expected, 0)
 end
 
-local function key_option(value)
+local function key_option(name, value)
 	if value == nil or value == false then return nil end
-	if type(value) ~= "string" or value == "" then bad_option("key", "a key such as \"cmd+k\", or false") end
+	if type(value) ~= "string" or value == "" then bad_option(name, "a key such as \"cmd+k\", or false") end
 	return value
 end
 
@@ -54,18 +57,19 @@ local function runtime_option(value)
 	return value
 end
 
-local OPTIONS = { key = true, bounds = true, runtime = true, definitions = true }
+local OPTIONS = { key = true, last_key = true, bounds = true, runtime = true, definitions = true }
 
 local function checked_options(opts)
 	if opts == nil then opts = {} end
 	if type(opts) ~= "table" then error(NAME .. ": setup options must be a table", 0) end
 	for name in pairs(opts) do
 		if not OPTIONS[name] then
-			error(NAME .. ": unknown option " .. tostring(name) .. " (known: bounds, definitions, key, runtime)", 0)
+			error(NAME .. ": unknown option " .. tostring(name) .. " (known: bounds, definitions, key, last_key, runtime)", 0)
 		end
 	end
 	return {
-		key = key_option(opts.key),
+		key = key_option("key", opts.key),
+		last_key = key_option("last_key", opts.last_key),
 		bounds = bounds_option(opts.bounds),
 		runtime = runtime_option(opts.runtime),
 	}
@@ -100,7 +104,7 @@ local function definitions_json(value)
 	return json
 end
 
--- Action ----------------------------------------------------------------------
+-- Launcher --------------------------------------------------------------------
 
 -- Whoever ran the action shows its errors; there may be no pane yet.
 local function checked(failure_message, result, reason)
@@ -231,6 +235,62 @@ local function toggle(config, ctx, args)
 	if startup then return { block_id = block } end
 end
 
+-- Last session ----------------------------------------------------------------
+
+-- The sessions in the order they were last used, one ID per line. The launcher
+-- keeps the same file: see src/state/recent.ts, which also has its rules. So
+-- this reads and writes it in the same way, and doesn't complain either.
+local RECENT_CAPACITY = 100
+
+local function recent_path()
+	local state = os.getenv("XDG_STATE_HOME") or ""
+	if state:sub(1, 1) ~= "/" then state = (os.getenv("HOME") or "") .. "/.local/state" end
+	return state .. "/rex/sesessionist/recent-sessions"
+end
+
+local function read_recent(path)
+	local ids = {}
+	local file = io.open(path, "r")
+	if not file then return ids end
+	for id in (file:read("*a") or ""):gmatch("[^\n]+") do ids[#ids + 1] = id end
+	file:close()
+	return ids
+end
+
+-- Put the session gone to first and the one left second, before the others.
+local function record_recent(path, target, left, others)
+	local ids = { target, left }
+	for _, id in ipairs(others) do
+		if id ~= target and id ~= left and #ids < RECENT_CAPACITY then ids[#ids + 1] = id end
+	end
+	-- A table's address is a name that no other write of this process has now.
+	local temp = path .. ".tmp-" .. tostring(ids):gsub("%W", "")
+	local file = io.open(temp, "w")
+	if not file then return end
+	local written = file:write(table.concat(ids, "\n"), "\n")
+	if not (file:close() and written and os.rename(temp, path)) then os.remove(temp) end
+end
+
+local function go_to_last(ctx)
+	local current = ctx.session_id or error("Go to the last session from a working session", 0)
+	local message = "Couldn't list the running sessions"
+	local live = checked(message, rex.call("session.list", {}))
+	local running = {}
+	for _, session in ipairs(checked(message, live.sessions, "no session list from Rex")) do
+		running[session.session_id] = true
+	end
+	local path = recent_path()
+	local recent = read_recent(path)
+	for _, id in ipairs(recent) do
+		if id ~= current and running[id] then
+			rex.client.queue("session.select", { session_id = id })
+			record_recent(path, id, current, recent)
+			return
+		end
+	end
+	error("No other recently used session is running", 0)
+end
+
 -- Setup -----------------------------------------------------------------------
 
 function M.setup(opts, ctx)
@@ -240,6 +300,7 @@ function M.setup(opts, ctx)
 
 	-- Amber turns an error in setup into a plugin status and carries on, so with
 	-- bad definitions the action (and key) still exist and say what is wrong.
+	-- The last session needs no definitions.
 	local ok, result = pcall(definitions_json, opts and opts.definitions)
 	local invalid = not ok and "Invalid " .. TITLE .. " definitions: " .. tostring(result) or nil
 	config.definitions = ok and result or nil
@@ -254,7 +315,14 @@ function M.setup(opts, ctx)
 			return toggle(config, action_ctx, args)
 		end,
 	})
+	rex.action({
+		name = LAST_NAME,
+		title = TITLE .. ": Go to Last Session",
+		description = "Switch to the session that you used before this one.",
+		run = go_to_last,
+	})
 	if config.key then rex.bind(config.key, NAME) end
+	if config.last_key then rex.bind(config.last_key, LAST_NAME) end
 	if invalid then error(invalid, 0) end
 end
 

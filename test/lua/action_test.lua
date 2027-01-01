@@ -1,6 +1,8 @@
--- The Lua action (lua/sesessionist/init.lua) and its ownership records
--- (libexec/ownership), against test/lua/rex_stub.lua: fixture evidence, not
--- native Rex. The ownership helper runs for real, in a scratch TMPDIR.
+-- The Lua actions (lua/sesessionist/init.lua): the launcher, with its ownership
+-- records (libexec/ownership), and the last session, with the order that the
+-- launcher keeps too (test/unit/recent.test.ts). Against test/lua/rex_stub.lua:
+-- fixture evidence, not native Rex. The ownership helper runs for real, in a
+-- scratch TMPDIR, and the order is a real file in a scratch XDG_STATE_HOME.
 local rex_stub = require("rex_stub")
 
 local TITLE = "SE/SESSION/IST"
@@ -23,6 +25,14 @@ local SCRATCH = output_of('mktemp -d "${TMPDIR:-/tmp}/sst-lua.XXXXXX"')
 assert(SCRATCH:match("/sst%-lua%.%w+$"), "no scratch directory")
 local UID = output_of("/usr/bin/id -u")
 local HOME = assert(os.getenv("HOME"))
+
+-- What the plugin finds in Rex's environment instead of the real one.
+local environment = {}
+local getenv = os.getenv
+function os.getenv(name)
+	if name == "XDG_STATE_HOME" then return environment.XDG_STATE_HOME end
+	return environment[name] or getenv(name)
+end
 
 -- Harness ---------------------------------------------------------------------
 
@@ -130,15 +140,16 @@ end
 
 -- Setup -----------------------------------------------------------------------
 
-test("setup without options registers the action and does nothing else", function()
+test("setup without options registers the actions and does nothing else", function()
 	local stub = new_stub()
 	local ok, reason = load_plugin(stub, nil, { dir = ROOT })
 	assert(ok, reason)
-	equal(#stub.actions, 1, "actions")
-	local action = stub.actions[1]
+	equal(#stub.actions, 2, "actions")
+	local action, last = stub.actions[1], stub.actions[2]
 	equal({ action.name, action.title, action.description },
 		{ "sesessionist", TITLE, "Switch to a running local session or launch a project." })
 	equal(action.args, { startup = "boolean?", startup_notify_socket = "string?" }, "args")
+	equal({ last.name, last.title }, { "sesessionist_last", TITLE .. ": Go to Last Session" })
 	equal(stub.binds, {}, "bindings")
 	equal(stub.calls, {}, "server calls")
 	equal(stub.execs, {}, "commands")
@@ -147,7 +158,8 @@ end)
 
 test("a key is bound only when asked for", function()
 	equal(plugin({ key = "cmd+shift+k" }).binds, { { key = "cmd+shift+k", action = "sesessionist" } })
-	equal(plugin({ key = false }).binds, {})
+	equal(plugin({ key = false, last_key = false }).binds, {})
+	equal(plugin({ last_key = "cmd+l" }).binds, { { key = "cmd+l", action = "sesessionist_last" } })
 end)
 
 test("a wrong option fails setup, names the option and registers nothing", function()
@@ -155,6 +167,7 @@ test("a wrong option fails setup, names the option and registers nothing", funct
 	local cases = {
 		{ "key", { key = true } },
 		{ "key", { key = "" } },
+		{ "option last_key", { last_key = true } },
 		{ "bounds", { bounds = "center" } },
 		{ "bounds", { bounds = { 0, 0, 1 } } },
 		{ "bounds", { bounds = { 0, 0, 1, 1, 1 } } },
@@ -550,6 +563,97 @@ test("startup needs exactly one connected peer app", function()
 	equal(reason, "Couldn't find the startup app: denied")
 end)
 
+-- Last session ----------------------------------------------------------------
+
+-- Running: SESSION and OTHER. Returns the stub and how to go to the last
+-- session from `session`, with what the app was then asked for.
+local function with_recent(...)
+	local stub = plugin()
+	environment.XDG_STATE_HOME = scratch()
+	local dir = environment.XDG_STATE_HOME .. "/rex/sesessionist"
+	local path = dir .. "/recent-sessions"
+	shell("mkdir -p " .. rex_stub.quote(dir))
+	local function write(...)
+		local file = assert(io.open(path, "w"))
+		file:write(table.concat({ ... }, "\n"), "\n")
+		file:close()
+	end
+	if select("#", ...) > 0 then write(...) end
+	local function jump(session)
+		stub.performed = {}
+		local ok, reason = stub:run({ session_id = session, block_id = WORK, client_id = "client:app" }, {}, "sesessionist_last")
+		return ok and stub.performed or reason
+	end
+	return stub, jump, function() return output_of("cat " .. rex_stub.quote(path) .. " 2>/dev/null"):gsub("\n", " ") .. "" end, dir
+end
+
+local function go_to(session) return { { name = "session.select", args = { session_id = session } } } end
+
+local NOWHERE = "No other recently used session is running"
+
+test("the last session is the last used other one that runs, and the same key goes back", function()
+	local _, jump, recent, dir = with_recent("session:ended", SESSION, OTHER, "session:older")
+	equal(jump(SESSION), go_to(OTHER))
+	equal(recent(), OTHER .. " " .. SESSION .. " session:ended session:older")
+	equal(jump(OTHER), go_to(SESSION))
+	equal(recent(), SESSION .. " " .. OTHER .. " session:ended session:older")
+	equal(output_of("ls " .. rex_stub.quote(dir)), "recent-sessions", "files left behind")
+end)
+
+test("a session that was never recorded goes to the last one, too, and can be gone back to", function()
+	local stub, jump, recent = with_recent(OTHER)
+	stub.sessions["session:new"] = {}
+	equal(jump("session:new"), go_to(OTHER))
+	equal(recent(), OTHER .. " session:new")
+	equal(jump(OTHER), go_to("session:new"))
+end)
+
+test("with nowhere to go, the last session says so and changes nothing", function()
+	local _, jump, recent = with_recent(SESSION, "session:ended")
+	equal(jump(SESSION), NOWHERE)
+	equal(recent(), SESSION .. " session:ended")
+	_, jump = with_recent()
+	equal(jump(SESSION), NOWHERE, "without a file")
+end)
+
+test("the order is in the home directory unless XDG_STATE_HOME is absolute", function()
+	local _, jump = with_recent(OTHER)
+	local home = environment.XDG_STATE_HOME
+	shell(("mkdir %s/.local && mkdir %s/.local/state && mv %s/rex %s/.local/state"):format(home, home, home, home))
+	environment.HOME = home
+	for _, state in ipairs({ false, "", "relative" }) do
+		environment.XDG_STATE_HOME = state or nil
+		equal(jump(SESSION), go_to(OTHER))
+	end
+	environment.HOME = nil
+end)
+
+test("an order that can't be saved doesn't keep the last session from being shown", function()
+	local _, jump, recent, dir = with_recent(OTHER)
+	shell("chmod 500 " .. rex_stub.quote(dir))
+	equal(jump(SESSION), go_to(OTHER))
+	equal(recent(), OTHER)
+	shell("chmod 700 " .. rex_stub.quote(dir))
+end)
+
+test("the order doesn't grow for ever", function()
+	local ids = {}
+	for i = 1, 100 do ids[i] = "session:" .. i end
+	ids[100] = OTHER
+	local _, jump, recent = with_recent(unpack(ids))
+	equal(jump(SESSION), go_to(OTHER))
+	equal(recent(), OTHER .. " " .. SESSION .. " " .. table.concat(ids, " ", 1, 98))
+end)
+
+test("when Rex can't list the sessions or has no app to ask, nothing is recorded", function()
+	local stub, jump, recent = with_recent(OTHER)
+	stub.faults = { ["session.list"] = "denied" }
+	equal(jump(SESSION), "Couldn't list the running sessions: denied")
+	stub.faults = { ["client.queue"] = "no client" }
+	equal(jump(SESSION), "no client")
+	equal(recent(), OTHER)
+end)
+
 -- Definitions -----------------------------------------------------------------
 
 test("the validated definitions are passed as JSON, fixed at setup", function()
@@ -570,10 +674,10 @@ test("invalid definitions fail setup, and the action and key say why without ope
 	}
 	for _, case in ipairs(cases) do
 		local stub = new_stub()
-		local ok, setup_error = load_plugin(stub, { key = "cmd+k", definitions = case[1] }, { dir = ROOT })
+		local ok, setup_error = load_plugin(stub, { key = "cmd+k", last_key = "cmd+l", definitions = case[1] }, { dir = ROOT })
 		assert(not ok, "accepted: " .. case[2])
 		contains(setup_error, "Invalid SE/SESSION/IST definitions: " .. case[2])
-		equal(stub.binds, { { key = "cmd+k", action = "sesessionist" } })
+		equal(stub.binds, { { key = "cmd+k", action = "sesessionist" }, { key = "cmd+l", action = "sesessionist_last" } })
 		local ran, run_error = invoke(stub)
 		assert(not ran)
 		equal(run_error, setup_error)

@@ -314,7 +314,7 @@ test("a damaged state warns until a refresh finds it repaired, and is never rewr
   assert.match(shown, /Ignoring damaged or incompatible session state; origins are unknown\./)
   assert.match(shown, /mru\.json\.damaged\.\*/)
   assert.equal(fs.readFileSync(stateFile, "utf8"), "{damaged")
-  assert.deepEqual(fs.readdirSync(path.dirname(stateFile)), ["mru.json"])
+  assert.deepEqual(fs.readdirSync(path.dirname(stateFile)).sort(), ["mru.json", "recent-sessions"])
   writeState({ sessions: { [BETA]: { root: "/known/root", preset_id: "dev", origin: project("atlas") } } })
   app.press("ctrl+r")
   await app.waitFor("/known/root")

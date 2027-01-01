@@ -47,7 +47,7 @@ function catalog(over: { definitions?: Definitions; state?: StateDoc; sessions?:
   const found = (path: string) => DIRECTORIES.includes(path) ? { ok: true as const, path }
     : { ok: false as const, reason: `Directory not found: ${path}` }
   return catalogRows({
-    definitions: over.definitions ?? definitions, state: over.state ?? state, home: HOME, hostSessionId: "session:host",
+    definitions: over.definitions ?? definitions, state: over.state ?? state, home: HOME, hostSessionId: "session:host", recent: [],
     sessions: (over.sessions ?? [["session:1", "beta"], ["session:2", "stray"]]).map(([session_id, label]) => ({ session_id, label })),
     fs: {
       projectRoot: ({ root }) => found(`${HOME}/code/${root}`), sourceUsable: found,

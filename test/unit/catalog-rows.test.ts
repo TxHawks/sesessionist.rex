@@ -21,6 +21,7 @@ interface Setup {
   projects?: Record<string, Project>
   order?: string[]
   running?: [id: string, label: string][]
+  recent?: string[]
   known?: Record<string, Association>
   entries?: Origin[]
   /** Existing directories, or symbolic links to their canonical path. */
@@ -54,6 +55,7 @@ function input(setup: Setup, asked: string[] = []): CatalogInput {
     },
     sessions: (setup.running ?? []).map(([session_id, label]) => ({ session_id, label })),
     hostSessionId: HOST,
+    recent: setup.recent ?? [],
     state: { version: 1, entries: setup.entries ?? [], sessions: setup.known ?? {} },
     home: HOME,
     fs,
@@ -68,17 +70,18 @@ const only = (rows: Row[], name: string): Row => {
   return found[0]!
 }
 
-test("home orders running sessions, projects as declared, presets by label, then launches by recency", () => {
+test("home orders running sessions by recency, projects as declared, presets by label, then launches by recency", () => {
   const rows = homeRows(input({
     presets: { z: preset({ label: "Alpha" }), a: preset({ label: "zed" }), dev: preset() },
     projects: { fe: project("/p/fe"), api: project("/p/api"), 7: project("/p/7") },
     order: ["fe", "7", "api"],
-    running: [["s:2", "beta"], ["s:1", "Alpha"]],
+    running: [["s:1", "Alpha"], ["s:3", "gamma"], ["s:2", "beta"]],
+    recent: [HOST, "s:3", "s:ended", "s:1", "s:2"],
     entries: [adhoc("dev", "/z", "Zulu"), projectOrigin("api"), adhoc("dev", "/a", "alpha launch")],
     dirs: ["/p/fe", "/p/api", "/p/7", "/z", "/a"],
   }))
   assert.deepEqual(rows.map((row) => [row.category, row.name]), [
-    ["running", "Alpha"], ["running", "beta"],
+    ["running", "gamma"], ["running", "Alpha"], ["running", "beta"],
     ["project", "fe"], ["project", "7"], ["project", "api"],
     ["preset", "Alpha"], ["preset", "dev"], ["preset", "zed"],
     ["adhoc", "Zulu"], ["adhoc", "alpha launch"],
@@ -109,14 +112,15 @@ test("the current session is left out by ID, not by label, and hides nothing", (
   ])
 })
 
-test("running rows sort by label, whatever its case, and equal labels stay separate", () => {
+test("sessions whose use wasn't recorded follow the others by label, whatever its case, and equal labels stay separate", () => {
   const rows = homeRows(input({
+    recent: ["s:é", "s:twin2"],
     running: [["s:icon2", "\u{f0493} x"], ["s:icon1", "\u{e5ff} x"],
       ["s:É", "École"], ["s:é", "éclair"], ["s:twin1", "twin"], ["s:b", "beta"], ["s:twin2", "Twin"], ["s:none", ""], ["s:ctl", "a\tb\u009bc"]],
   }))
   assert.deepEqual(rows.map((row) => [row.id, row.name]), [
-    ["s:ctl", "a b c"], ["s:b", "beta"], ["s:twin1", "twin"], ["s:twin2", "Twin"],
-    ["s:é", "éclair"], ["s:É", "École"], ["s:none", "—"], ["s:icon1", "\u{e5ff} x"], ["s:icon2", "\u{f0493} x"],
+    ["s:é", "éclair"], ["s:twin2", "Twin"],
+    ["s:ctl", "a b c"], ["s:b", "beta"], ["s:twin1", "twin"], ["s:É", "École"], ["s:none", "—"], ["s:icon1", "\u{e5ff} x"], ["s:icon2", "\u{f0493} x"],
   ])
   assert.equal(new Set(rows.map((row) => row.key)).size, rows.length)
 })

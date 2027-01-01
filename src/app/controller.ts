@@ -13,6 +13,7 @@ import { displayPath, projectRoot, unchangedDirectory } from "../launch/paths.ts
 import { listSessions, runRex } from "../rex/client.ts"
 import { readState, saveOp } from "../state/document.ts"
 import type { StateOp } from "../state/document.ts"
+import { readRecent, recordRecent } from "../state/recent.ts"
 import type { Definitions, Project, RunningSession, StateRead } from "../types.ts"
 import { confirmClear, createHistory } from "../ui/history.ts"
 import { createHome } from "../ui/home.ts"
@@ -199,6 +200,7 @@ export function createController(context: AppContext, options: ControllerOptions
   }
 
   async function mainLoop(): Promise<never> {
+    recordRecent(context.state.path, [context.hostSession]) // even if the user doesn't switch from it
     refresh()
     let list = home
     for (;;) {
@@ -277,7 +279,8 @@ function stateWarning({ status, path }: StateRead): string[] {
  * running session's root is one with checkouts to choose from: such a row stays on home.
  */
 async function loadCatalog(definitions: Definitions, running: RunningSession[], state: StateRead,
-                           { home, hostSession }: AppContext): Promise<{ home: Row[]; history: Row[] }> {
+                           { home, hostSession, state: { path } }: AppContext): Promise<{ home: Row[]; history: Row[] }> {
+  const recent = readRecent(path)
   const roots = new Map<Project, string>() // each usable project's
   const fs: FsProbe = {
     projectRoot(project, preset) {
@@ -289,7 +292,7 @@ async function loadCatalog(definitions: Definitions, running: RunningSession[], 
     presetBaseUsable: ({ base_dir }) => base_dir !== undefined && isDirectory(base_dir),
   }
   const build = (isWorktreeSource: (root: string) => boolean) => catalogRows({
-    definitions, sessions: running, hostSessionId: hostSession, state: state.doc, home, fs: { ...fs, isWorktreeSource },
+    definitions, sessions: running, hostSessionId: hostSession, recent, state: state.doc, home, fs: { ...fs, isWorktreeSource },
   })
 
   // The rows ask synchronously and Git answers later, so build them once to learn the questions.

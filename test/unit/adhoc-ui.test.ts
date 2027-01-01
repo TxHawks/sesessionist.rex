@@ -612,5 +612,5 @@ test("Ctrl-C cancels the launcher from every screen, launches nothing, and leave
     assert.deepEqual(calls(), ["api call session.list", `focus -s ${HOST} block:work`])
   }
   assert.deepEqual(readdirSync(base()), ["kept"])
-  assert.deepEqual(readdirSync(at("state")), [])
+  assert.deepEqual(readdirSync(at("state")), ["recent-sessions"])
 })

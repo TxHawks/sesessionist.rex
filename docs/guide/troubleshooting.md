@@ -20,10 +20,18 @@ your Rex configuration, run `rex config reload` and look again.
 
 1. Look for SE/SESSION/IST in Rex's command palette. If it isn't there, check
    [Amber's status](#see-ambers-status).
-2. If it's there, check the `key` option. No key is bound unless you set one, and a change needs
-   `rex config reload`.
-3. If `key` is set, run `rex keymap` to see what the key is bound to. A shortcut for the same key in
+2. If it's there, check the `key` option, or `last_key` for the last session. No key is bound unless you
+   set one, and a change needs `rex config reload`.
+3. If it's set, run `rex keymap` to see what the key is bound to. A shortcut for the same key in
    the Rex app's own settings wins over your configuration.
+
+### The key for the last session goes nowhere, or to another session
+
+| Message or symptom | Cause | What to do |
+|---|---|---|
+| `No other recently used session is running` | No other running session [counts as used](screens-and-keys.md#when-a-session-counts-as-used) yet. | Switch with the launcher once. |
+| It skips a session that you were just in | You went there in another way, such as with Rex's sidebar, which Rex doesn't tell plugins about. | Nothing helps yet. Switches with the launcher or this key are known. |
+| `Couldn't list the running sessions: …` | Rex failed the request. | Try again. |
 
 ### The launcher doesn't open, or shows an error
 
@@ -67,12 +75,12 @@ starts its table with `return`: a file that returns nothing counts as no definit
 
 ### Mistakes in options
 
-With one of these mistakes, the plugin doesn't load: Amber's status is `error`, and the key and
-the entry in the command palette are missing. Fix the option and run `rex config reload`.
+With one of these mistakes, the plugin doesn't load: Amber's status is `error`, and its keys and
+entries in the command palette are missing. Fix the option and run `rex config reload`.
 
 | Message or symptom | Cause | What to do |
 |---|---|---|
-| `unknown option … (known: bounds, definitions, key, runtime)` | The name is misspelt, or the field belongs elsewhere. | Correct it. `presets` and `projects` go inside `definitions`. |
+| `unknown option … (known: bounds, definitions, key, last_key, runtime)` | The name is misspelt, or the field belongs elsewhere. | Correct it. `presets` and `projects` go inside `definitions`. |
 | `option bounds must be four fractions { x, y, w, h } that fit inside the window` | There aren't four numbers, one is outside 0 to 1, `w` or `h` is 0, or `x + w` or `y + h` is more than 1. | Correct the numbers. |
 | `option runtime must be an absolute path to Node or Bun` | It isn't a text that starts with `/`. `~` isn't expanded here. | Write the path in full. |
 

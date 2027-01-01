@@ -12,13 +12,14 @@ optional.
 | Option        | Default                  | Meaning                                                                                                                                                             |
 | ------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `key`         | `false`                  | The key that opens and closes the launcher, such as `"cmd+k"`. `false` [binds no key](#another-key-or-none).                                                        |
+| `last_key`    | `false`                  | The key that goes back to the [last session](#a-key-for-the-last-session), such as `"cmd+l"`. `false` binds no key.                                                 |
 | `bounds`      | `{ 0.1, 0.1, 0.8, 0.8 }` | The position and [size of the launcher's pane](#size-of-the-pane), as `{ x, y, width, height }`.                                                                    |
 | `runtime`     | none                     | The absolute path of the Node or Bun that runs the launcher. Write it out in full: `~` isn't expanded. Without this option, the launcher [looks for one](#runtime). |
 | `definitions` | none                     | Your layouts and projects. See [Definitions](#definitions). Without them, you can only [switch to running sessions](#only-running-sessions).                        |
 
 An unknown option or a value of the wrong kind is an error, which Amber shows as the plugin's
-status. The launcher then has no action and no key until you correct the option and reload the
-configuration. The plugin doesn't check whether Rex can bind the `key`, and whether the program in
+status. The plugin then has no actions and no keys until you correct the option and reload the
+configuration. It doesn't check whether Rex can bind `key` and `last_key`, and whether the program in
 `runtime` works is only checked when you open the launcher. Mistakes in `definitions`
 [behave differently](#checking-definitions).
 
@@ -154,9 +155,9 @@ presets.code.tabs[1].layout: split must be rows or columns
 projects[2].id: duplicate project ID web
 ```
 
-Amber shows the message as the plugin's error. Your key and the entry in the command palette still
-exist, but they only report the same message until you've fixed the definitions and reloaded the
-configuration.
+Amber shows the message as the plugin's error. The launcher's key and its entry in the command palette
+still exist, but they only report the same message until you've fixed the definitions and reloaded the
+configuration. Going to the last session still works.
 
 The messages and what to do about them are in
 [Troubleshooting](troubleshooting.md#definitions-and-options).
@@ -319,6 +320,22 @@ Your key can still do something else in two cases:
 To bind no key, leave `key` out or set it to `false`. Then open the launcher from Rex's command
 palette: search for SE/SESSION/IST.
 
+### A key for the last session
+
+`last_key` switches to the session that you used before this one, without opening the launcher. Press
+it again to go back. It takes the same keys as `key`, but not the same one:
+
+```lua
+opts = { key = "cmd+k", last_key = "cmd+l" },
+```
+
+Of the other sessions that are still running, it goes to the one that last
+[counted as used](screens-and-keys.md#when-a-session-counts-as-used). So it goes back after a switch
+with the launcher or with this key, but **it doesn't know where you were before a switch in Rex's
+sidebar**.
+
+Without a key, search Rex's command palette for SE/SESSION/IST: Go to Last Session.
+
 ## Runtime
 
 The launcher runs on Node 24 or later, or on a Bun that is compatible with Node 24 or later. It uses
@@ -374,14 +391,14 @@ directory.
 The launcher reads these from its pane's environment, which comes from Rex's server, not from your
 shell. An `export` in your shell's startup files, such as `~/.zshrc`, usually doesn't reach it.
 
-| Variable               | Meaning                                                                                                                                                                                                                                                                  |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `SESESSIONIST_RUNTIME` | The Node or Bun to use, as an absolute path or a command name. As with the `runtime` option, there is no fallback. If both are set, the launcher uses the option.                                                                                                        |
-| `SESESSIONIST_PATH`    | The directories to search for external tools, in place of the [usual ones](#how-external-tools-are-found).                                                                                                                                                               |
-| `XDG_STATE_HOME`       | Where the [history file](files-and-limits.md#history-file) goes: `rex/sesessionist/` in this directory. If it isn't set or isn't an absolute path, `~/.local/state` is used.                                                                                             |
-| `TMPDIR`               | Where most [temporary files](files-and-limits.md#files) go, as an absolute path. If it isn't set, `/tmp` is used. If it's a relative path in the environment of Rex's server, the launcher doesn't open.                                                                 |
-| `HOME`                 | What `~` means in the launcher, and where the default history location is. In the definitions, `~` and `${HOME}` use the `HOME` of Rex's server instead. Rex gives panes your account's home directory, so the two differ if the server was started with another `HOME`. |
-| `SHELL`                | Only for the Startup command: the first choice for [the shell it runs](startup-command.md#which-shell-it-runs).                                                                                                                                                          |
+| Variable               | Meaning                                                                                                                                                                                                                                                                                                                                                                                        |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SESESSIONIST_RUNTIME` | The Node or Bun to use, as an absolute path or a command name. As with the `runtime` option, there is no fallback. If both are set, the launcher uses the option.                                                                                                                                                                                                                              |
+| `SESESSIONIST_PATH`    | The directories to search for external tools, in place of the [usual ones](#how-external-tools-are-found).                                                                                                                                                                                                                                                                                     |
+| `XDG_STATE_HOME`       | Where the [history](files-and-limits.md#history-file) and the [order of the sessions](files-and-limits.md#order-of-the-sessions) go: `rex/sesessionist/` in this directory. If it isn't set or isn't an absolute path, `~/.local/state` is used.                                                                                                                                               |
+| `TMPDIR`               | Where most [temporary files](files-and-limits.md#files) go, as an absolute path. If it isn't set, `/tmp` is used. If it's a relative path in the environment of Rex's server, the launcher doesn't open.                                                                                                                                                                                       |
+| `HOME`                 | What `~` means in the launcher, and where the default history location is. In the definitions, `~` and `${HOME}` use the `HOME` of Rex's server instead. So does the key for the last session, to find the [order of the sessions](files-and-limits.md#order-of-the-sessions). Rex gives panes your account's home directory, so the two differ if the server was started with another `HOME`. |
+| `SHELL`                | Only for the Startup command: the first choice for [the shell it runs](startup-command.md#which-shell-it-runs).                                                                                                                                                                                                                                                                                |
 
 ### How external tools are found
 

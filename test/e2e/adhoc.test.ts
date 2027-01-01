@@ -40,10 +40,10 @@ function launcher(t: Parameters<typeof createFixture>[0]) {
       fs.writeFileSync(fx.path("zoxide-list"), directories.map((path) => `${path}\n`).join(""))
       zoxide(`/bin/cat '${fx.path("zoxide-list")}'`)
     },
-    /** It asked Rex for the sessions and for the old focus only, and saved nothing. */
+    /** It asked Rex for the sessions and for the old focus only, and saved nothing but that it was opened. */
     assertOnlyDismissed() {
       assert.deepEqual(fx.calls().map((call) => call.args), [LIST, FOCUS])
-      assert.deepEqual(fs.readdirSync(fx.path("state")), [])
+      assert.deepEqual(fs.readdirSync(fx.path("state/rex/sesessionist")), ["recent-sessions"])
     },
   }
 }

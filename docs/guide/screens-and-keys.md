@@ -43,8 +43,9 @@ own](startup-command.md#when-it-closes-its-session).
 
 Home and the history search a row's name (for a project, its ID) and its full path, including the
 part that's shown as `~`. They put the best matches first: the whole name, then a part of the
-name, then scattered letters of the name, then the path. The [folder
-screen](new-sessions.md#folder) searches in its own way. The other lists keep their order.
+name, then scattered letters of the name, then the path. Rows that match equally well keep the order
+that they have without a filter. The [folder screen](new-sessions.md#folder) searches in its own way.
+The other lists keep their order.
 
 What matched is marked, in the row or, for a path, in the details. A name that's too long for its
 row is cut at the right, even if the match is in the hidden part.
@@ -62,7 +63,8 @@ to home. A project or an earlier launch was chosen as a whole, so its steps can'
 
 Without a filter, home lists, in this order:
 
-1. **Running**: the running sessions, by name, without the one that you're in
+1. **Running**: the running sessions, [most recently used first](#when-a-session-counts-as-used),
+   without the one that you're in
 2. **Projects**: your [projects](configuration.md#projects)
 3. **Layouts**: your [layouts](configuration.md#layouts), by name
 4. **Recent**: launches of a layout in a folder that you chose, most recently used first
@@ -124,6 +126,20 @@ The history and the screens with steps are divided in the same way. The picture 
 there are too few rows for it. The launcher works down to 20
 columns and 10 rows.
 
+### When a session counts as used
+
+A session counts as used when you:
+
+- open the launcher in it, even if you then close the launcher
+- switch to it or leave it with the launcher, also by starting a new session
+- switch to it or leave it with the [key for the last session](configuration.md#a-key-for-the-last-session)
+
+**Other ways to switch don't count,** such as Rex's sidebar, because Rex doesn't tell plugins about
+them. If you go from A to B and on to C in the sidebar, and open the launcher in C, B stays where it
+was in the list.
+
+Sessions that haven't been used in any of these ways are at the end, by name.
+
 ### Rows that home hides
 
 - A project or recent launch is hidden while a session under **Running** that the launcher started
@@ -149,8 +165,8 @@ hoc launch, which is a layout in a folder that you chose, and why home hides it,
 | Ctrl-R | Refresh, as on home |
 | Esc | Go back to home, as you left it |
 
-Ctrl-D and Ctrl-X don't touch running sessions, or what the launcher knows about their folders and
-layouts. Where the history is kept is in [Files and limits](files-and-limits.md#history-file).
+Ctrl-D and Ctrl-X don't touch running sessions, their order on home, or what the launcher knows about
+their folders and layouts. Where the history is kept is in [Files and limits](files-and-limits.md#history-file).
 
 ## Waiting, messages and confirmations
 

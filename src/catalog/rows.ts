@@ -71,6 +71,8 @@ export interface CatalogInput {
   definitions: Definitions
   sessions: RunningSession[]
   hostSessionId: string
+  /** The IDs of the sessions that were used last, the last one first (src/state/recent.ts). */
+  recent: string[]
   state: StateDoc
   home: string
   fs: FsProbe
@@ -88,8 +90,8 @@ const UNAVAILABLE = "○"
 
 /**
  * Home and Edit MRU with no query, from one pass over the file system, so that both show the same snapshot. Home has the
- * running sessions, projects, presets, then ad hoc launches by recency; Edit MRU every entry by recency, with the
- * reason if home hides it.
+ * running sessions by recency, projects, presets, then ad hoc launches by recency; Edit MRU every entry by recency, with
+ * the reason if home hides it.
  */
 export function catalogRows(input: CatalogInput): { home: Row[]; history: Row[] } {
   const { definitions, state, fs } = input
@@ -133,11 +135,15 @@ export function catalogRows(input: CatalogInput): { home: Row[]; history: Row[] 
   return { home, history }
 }
 
-function runningRows(input: CatalogInput, associations: Map<string, Association>): Row[] {
-  return input.sessions
-    .filter(({ session_id }) => session_id !== input.hostSessionId)
-    .map(({ session_id, label }): Row => {
-      const name = sanitize(label) || "—"
+/** The last used first. Those that were never recorded follow, by name. */
+function runningRows({ sessions, hostSessionId, recent }: CatalogInput, associations: Map<string, Association>): Row[] {
+  const places = new Map(recent.map((id, place) => [id, place]))
+  const place = (id: string) => places.get(id) ?? recent.length
+  return sessions
+    .filter(({ session_id }) => session_id !== hostSessionId)
+    .map(({ session_id, label }) => ({ session_id, name: sanitize(label) || "—" }))
+    .sort((a, b) => place(a.session_id) - place(b.session_id) || compareCodePoints(foldCase(a.name), foldCase(b.name)))
+    .map(({ session_id, name }): Row => {
       const row: Row = {
         key: `running:${session_id}`, category: "running", glyph: GLYPHS.running, name,
         id: sanitize(session_id), selection: { kind: "running", session_id },
@@ -153,7 +159,6 @@ function runningRows(input: CatalogInput, associations: Map<string, Association>
       }
       return row
     })
-    .sort((a, b) => compareCodePoints(foldCase(a.name), foldCase(b.name)))
 }
 
 function projectOrder({ projects, project_order }: Definitions): string[] {

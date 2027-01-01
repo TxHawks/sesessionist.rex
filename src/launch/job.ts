@@ -5,12 +5,13 @@
 // does that with the result (flow.ts), and a launcher that's gone sends nothing more.
 //
 // If a job throws, waitJob rejects with a JobLostError and the outcome counts as unknown.
-import { classifyCreateReply, createArgs } from "../rex/create.ts"
+import { classifyCreateReply, createArgs, handoffStatus } from "../rex/create.ts"
 import type { CreateReply, SessionCreateRequest } from "../rex/create.ts"
 import { runRex } from "../rex/client.ts"
 import type { RexEnv, RexResult } from "../rex/client.ts"
 import { saveOp } from "../state/document.ts"
 import type { SaveResult } from "../state/document.ts"
+import { recordRecent } from "../state/recent.ts"
 import type { Origin } from "../types.ts"
 
 /** Create the session. If Rex returns its ID, record the launch before anything else happens to it. */
@@ -29,6 +30,9 @@ export interface HandoffPayload {
   kind: "handoff"
   rex: RexEnv
   args: string[]
+  /** A switch: record these sessions as used once it's accepted, the last used first. */
+  used?: string[]
+  state: { path: string }
 }
 
 /** A created session, with what saving its history had to say. */
@@ -37,7 +41,13 @@ export type CreateResult = Created | Exclude<CreateReply, { kind: "created" }>
 
 export async function runLaunchJob(payload: unknown): Promise<CreateResult | RexResult> {
   const job = payload as CreatePayload | HandoffPayload
-  return job.kind === "create" ? create(job) : runRex(job.rex, job.args)
+  return job.kind === "create" ? create(job) : handOff(job)
+}
+
+async function handOff({ rex, args, used, state }: HandoffPayload): Promise<RexResult> {
+  const reply = await runRex(rex, args)
+  if (used !== undefined && handoffStatus(reply) === "accepted") recordRecent(state.path, used)
+  return reply
 }
 
 async function create({ rex, request, origin, presetId, root, state }: CreatePayload): Promise<CreateResult> {

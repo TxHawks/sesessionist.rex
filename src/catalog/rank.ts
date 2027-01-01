@@ -14,7 +14,7 @@ const GROUPS: readonly Category[] = ["running", "project", "preset", "adhoc"]
  * Order: rows whose name alone matches come first, by whole-name equality, then
  * literal, then fuzzy matches. In a tier, `grouped` (home) keeps the category order.
  * A literal match at a word start beats an interior one. Ties, and the rows matched
- * through their path or glyph, keep the given order (recency in Edit MRU).
+ * through their path or glyph, keep the given order (recency, but for home's projects and presets).
  */
 export function rankRows(rows: Row[], query: string, opts: { grouped: boolean }): Row[] {
   if (query === "") return rows.slice()

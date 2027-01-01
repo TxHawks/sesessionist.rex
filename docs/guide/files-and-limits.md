@@ -10,7 +10,7 @@ checkout that wasn't finished, and what the launcher can't do. For an error mess
 
 | Path | What it's for |
 |---|---|
-| `${XDG_STATE_HOME:-~/.local/state}/rex/sesessionist/` | The [history file](#history-file), and copies of damaged ones. To delete it, see [below](#start-with-an-empty-history) |
+| `${XDG_STATE_HOME:-~/.local/state}/rex/sesessionist/` | The [history file](#history-file) and copies of damaged ones, and the [order of the sessions](#order-of-the-sessions). To delete them, see [below](#start-with-an-empty-history) |
 | `$TMPDIR/rex-sesessionist-UID/` | Requests to Rex. **They continue after you close the launcher.** A leftover can contain session names, paths and pane labels |
 | `$TMPDIR/rex-sesessionist-panes-UID/` | Which pane is the launcher's, so that its key closes only that one. The records are empty directories, and some stay behind |
 | `/tmp/rex-sesessionist-UID/` | The lock that keeps launches on one Rex server from creating sessions at the same moment. A lock left by a crash is taken over |
@@ -86,6 +86,19 @@ To remove those too, close every launcher and wait until
 
 A launcher that was killed while saving can leave a file `mru.json.tmp-*`. Nothing reads it, so you
 can delete it then, too.
+
+## Order of the sessions
+
+`recent-sessions`, beside the history file, has the IDs of the last 100 sessions that
+[counted as used](screens-and-keys.md#when-a-session-counts-as-used), one per line, the last one first.
+It has no names, folders or times. Clearing the history leaves it alone.
+
+If it can't be read, running sessions are listed by name, and the key for the last session has nowhere
+to go. If it can't be saved, the order stays as it was. Neither is reported. Two saves at the same
+moment aren't merged: the last one wins.
+
+You can delete the file at any time, as well as any `recent-sessions.tmp-*` once
+[nothing is running](#deleting-temporary-files). The order then starts again from names.
 
 ## Leftover checkouts
 

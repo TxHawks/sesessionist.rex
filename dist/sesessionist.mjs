@@ -7746,7 +7746,7 @@ var GLYPHS = {
 };
 var UNAVAILABLE = "○";
 function catalogRows(input) {
-  const { definitions, state, fs: fs4 } = input;
+  const { definitions, state, fs: fs5 } = input;
   const associations = /* @__PURE__ */ new Map();
   for (const { session_id } of input.sessions) {
     if (session_id !== input.hostSessionId && Object.hasOwn(state.sessions, session_id)) {
@@ -7754,7 +7754,7 @@ function catalogRows(input) {
     }
   }
   const runningRoots = new Set([...associations.values()].map(({ root }) => root));
-  const collides = (row, source) => runningRoots.has(source) && !(row.unavailable === void 0 && (fs4.isWorktreeSource?.(source) ?? false));
+  const collides = (row, source) => runningRoots.has(source) && !(row.unavailable === void 0 && (fs5.isWorktreeSource?.(source) ?? false));
   const home = runningRows(input, associations);
   const projects = /* @__PURE__ */ new Map();
   const projectRoots = /* @__PURE__ */ new Set();
@@ -7780,9 +7780,10 @@ function catalogRows(input) {
   }
   return { home, history };
 }
-function runningRows(input, associations) {
-  return input.sessions.filter(({ session_id }) => session_id !== input.hostSessionId).map(({ session_id, label }) => {
-    const name = sanitize(label) || "—";
+function runningRows({ sessions, hostSessionId, recent }, associations) {
+  const places = new Map(recent.map((id, place2) => [id, place2]));
+  const place = (id) => places.get(id) ?? recent.length;
+  return sessions.filter(({ session_id }) => session_id !== hostSessionId).map(({ session_id, label }) => ({ session_id, name: sanitize(label) || "—" })).sort((a, b) => place(a.session_id) - place(b.session_id) || compareCodePoints(foldCase(a.name), foldCase(b.name))).map(({ session_id, name }) => {
     const row = {
       key: `running:${session_id}`,
       category: "running",
@@ -7801,7 +7802,7 @@ function runningRows(input, associations) {
       if (origin.kind === "adhoc" && origin.source_dir !== root) row.worktree = { source: origin.source_dir, root };
     }
     return row;
-  }).sort((a, b) => compareCodePoints(foldCase(a.name), foldCase(b.name)));
+  });
 }
 function projectOrder2({ projects, project_order }) {
   return project_order ?? sortedBy(Object.keys(projects), (id) => id);
@@ -7809,10 +7810,10 @@ function projectOrder2({ projects, project_order }) {
 function sortedBy(ids, label) {
   return ids.sort((a, b) => compareCodePoints(foldCase(label(a)), foldCase(label(b))) || compareCodePoints(a, b));
 }
-function projectRow(id, { definitions, home, fs: fs4 }) {
+function projectRow(id, { definitions, home, fs: fs5 }) {
   const project2 = definitions.projects[id];
   const preset2 = findPreset(definitions, project2.preset);
-  const found = fs4.projectRoot(project2, preset2);
+  const found = fs5.projectRoot(project2, preset2);
   const root = found.ok ? found.path : attemptedRoot(project2, preset2, home);
   const row = launchRow({
     key: `project:${id}`,
@@ -7832,7 +7833,7 @@ function attemptedRoot({ root }, preset2, home) {
   const base = preset2.base_dir ?? home;
   return base.endsWith("/") ? base + root : `${base}/${root}`;
 }
-function presetRows({ definitions, fs: fs4 }) {
+function presetRows({ definitions, fs: fs5 }) {
   const { presets } = definitions;
   return sortedBy(Object.keys(presets), (id) => presets[id].label ?? id).map((id) => {
     const preset2 = presets[id];
@@ -7848,12 +7849,12 @@ function presetRows({ definitions, fs: fs4 }) {
     };
     if (preset2.base_dir !== void 0) {
       row.path = sanitize(preset2.base_dir);
-      if (!fs4.presetBaseUsable(preset2)) row.mark = true;
+      if (!fs5.presetBaseUsable(preset2)) row.mark = true;
     }
     return row;
   });
 }
-function adhocRow(origin, { definitions, fs: fs4 }) {
+function adhocRow(origin, { definitions, fs: fs5 }) {
   const { preset_id, source_dir, base_name } = origin;
   return launchRow({
     key: `adhoc:${JSON.stringify([preset_id, source_dir, base_name])}`,
@@ -7862,11 +7863,11 @@ function adhocRow(origin, { definitions, fs: fs4 }) {
     source: source_dir,
     presetId: preset_id,
     selection: { kind: "adhoc", origin },
-    reason: findPreset(definitions, preset_id) ? changedSource(source_dir, fs4) : `Missing layout: ${preset_id}`
+    reason: findPreset(definitions, preset_id) ? changedSource(source_dir, fs5) : `Missing layout: ${preset_id}`
   });
 }
-function changedSource(source, fs4) {
-  const found = fs4.sourceUsable(source);
+function changedSource(source, fs5) {
+  const found = fs5.sourceUsable(source);
   if (!found.ok) return found.reason;
   return found.path === source ? void 0 : `Selected directory changed: ${source}`;
 }
@@ -9352,6 +9353,36 @@ async function gitChecked(args, opts = {}) {
   return result;
 }
 
+// src/state/recent.ts
+import { randomBytes as randomBytes2 } from "node:crypto";
+import fs4 from "node:fs";
+import { dirname as dirname4, join as join7 } from "node:path";
+var CAPACITY2 = 100;
+var fileFor = (statePath) => join7(dirname4(statePath), "recent-sessions");
+function readRecent(statePath) {
+  try {
+    return fs4.readFileSync(fileFor(statePath), "utf8").split("\n").filter((id) => id !== "");
+  } catch {
+    return [];
+  }
+}
+function recordRecent(statePath, used) {
+  const ids = [.../* @__PURE__ */ new Set([...used, ...readRecent(statePath)])].slice(0, CAPACITY2);
+  const file = fileFor(statePath);
+  const temp = `${file}.tmp-${randomBytes2(6).toString("hex")}`;
+  try {
+    fs4.mkdirSync(dirname4(file), { recursive: true });
+    try {
+      fs4.writeFileSync(temp, `${ids.join("\n")}
+`, { flag: "wx" });
+      fs4.renameSync(temp, file);
+    } finally {
+      fs4.rmSync(temp, { force: true });
+    }
+  } catch {
+  }
+}
+
 // src/ui/draw.ts
 function mix(from, to, amount) {
   const channel2 = (shift) => {
@@ -10157,7 +10188,7 @@ function createConfirm(question, choices) {
 // src/worktrees/discover.ts
 import { isUtf8 } from "node:buffer";
 import { accessSync as accessSync2, constants as constants5, lstatSync as lstatSync4, readFileSync as readFileSync2, readlinkSync as readlinkSync3, statSync as statSync4 } from "node:fs";
-import { basename as basename4, dirname as dirname4, isAbsolute as isAbsolute4, join as join7 } from "node:path";
+import { basename as basename4, dirname as dirname5, isAbsolute as isAbsolute4, join as join8 } from "node:path";
 var ON_BRANCH = "branch ";
 var LOCAL_TIMEOUT_MS = 1e4;
 var CONCURRENT_CHECKS = 8;
@@ -10240,13 +10271,13 @@ function isWithin2(path, parent) {
 }
 function ancestry(path) {
   const parents = [path];
-  while (parents.at(-1) !== dirname4(parents.at(-1))) parents.push(dirname4(parents.at(-1)));
+  while (parents.at(-1) !== dirname5(parents.at(-1))) parents.push(dirname5(parents.at(-1)));
   return parents;
 }
 function isMount(path) {
   try {
     const here = lstatSync4(path);
-    const parent = lstatSync4(dirname4(path));
+    const parent = lstatSync4(dirname5(path));
     return here.dev !== parent.dev || here.ino === parent.ino;
   } catch {
     return false;
@@ -10270,11 +10301,11 @@ function because(message2, error) {
 }
 async function bareCommonDir(source, signal) {
   unchangedDirectory2(source);
-  const dotGit = join7(source, ".git");
+  const dotGit = join8(source, ".git");
   let gitDir;
   if (lexists(dotGit)) {
     gitDir = dotGit;
-  } else if (lexists(join7(source, "HEAD"))) {
+  } else if (lexists(join8(source, "HEAD"))) {
     try {
       await query(["rev-parse", "--resolve-git-dir", source], signal);
     } catch (error) {
@@ -10310,11 +10341,11 @@ async function bareCommonDir(source, signal) {
 async function worktreeSource(source, signal) {
   const bare = await bareCommonDir(source, signal);
   if (bare !== null) return { source, common: bare, relative: "." };
-  if (!ancestry(source).some((parent) => lexists(join7(parent, ".git")))) return null;
+  if (!ancestry(source).some((parent) => lexists(join8(parent, ".git")))) return null;
   try {
     const admin = onePath(await query(["-C", source, "rev-parse", "--absolute-git-dir"], signal));
     const common = onePath(await query(["-C", source, "rev-parse", "--path-format=absolute", "--git-common-dir"], signal));
-    if (dirname4(admin) !== join7(common, "worktrees")) return null;
+    if (dirname5(admin) !== join8(common, "worktrees")) return null;
     const bareAnswer = await query(["--git-dir=" + common, "rev-parse", "--is-bare-repository"], signal);
     if (bareAnswer.toString("utf8") !== "true\n") return null;
     const owner = onePath(await query(["-C", source, "rev-parse", "--show-toplevel"], signal));
@@ -10328,8 +10359,8 @@ async function worktreeSource(source, signal) {
 }
 async function checkoutContainer(context, signal) {
   const container = context.selectedCheckout ? context.common : context.source;
-  const parent = dirname4(context.common);
-  if (container === context.common && lexists(join7(parent, ".git")) && await bareCommonDir(parent, signal) === context.common) return parent;
+  const parent = dirname5(context.common);
+  if (container === context.common && lexists(join8(parent, ".git")) && await bareCommonDir(parent, signal) === context.common) return parent;
   return container;
 }
 var FLAGS = /* @__PURE__ */ new Set(["bare", "detached", "locked"]);
@@ -10404,7 +10435,7 @@ function recordState(record) {
 function registeredPath(admin) {
   let target;
   try {
-    target = readFileSync2(join7(admin, "gitdir"), "utf8").replace(/\n$/, "");
+    target = readFileSync2(join8(admin, "gitdir"), "utf8").replace(/\n$/, "");
   } catch {
     return null;
   }
@@ -10423,8 +10454,8 @@ async function checkoutReason(record, common, path, duplicate, signal) {
   if (!accessible(path)) return "Not accessible.";
   let admin;
   try {
-    admin = onePath(await query(["rev-parse", "--resolve-git-dir", join7(path, ".git")], signal));
-    if (dirname4(admin) !== join7(common, "worktrees") || onePath(await query([
+    admin = onePath(await query(["rev-parse", "--resolve-git-dir", join8(path, ".git")], signal));
+    if (dirname5(admin) !== join8(common, "worktrees") || onePath(await query([
       "--git-dir=" + admin,
       "rev-parse",
       "--path-format=absolute",
@@ -10480,7 +10511,7 @@ async function registeredCheckouts(common, signal) {
 }
 function destination(checkout2, relative, selected = false) {
   const at = (target, rest) => ({ path: checkout2.path, checkout: checkout2, relative, target, selected, usable: "identity" in rest, ...rest });
-  const wanted = join7(checkout2.path, relative);
+  const wanted = join8(checkout2.path, relative);
   if (checkout2.reason !== void 0) return at(wanted, { reason: checkout2.reason });
   try {
     const target = existingDirectory2(wanted);
@@ -10599,13 +10630,13 @@ var HomeWorktreeSources = class {
 };
 function homeProbe(source) {
   for (const parent of ancestry(source)) {
-    if (lexists(join7(parent, ".git"))) return parent;
-    if (lexists(join7(parent, "HEAD")) || isMount(parent)) break;
+    if (lexists(join8(parent, ".git"))) return parent;
+    if (lexists(join8(parent, "HEAD")) || isMount(parent)) break;
   }
   return source;
 }
 async function homeContext(probe) {
-  const marker = join7(probe, ".git");
+  const marker = join8(probe, ".git");
   if (statSync4(marker, { throwIfNoEntry: false })?.isFile()) {
     try {
       return await homeLinkContext(probe, marker);
@@ -10633,8 +10664,8 @@ async function homeLinkContext(probe, marker) {
   if (!records[0].has("bare")) return null;
   const main2 = recordPath(records[0]);
   if (main2 === admin.replace(/\/\.git$/, "")) return { source: probe, common: admin, relative: "." };
-  const common = dirname4(dirname4(admin));
-  if (dirname4(admin) === join7(common, "worktrees") && main2 === common.replace(/\/\.git$/, "") && registeredPath(admin) === probe && records.slice(1).some((record) => recordPath(record) === probe)) {
+  const common = dirname5(dirname5(admin));
+  if (dirname5(admin) === join8(common, "worktrees") && main2 === common.replace(/\/\.git$/, "") && registeredPath(admin) === probe && records.slice(1).some((record) => recordPath(record) === probe)) {
     return { source: probe, common, selectedCheckout: probe, relative: "." };
   }
   throw new Malformed("gitfile does not match its registration");
@@ -11566,7 +11597,7 @@ function createNameField(app, { draft, text: text2 }) {
 }
 
 // src/ui/folders.ts
-import { basename as basename6, dirname as dirname5, join as join8 } from "node:path";
+import { basename as basename6, dirname as dirname6, join as join9 } from "node:path";
 
 // src/ui/folder-preview.ts
 var README_LINES2 = 5;
@@ -11667,7 +11698,7 @@ var joined = (parts) => parts.flatMap((part, index) => index > 0 ? [{ text: " ·
 
 // src/ui/folders.ts
 var isNew = (item) => "state" in item;
-var pathOf = (item) => isNew(item) ? join8(item.folder, item.name) : item.path;
+var pathOf = (item) => isNew(item) ? join9(item.folder, item.name) : item.path;
 var isSame = (a, b) => pathOf(a) === pathOf(b);
 var dim = (text2) => ({ text: text2, tone: "dim" });
 var PLACE_ICONS = { home: "", base: ICONS.folder, often: "" };
@@ -11740,10 +11771,10 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
   const isMade = (path) => clone2?.made?.has(path) === true;
   const isThere2 = (found) => isNamed(found) || isMade(found.path);
   const isOwn = (folder) => isMade(folder) || hasName(folder) && isRepository(folder);
-  const isRepository = (folder) => finder.git(folder) !== void 0 || isDirectory2(join8(folder, "objects")) && isTaken(join8(folder, "HEAD"));
+  const isRepository = (folder) => finder.git(folder) !== void 0 || isDirectory2(join9(folder, "objects")) && isTaken(join9(folder, "HEAD"));
   function goesTo(item) {
     const path = item ? pathOf(item) : state.folder;
-    return clone2 && !(item && isNew(item)) && !isUsed(item) ? join8(path, clone2.name) : path;
+    return clone2 && !(item && isNew(item)) && !isUsed(item) ? join9(path, clone2.name) : path;
   }
   const isUsed = (item) => item ? !isNew(item) && isThere2(item) : list2().own;
   function highlighted() {
@@ -11779,13 +11810,13 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
     change({ ...spot, cursor: Math.max(0, cursor - (text2.length - spot.text.length)), chosen: void 0, left: void 0 });
   }
   function go(folder, left) {
-    travel = state.text !== "" ? 0 : left !== void 0 ? -1 : dirname5(folder) === state.folder ? 1 : 0;
+    travel = state.text !== "" ? 0 : left !== void 0 ? -1 : dirname6(folder) === state.folder ? 1 : 0;
     change({ folder, text: "", cursor: 0, chosen: void 0, left });
     if (left !== void 0) select(find(list2().rows, left));
   }
   function out(levels = 1) {
     let [folder, left] = [state.folder, state.folder];
-    for (; levels > 0; levels--) [folder, left] = [dirname5(folder), folder];
+    for (; levels > 0; levels--) [folder, left] = [dirname6(folder), folder];
     if (folder !== left) go(folder, left);
   }
   function toPlace(by) {
@@ -11884,8 +11915,8 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
     if (item && !isNew(item) && item.path === to.folder && item.shown.toLowerCase().startsWith(typed)) {
       return [{ text: item.shown.slice(typed.length), tone: "faint" }];
     }
-    const path = join8(to.folder, to.text);
-    if (path === join8(state.folder, state.text)) return [];
+    const path = join9(to.folder, to.text);
+    if (path === join9(state.folder, state.text)) return [];
     return [{ text: "  ⇥ ", tone: "faint" }, { text: finder.show(path), tone: "place", path: true }];
   }
   function note() {
@@ -12038,7 +12069,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
   }
   function drawSiblings(pen, area) {
     const { folder } = state;
-    siblings ??= folder === "/" ? [] : childrenOf(dirname5(folder), ({ path }) => path === folder);
+    siblings ??= folder === "/" ? [] : childrenOf(dirname6(folder), ({ path }) => path === folder);
     const here = find(siblings, folder);
     const scrolled = siblingRows.draw(pen, area, {
       rows: siblings,
@@ -12247,7 +12278,7 @@ async function enterName(app, draft, sourceDir, presetId) {
 // src/git/branches.ts
 import { isUtf8 as isUtf82 } from "node:buffer";
 import { lstatSync as lstatSync5 } from "node:fs";
-import { basename as basename8, join as join9 } from "node:path";
+import { basename as basename8, join as join10 } from "node:path";
 
 // src/worktrees/choices.ts
 import { basename as basename7 } from "node:path";
@@ -12482,7 +12513,7 @@ function unusedChild(container, common, child) {
   if (folded2 === ".git" || container === common && (GIT_CHILDREN.has(folded2) || folded2.endsWith(".lock") || folded2.startsWith("sharedindex."))) {
     throw new ChildNameConflict(`Directory name reserved for Git: ${child}`);
   }
-  const path = join9(container, child);
+  const path = join10(container, child);
   try {
     lstatSync5(path);
   } catch (error) {
@@ -12534,7 +12565,7 @@ async function branchRows(opts) {
       notes.push("Local branch");
     }
     const checkout2 = byBranch.get(name);
-    const path = checkout2 && !(localOnly && several.has(name)) ? checkout2.path : join9(container, checkoutName(name));
+    const path = checkout2 && !(localOnly && several.has(name)) ? checkout2.path : join10(container, checkoutName(name));
     let existing;
     let unavailable = "";
     if (localOnly && several.has(name)) {
@@ -12570,7 +12601,7 @@ async function branchRows(opts) {
       tip: tip.oid,
       date: tip.date,
       subject: tip.subject ?? "",
-      target: join9(path, relative),
+      target: join10(path, relative),
       trackingNote: remoteOnly && originMapping(name, specs) !== ORIGIN + name ? TRACKING_NOTE : "",
       sessionName: display(finalSessionName(opts.baseName, basename8(path)).trim())
     };
@@ -12713,7 +12744,7 @@ async function isAt(common, ref, commit) {
 }
 
 // src/ui/branches.ts
-import { basename as basename11, join as join13 } from "node:path";
+import { basename as basename11, join as join14 } from "node:path";
 
 // src/clone/repository.ts
 import { spawnSync as spawnSync2 } from "node:child_process";
@@ -12736,7 +12767,7 @@ import {
 } from "node:fs";
 import { rm } from "node:fs/promises";
 import { constants as constants6 } from "node:os";
-import { basename as basename9, dirname as dirname6, join as join10 } from "node:path";
+import { basename as basename9, dirname as dirname7, join as join11 } from "node:path";
 var ORIGIN_FETCH = "+refs/heads/*:refs/remotes/origin/*";
 var ORIGIN_TIMEOUT_MS = 1e4;
 var GITHUB = /^(?:https:\/\/github\.com(?::443)?\/|ssh:\/\/git@github\.com(?::22)?\/|git@github\.com:)/i;
@@ -12824,7 +12855,7 @@ async function originIdentity(gitDir, signal) {
 async function verifiedBare(source, identity, signal) {
   checkedIdentity(identity);
   const common = await bareCommonDir(source, signal);
-  const checkout2 = join10(source, ".git");
+  const checkout2 = join11(source, ".git");
   if (common === null && !lexists2(checkout2)) {
     throw new Refusal(`Destination is occupied and is not a bare repository: ${displayPath(source)}`);
   }
@@ -12844,11 +12875,11 @@ async function inspectDestination(identity, destination2, home, signal) {
   const parent = path.slice(0, Math.max(cut2, 0)) || "/";
   const leaf = path.slice(cut2 + 1);
   let ancestor = parent;
-  while (!lexists2(ancestor)) ancestor = dirname6(ancestor);
+  while (!lexists2(ancestor)) ancestor = dirname7(ancestor);
   if (!isDirectory4(ancestor)) {
     throw new Refusal(`Destination parent is not a directory: ${displayPath(ancestor)}`);
   }
-  const source = leaf === "." || leaf === ".." ? realPath2(path) : join10(realPath2(parent), leaf);
+  const source = leaf === "." || leaf === ".." ? realPath2(path) : join11(realPath2(parent), leaf);
   const found = step(source, () => entry(source));
   if (!found) return { source, action: "clone" };
   if (!found.isDirectory()) {
@@ -12876,7 +12907,7 @@ var HeldDirectory2 = class _HeldDirectory {
   }
   /** Hold the directory that is the entry name of this one. */
   child(name) {
-    return new _HeldDirectory(this.at(name), join10(this.shown, name), this.pinned);
+    return new _HeldDirectory(this.at(name), join11(this.shown, name), this.pinned);
   }
   /** Its identity, as `stat -f %d:%i` prints it. */
   get id() {
@@ -12921,7 +12952,7 @@ var HeldDirectory2 = class _HeldDirectory {
   at(name = ".") {
     if (this.pinned) return `${this.#self}/${name}`;
     if (!this.inPlace) throw new Refusal(`Selected directory changed: ${displayPath(this.shown)}`);
-    return join10(this.path, name);
+    return join11(this.path, name);
   }
   /** Options that run Git in the directory itself. By its name, Git refuses to run once that is another directory's. */
   get inside() {
@@ -12961,7 +12992,7 @@ function notMoved(reason) {
 }
 function renameExclusive({ stage, name, parent, leaf, perl }) {
   if (process.platform !== "darwin") return false;
-  const destination2 = join10(parent.shown, leaf);
+  const destination2 = join11(parent.shown, leaf);
   const renamed = spawnSync2(
     perl,
     ["-e", RENAME_EXCL, "--", stage.at(), stage.id, name, parent.at(), parent.id, leaf],
@@ -12978,7 +13009,7 @@ function renameExclusive({ stage, name, parent, leaf, perl }) {
 function publish2(move) {
   if (renameExclusive(move)) return;
   const { stage, name, parent, leaf } = move;
-  const destination2 = join10(parent.shown, leaf);
+  const destination2 = join11(parent.shown, leaf);
   const [from, to] = [stage.at(name), parent.at(leaf)];
   try {
     mkdirSync3(to, { mode: 448 });
@@ -13030,14 +13061,14 @@ function createStage(parent) {
     return stage;
   } catch (error) {
     stage?.close();
-    const path = join10(parent.location, name);
+    const path = join11(parent.location, name);
     const reason = error instanceof Refusal ? error.message : explain(error, path);
     throw new Refusal(`Couldn't verify the new temporary directory. ${reason}` + (lexists2(created) ? `
 It was left at ${displayPath(path)}` : ""));
   }
 }
 async function withoutHooks(container, ssh, list2) {
-  const bare = join10(container.shown, ".bare");
+  const bare = join11(container.shown, ".bare");
   const directories = [".bare", ".bare/objects", ".bare/refs"];
   const files = {
     ".bare/HEAD": "ref: refs/heads/main\n",
@@ -13087,7 +13118,7 @@ async function fill2(container, stage, identity, started, signal) {
     if (!(error instanceof Refusal)) throw error;
     throw new Refusal(`Couldn't clone ${identity} from github.com: ${error.message}`);
   }
-  step(join10(container.shown, ".git"), () => writeFileSync2(container.at(".git"), "gitdir: ./.bare\n", { flag: "wx" }));
+  step(join11(container.shown, ".git"), () => writeFileSync2(container.at(".git"), "gitdir: ./.bare\n", { flag: "wx" }));
   const configuring = gitChecked(
     ["--git-dir=.bare", "config", "--local", "--replace-all", "remote.origin.fetch", ORIGIN_FETCH],
     { ...container.inside, signal }
@@ -13096,7 +13127,7 @@ async function fill2(container, stage, identity, started, signal) {
   await configuring;
 }
 async function cloneThrough(stage, parent, leaf, identity, perl, signal) {
-  const destination2 = join10(parent.shown, leaf);
+  const destination2 = join11(parent.shown, leaf);
   const discardOnExit = () => {
     if (stage.deleted) return;
     try {
@@ -13125,7 +13156,7 @@ ${leftBehind(stage, error)}`);
   };
   let container;
   try {
-    container = step(join10(stage.shown, "container"), () => {
+    container = step(join11(stage.shown, "container"), () => {
       mkdirSync3(stage.at("container"), { mode: 448 });
       return stage.child("container");
     });
@@ -13153,7 +13184,7 @@ async function prepareClone(identity, source, signal, { perl = PERL, pinnable = 
   if (found.source !== source || found.action !== "clone") {
     throw new Refusal("Destination changed; inspect it again before continuing.");
   }
-  const directory = dirname6(source);
+  const directory = dirname7(source);
   const parent = step(directory, () => {
     mkdirSync3(directory, { recursive: true });
     return new HeldDirectory2(directory, directory, pinnable);
@@ -13173,12 +13204,12 @@ async function prepareClone(identity, source, signal, { perl = PERL, pinnable = 
 
 // src/git/origin.ts
 import { mkdtempSync as mkdtempSync2, readFileSync as readFileSync3, readdirSync as readdirSync3, rmSync as rmSync3, writeFileSync as writeFileSync3 } from "node:fs";
-import { basename as basename10, join as join12 } from "node:path";
+import { basename as basename10, join as join13 } from "node:path";
 
 // src/git/worktree-create.ts
 import { spawnSync as spawnSync3 } from "node:child_process";
 import { closeSync as closeSync4, constants as constants7, fstatSync as fstatSync4, lstatSync as lstatSync7, mkdirSync as mkdirSync4, openSync as openSync4, rmdirSync as rmdirSync3, statSync as statSync6 } from "node:fs";
-import { join as join11 } from "node:path";
+import { join as join12 } from "node:path";
 var Reservation = class {
   path;
   #fd;
@@ -13227,7 +13258,7 @@ var Reservation = class {
   get isCheckout() {
     const { handle } = this;
     try {
-      return (handle !== void 0 || this.inPlace) && lstatSync7(join11(handle ?? this.path, ".git"), { throwIfNoEntry: false }) !== void 0;
+      return (handle !== void 0 || this.inPlace) && lstatSync7(join12(handle ?? this.path, ".git"), { throwIfNoEntry: false }) !== void 0;
     } catch {
       return false;
     }
@@ -13438,7 +13469,7 @@ async function listClonedBranches(source, identity, opts) {
 function fetchedCommits(gitDir, name, source) {
   const label = Buffer.from(`branch '${name}' of `).toString("latin1");
   const commits = [];
-  for (const line of readFileSync3(join12(gitDir, "FETCH_HEAD"), "latin1").split("\n")) {
+  for (const line of readFileSync3(join13(gitDir, "FETCH_HEAD"), "latin1").split("\n")) {
     const [, commit, description] = /^([0-9a-f]+)\t[^\t]*\t(.*)$/s.exec(line) ?? [];
     if (commit === void 0 || !description.startsWith(label)) continue;
     if (source === void 0 || description.slice(label.length) === source) commits.push(commit);
@@ -13453,7 +13484,7 @@ async function fetchedFromOrigin(common, name, commit, signal) {
   const source = await originFetchLabel(common, signal);
   let checkouts = [];
   try {
-    checkouts = readdirSync3(join12(common, "worktrees")).map((entry2) => join12(common, "worktrees", entry2));
+    checkouts = readdirSync3(join13(common, "worktrees")).map((entry2) => join13(common, "worktrees", entry2));
   } catch {
   }
   return [common, ...checkouts].some((gitDir) => {
@@ -13487,9 +13518,9 @@ async function freshOriginTip(common, name, timeoutMs, signal) {
     const advertised = await gitChecked(["-C", common, "--git-dir=" + common, "ls-remote", "--refs", "origin", ref], contact);
     if (!advertised.stdout.split("\n").some((line) => line.slice(line.indexOf("	") + 1) === ref)) return null;
     const { TMPDIR } = process.env;
-    scratch2 = mkdtempSync2(join12(TMPDIR?.startsWith("/") ? TMPDIR : "/tmp", "rex-sesessionist-fetch-"));
-    writeFileSync3(join12(scratch2, "commondir"), common + "\n");
-    writeFileSync3(join12(scratch2, "HEAD"), "ref: refs/heads/unborn\n");
+    scratch2 = mkdtempSync2(join13(TMPDIR?.startsWith("/") ? TMPDIR : "/tmp", "rex-sesessionist-fetch-"));
+    writeFileSync3(join13(scratch2, "commondir"), common + "\n");
+    writeFileSync3(join13(scratch2, "HEAD"), "ref: refs/heads/unborn\n");
     const gitDir = "--git-dir=" + scratch2;
     const options = await noHooks("--git-dir=" + common, { signal });
     await gitChecked([...options, "-C", common, gitDir, ...FETCH, "origin", ref], contact);
@@ -13538,7 +13569,7 @@ async function previewNamedBranch(source, name, opts) {
   if (name.includes("\0") || (await gitChecked([gitDir, "check-ref-format", "--branch", name], { signal })).stdout !== name + "\n") {
     throw new Refusal("Enter a literal branch name.");
   }
-  const branch = { name, path: join12(container, checkoutName(name)) };
+  const branch = { name, path: join13(container, checkoutName(name)) };
   const local = async (detail) => ({ kind: "new", proposal: { ...branch, ...await localStart(repository, signal), detail, trackingNote: "", track: false } });
   const tracking = (commit2, basis, trackingNote) => ({ kind: "new", proposal: { ...branch, commit: commit2, basis, detail: "Create local tracking branch.", trackingNote, track: true } });
   const remotes = (await gitChecked([gitDir, "remote"], { signal })).stdout.split("\n");
@@ -13783,7 +13814,7 @@ function aboutRow(view, row) {
     enter: enter()
   };
 }
-var targetOf = ({ listing: { container, relative } }, child) => join13(`${container}/${child}`, relative);
+var targetOf = ({ listing: { container, relative } }, child) => join14(`${container}/${child}`, relative);
 function aboutName(view, repository, name = "") {
   const next2 = { label: "Commit", ink: [{ text: "looked up next", tone: "faint" }] };
   if (name === "") {
@@ -14022,7 +14053,7 @@ async function createWorktree(app, draft) {
 }
 
 // src/app/hooks/clone.ts
-import { basename as basename13, dirname as dirname7 } from "node:path";
+import { basename as basename13, dirname as dirname8 } from "node:path";
 
 // src/ui/clone-form.ts
 import { basename as basename12 } from "node:path";
@@ -14364,7 +14395,7 @@ async function startClone(app, presetId) {
     const request = await app.show(form);
     if (request === void 0) return "back";
     const { identity, destination: destination2 } = request.address;
-    if (place?.identity !== identity) place = { identity, state: { folder: dirname7(destination2), text: "" }, made: /* @__PURE__ */ new Set() };
+    if (place?.identity !== identity) place = { identity, state: { folder: dirname8(destination2), text: "" }, made: /* @__PURE__ */ new Set() };
     const to = await chooseFolder2(app, request, place);
     const field2 = FIELDS.find((id) => id === to);
     if (field2 !== void 0) form.focus(field2);
@@ -14424,7 +14455,7 @@ import {
   unlinkSync as unlinkSync3,
   writeFileSync as writeFileSync4
 } from "node:fs";
-import { dirname as dirname8, join as join14 } from "node:path";
+import { dirname as dirname9, join as join15 } from "node:path";
 import { setTimeout as sleep2 } from "node:timers/promises";
 var POLL_MS = 25;
 var PAYLOAD = "payload.json";
@@ -14478,7 +14509,7 @@ var HeldDirectory3 = class {
   }
   /** The path to use for a file in this directory, right now. Throws a LostDirectory if there's none. */
   at(name) {
-    if (this.#isAt(this.#handle)) return join14(this.#handle, name);
+    if (this.#isAt(this.#handle)) return join15(this.#handle, name);
     throw new LostDirectory(`The job directory was removed or replaced: ${this.path}`);
   }
   /** The text of a file in this directory, or undefined if there's none. */
@@ -14531,7 +14562,7 @@ function startJob(kind, payload, opts) {
   const text2 = encode(payload);
   const unsafe = preparePrivateDirectory(opts.dir, "job");
   if (unsafe !== void 0) throw new Error(unsafe);
-  const directory = new HeldDirectory3(mkdtempSync3(join14(opts.dir, "job-")));
+  const directory = new HeldDirectory3(mkdtempSync3(join15(opts.dir, "job-")));
   let made = false;
   let stderr;
   try {
@@ -14539,7 +14570,7 @@ function startJob(kind, payload, opts) {
     made = true;
     writeFileSync4(directory.at(PAYLOAD), text2, { flag: "wx", mode: 384 });
     stderr = openSync5(directory.at(STDERR), "ax", 384);
-    const child = spawn4(file, [...args, "job", kind, join14(directory.path, PAYLOAD)], {
+    const child = spawn4(file, [...args, "job", kind, join15(directory.path, PAYLOAD)], {
       detached: true,
       stdio: ["ignore", "ignore", stderr],
       env: { ...process.env, [DIRECTORY_ID]: directory.id }
@@ -14550,7 +14581,7 @@ function startJob(kind, payload, opts) {
     const job = { directory, made };
     child.once("exit", (code2, signal) => job.ended = signal ? `signal ${signal}` : `exit ${code2}`);
     child.unref();
-    const resultPath = join14(directory.path, RESULT);
+    const resultPath = join15(directory.path, RESULT);
     jobs.set(resultPath, job);
     return { resultPath, pid: child.pid };
   } catch (error) {
@@ -14566,13 +14597,13 @@ ${left}`);
 function openJob(payloadPath) {
   const expected = process.env[DIRECTORY_ID];
   delete process.env[DIRECTORY_ID];
-  const directory = new HeldDirectory3(dirname8(payloadPath));
+  const directory = new HeldDirectory3(dirname9(payloadPath));
   try {
     if (expected !== void 0 && expected !== directory.id) {
       throw new Error(`The job directory was replaced before the job began, so nothing was requested: ${directory.path}`);
     }
     const payload = JSON.parse(readFileSync4(directory.at(PAYLOAD), "utf8"));
-    const resultPath = join14(directory.path, RESULT);
+    const resultPath = join15(directory.path, RESULT);
     jobs.set(resultPath, { directory, made: expected !== void 0 });
     return { payload, resultPath };
   } catch (error) {
@@ -14593,7 +14624,7 @@ function writeJobResult(resultPath, value) {
   }
 }
 async function waitJob(resultPath, signal, onLeftover) {
-  const job = jobs.get(resultPath) ?? { directory: new HeldDirectory3(dirname8(resultPath)), made: false };
+  const job = jobs.get(resultPath) ?? { directory: new HeldDirectory3(dirname9(resultPath)), made: false };
   const { directory, made } = job;
   try {
     while (true) {
@@ -14767,14 +14798,14 @@ function decide(step2, status) {
 // src/startup/receipt.ts
 import { mkdtempSync as mkdtempSync4, rmSync as rmSync4 } from "node:fs";
 import { connect, createServer } from "node:net";
-import { join as join15 } from "node:path";
+import { join as join16 } from "node:path";
 var MAX_SOCKET_PATH = 103;
 var MAX_LINE = 4096;
 var SEND_TIMEOUT_MS = 2e3;
 var FENCE = "fence\n";
 async function createReceiptListener(dir) {
-  const privateDir = mkdtempSync4(join15(dir, "sesessionist."));
-  const path = join15(privateDir, "handoff");
+  const privateDir = mkdtempSync4(join16(dir, "sesessionist."));
+  const path = join16(privateDir, "handoff");
   const receipts = [];
   const open = /* @__PURE__ */ new Set();
   const waiting = /* @__PURE__ */ new Set();
@@ -14883,7 +14914,7 @@ function parseReceipt(line) {
 // src/switch/flow.ts
 var SWITCH_GUIDANCE = "Check that Remote Control is on in Rex Settings → General. Press Esc to close, then reopen the launcher and select the running session.";
 async function switchToRunning(app, { sessionId, verify }) {
-  const { rex, state } = app.context;
+  const { rex, state, hostSession } = app.context;
   const origin = app.snapshot.associations[sessionId]?.origin;
   const checked = await app.wait({
     hint: `Checking running session ${sessionId}.`,
@@ -14900,7 +14931,7 @@ async function switchToRunning(app, { sessionId, verify }) {
   });
   if (checked.dismissed) return app.dismiss();
   if (decide("lookup", checked.value.status) !== "proceed") return app.fail(checked.value.lines);
-  const payload = { rex, sessionId, state, ...origin !== void 0 && { origin } };
+  const payload = { rex, sessionId, hostSession, state, ...origin !== void 0 && { origin } };
   const answer = await app.wait({
     hint: `Waiting for app switch to ${sessionId}.`,
     task: (signal) => requestSwitch(app, payload, signal)
@@ -15176,7 +15207,7 @@ async function handOff(app, { draft: { presetId, origin }, root, session, leftov
   if (block === void 0) return app.fail([`${created}; no first pane ID returned for focus.`, ...warning]);
   app.releaseFocus();
   await handOffStep(app, { step: "focus", args: focusArgs(id, block), id, created, warning });
-  await handOffStep(app, { step: "switch", args: switchArgs(id), id, created, warning });
+  await handOffStep(app, { step: "switch", args: switchArgs(id), used: [id, app.context.hostSession], id, created, warning });
   if (warning.length > saidBefore) retain = true;
   return completeHandoff(app, id, retain ? [...warning, `Focus and app-switch requests accepted for ${id} at ${at}.`] : []);
 }
@@ -15184,12 +15215,12 @@ var STEPS2 = {
   focus: { waiting: "Waiting for first-pane focus.", failed: "couldn't focus its first pane." },
   switch: { waiting: "Waiting for app switch.", failed: "couldn't switch to it." }
 };
-async function handOffStep(app, { step: step2, args, id, created, warning }) {
+async function handOffStep(app, { step: step2, args, used, id, created, warning }) {
   const failure = `${created}; ${STEPS2[step2].failed}`;
   for (; ; ) {
     const reply = await app.wait({
       hint: [`${created}.`, STEPS2[step2].waiting, ...warning, RETRY_BLOCKED],
-      task: (signal) => sendHandoff(app.context, args, signal, warning)
+      task: (signal) => sendHandoff(app.context, { args, used }, signal, warning)
     });
     const { status, diagnostic } = reply.dismissed ? { status: "dismissed" } : { status: handoffStatus(reply.value), diagnostic: reply.value.stderr };
     switch (decide(step2, status)) {
@@ -15210,9 +15241,9 @@ async function handOffStep(app, { step: step2, args, id, created, warning }) {
     await requireRunning(app, id, failure, warning);
   }
 }
-async function sendHandoff({ rex, jobs: jobs2 }, args, signal, leftovers) {
+async function sendHandoff({ rex, state, jobs: jobs2 }, request, signal, leftovers) {
   try {
-    const payload = { kind: "handoff", rex, args };
+    const payload = { kind: "handoff", rex, state, args: request.args, ...request.used !== void 0 && { used: request.used } };
     const { resultPath } = startJob("launch", payload, jobs2);
     return await waitJob(resultPath, signal, (warning) => void leftovers.push(warning));
   } catch (error) {
@@ -15387,6 +15418,7 @@ function createController(context, options = {}) {
     }
   }
   async function mainLoop() {
+    recordRecent(context.state.path, [context.hostSession]);
     refresh();
     let list2 = home;
     for (; ; ) {
@@ -15455,9 +15487,10 @@ function stateWarning({ status, path }) {
   }
   return status === "unreadable" ? [UNREADABLE, displayPath(path)] : [];
 }
-async function loadCatalog(definitions, running, state, { home, hostSession }) {
+async function loadCatalog(definitions, running, state, { home, hostSession, state: { path } }) {
+  const recent = readRecent(path);
   const roots = /* @__PURE__ */ new Map();
-  const fs4 = {
+  const fs5 = {
     projectRoot(project2, preset2) {
       const found = projectRoot(project2, preset2, home);
       if (found.ok) roots.set(project2, found.path);
@@ -15470,9 +15503,10 @@ async function loadCatalog(definitions, running, state, { home, hostSession }) {
     definitions,
     sessions: running,
     hostSessionId: hostSession,
+    recent,
     state: state.doc,
     home,
-    fs: { ...fs4, isWorktreeSource }
+    fs: { ...fs5, isWorktreeSource }
   });
   const asked = /* @__PURE__ */ new Set();
   const first = build((root) => {
@@ -15509,7 +15543,12 @@ function markUnavailable(row, reason) {
 // src/launch/job.ts
 async function runLaunchJob(payload) {
   const job = payload;
-  return job.kind === "create" ? create3(job) : runRex(job.rex, job.args);
+  return job.kind === "create" ? create3(job) : handOff2(job);
+}
+async function handOff2({ rex, args, used, state }) {
+  const reply = await runRex(rex, args);
+  if (used !== void 0 && handoffStatus(reply) === "accepted") recordRecent(state.path, used);
+  return reply;
 }
 async function create3({ rex, request, origin, presetId, root, state }) {
   const reply = classifyCreateReply(await runRex(rex, createArgs(request)), { name: request.label, root });
@@ -15521,7 +15560,7 @@ async function create3({ rex, request, origin, presetId, root, state }) {
 
 // src/switch/job.ts
 async function runSwitchJob(payload) {
-  const { rex, sessionId, origin, state } = payload;
+  const { rex, sessionId, hostSession, origin, state } = payload;
   const reply = await runRex(rex, switchArgs(sessionId));
   const status = handoffStatus(reply);
   if (status !== "accepted") {
@@ -15529,6 +15568,7 @@ async function runSwitchJob(payload) {
     return { status, error: `${reply.stderr.trim()}
 rex ${ended}; the switch was not retried.`.trim() };
   }
+  recordRecent(state.path, [sessionId, hostSession]);
   if (origin === void 0) return { status };
   const { ok, doc: _, ...said } = saveOp(state.path, { op: "switch", session_id: sessionId, origin });
   return { status: ok ? "accepted" : "history-unsaved", ...said };

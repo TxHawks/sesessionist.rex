@@ -7,10 +7,12 @@
 --   local stub = require("rex_stub").new({ tmpdir = "/scratch" })
 --   rex = stub.rex
 --   stub:load(fn)            run fn as configuration loading; returns ok, error
---   stub:run(ctx, args)      run the registered action; returns ok, result/error
+--   stub:run(ctx, args, name)  run an action, by default the launcher's;
+--                            returns ok, result/error
 --
 -- State a test may read or change: instance, listeners, sessions, clients,
--- faults, and the recordings actions, binds, calls, execs, layers.
+-- faults, and the recordings actions, binds, calls, execs, layers, and
+-- performed: what the app was asked to do by actions that didn't fail.
 local Stub = {}
 Stub.__index = Stub
 
@@ -93,8 +95,9 @@ function M.new(options)
 		clients = {},
 		faults = {},
 		loading = false,
-		action = nil,
-		actions = {}, binds = {}, calls = {}, execs = {}, layers = {},
+		registered = {}, -- by name
+		queued = nil, -- while an action runs
+		actions = {}, binds = {}, calls = {}, execs = {}, layers = {}, performed = {},
 	}, Stub)
 	stub.rex = stub:api()
 	return stub
@@ -116,7 +119,7 @@ end
 
 function Stub:api()
 	local stub = self
-	local api = { json = {}, session = {}, layout = {} }
+	local api = { json = {}, session = {}, layout = {}, client = {} }
 
 	function api.json.encode(value)
 		if stub.faults["json.encode"] then return nil, stub.faults["json.encode"] end
@@ -128,7 +131,7 @@ function Stub:api()
 		assert(type(action.name) == "string" and action.name:match("^[a-z0-9_]+$"), "bad action name")
 		assert(type(action.title) == "string" and type(action.run) == "function", "bad action")
 		stub.actions[#stub.actions + 1] = action
-		stub.action = action
+		stub.registered[action.name] = action
 	end
 
 	function api.bind(key, name)
@@ -152,6 +155,11 @@ function Stub:api()
 		if method == "server.status" then
 			return { instance_id = stub.instance, listeners = M.copy(stub.listeners) }
 		end
+		if method == "session.list" then
+			local sessions = {}
+			for id in pairs(stub.sessions) do sessions[#sessions + 1] = { session_id = id, label = "any" } end
+			return { sessions = sessions }
+		end
 		if method == "client.list" then
 			assert(stub.sessions[args.session_id], "client.list needs a live session")
 			assert(#args.kinds == 1 and args.kinds[1] == "app", "client.list must ask for apps")
@@ -164,6 +172,12 @@ function Stub:api()
 			return {}
 		end
 		error("unexpected method " .. method)
+	end
+
+	function api.client.queue(name, args)
+		assert(stub.queued, "rex.client.queue works only in actions")
+		if stub.faults["client.queue"] then error(stub.faults["client.queue"], 0) end
+		stub.queued[#stub.queued + 1] = { name = name, args = M.copy(args) }
 	end
 
 	function api.session.list_blocks(args)
@@ -195,8 +209,12 @@ function Stub:load(fn)
 	return ok, reason
 end
 
-function Stub:run(ctx, args)
-	return pcall(assert(self.action, "no action registered").run, ctx, args)
+function Stub:run(ctx, args, name)
+	self.queued = {}
+	local ok, result = pcall(assert(self.registered[name or "sesessionist"], "no such action").run, ctx, args)
+	for _, asked in ipairs(ok and self.queued or {}) do self.performed[#self.performed + 1] = asked end
+	self.queued = nil
+	return ok, result
 end
 
 return M

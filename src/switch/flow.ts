@@ -16,7 +16,7 @@ export const SWITCH_GUIDANCE = "Check that Remote Control is on in Rex Settings 
 
 /** The contract is in src/app/hooks/switch.ts. */
 export async function switchToRunning(app: AppApi, { sessionId, verify }: SwitchRequest): Promise<never> {
-  const { rex, state } = app.context
+  const { rex, state, hostSession } = app.context
   const origin = app.snapshot.associations[sessionId]?.origin
 
   const checked = await app.wait({
@@ -35,7 +35,7 @@ export async function switchToRunning(app: AppApi, { sessionId, verify }: Switch
   if (checked.dismissed) return app.dismiss()
   if (decide("lookup", checked.value.status) !== "proceed") return app.fail(checked.value.lines)
 
-  const payload: SwitchPayload = { rex, sessionId, state, ...(origin !== undefined && { origin }) }
+  const payload: SwitchPayload = { rex, sessionId, hostSession, state, ...(origin !== undefined && { origin }) }
   const answer = await app.wait({
     hint: `Waiting for app switch to ${sessionId}.`,
     task: (signal) => requestSwitch(app, payload, signal),

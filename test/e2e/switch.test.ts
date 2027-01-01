@@ -83,6 +83,23 @@ test("identical labels switch by ID, and only the chosen session's own origin is
   assert.deepEqual(fx.sessions(), sessions)
 })
 
+test("home lists the session that was switched to last first, whatever the sessions are called", async (t) => {
+  const fx = createFixture(t)
+  const { choose } = launcher(fx)
+  for (const [query, id] of [["beta", BETA], ["/src/topic-worktree", KNOWN_TWIN]] as const) {
+    const app = await choose(query, id)
+    app.press("enter")
+    assert.equal(await app.waitExit(), 0)
+  }
+  const app = await choose("", KNOWN_TWIN)
+  for (const id of [BETA, TWIN]) {
+    app.press("down")
+    await app.waitFor(id)
+  }
+  app.press("esc")
+  await app.waitExit()
+})
+
 test("a session that ended since is reported, and nothing takes its place", async (t) => {
   const fx = createFixture(t)
   const { choose, bytes, requests } = launcher(fx)
