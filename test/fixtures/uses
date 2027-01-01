@@ -1,0 +1,7 @@
+session:0000aaaa
+session:0000dddd
+session:0000eeee
+4102531200	session:0000aaaa
+4102448400	session:0000dddd	{"origin":{"kind":"project","project_id":"atlas"},"root":"/Users/me/code/atlas/fix"}
+4102444800	session:0000aaaa	{"preset_id":"dev"}
+4102444800	session:0000aaaa	{"origin":{"kind":"adhoc","preset_id":"dev","source_dir":"/Users/me/Café","base_name":"The \"notes\", 100%"},"root":"/Users/me/Café"}
