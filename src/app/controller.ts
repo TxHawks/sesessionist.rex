@@ -13,7 +13,7 @@ import { displayPath, projectRoot, unchangedDirectory } from "../launch/paths.ts
 import { listSessions, runRex } from "../rex/client.ts"
 import { readState, saveOp } from "../state/document.ts"
 import type { StateOp } from "../state/document.ts"
-import { readRecent, recordRecent } from "../state/recent.ts"
+import { readUses, recordArrivals } from "../state/uses.ts"
 import type { Definitions, Project, RunningSession, StateRead } from "../types.ts"
 import { confirmClear, createHistory } from "../ui/history.ts"
 import { createHome } from "../ui/home.ts"
@@ -200,7 +200,7 @@ export function createController(context: AppContext, options: ControllerOptions
   }
 
   async function mainLoop(): Promise<never> {
-    recordRecent(context.state.path, [context.hostSession]) // even if the user doesn't switch from it
+    recordArrivals(context.state.path, Date.now() / 1000, context.hostSession) // makes the record, if there's none
     refresh()
     let list = home
     for (;;) {
@@ -280,7 +280,7 @@ function stateWarning({ status, path }: StateRead): string[] {
  */
 async function loadCatalog(definitions: Definitions, running: RunningSession[], state: StateRead,
                            { home, hostSession, state: { path } }: AppContext): Promise<{ home: Row[]; history: Row[] }> {
-  const recent = readRecent(path)
+  const { order: recent } = readUses(path)
   const roots = new Map<Project, string>() // each usable project's
   const fs: FsProbe = {
     projectRoot(project, preset) {

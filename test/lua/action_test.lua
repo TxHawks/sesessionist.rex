@@ -1,10 +1,10 @@
 -- The Lua actions (lua/sesessionist/init.lua): the launcher, with its ownership
--- records (libexec/ownership), and the last session, with the order that the
--- launcher keeps too (test/unit/recent.test.ts) and the record of uses that
--- replaces it (test/unit/uses.test.ts). Against test/lua/rex_stub.lua: fixture
--- evidence, not native Rex. The ownership helper runs for real, in a scratch
--- TMPDIR, and the order and the record are real files in a scratch
--- XDG_STATE_HOME.
+-- records (libexec/ownership), and the last session, with the record of uses that
+-- the launcher keeps too (test/unit/uses.test.ts), and with the order of earlier
+-- versions until the launcher has made that record. Against
+-- test/lua/rex_stub.lua: fixture evidence, not native Rex. The ownership helper
+-- runs for real, in a scratch TMPDIR, and the order and the record are real files
+-- in a scratch XDG_STATE_HOME.
 local rex_stub = require("rex_stub")
 
 local TITLE = "SE/SESSION/IST"
@@ -599,29 +599,22 @@ local function go_to(session) return { { name = "session.select", args = { sessi
 
 local NOWHERE = "No other recently used session is running"
 
-test("the last session is the last used other one that runs, and the same key goes back", function()
+test("before there's a record, the key goes back and forth by recent-sessions, and changes no file", function()
 	local _, jump, recent, dir = with_recent("session:ended", SESSION, OTHER, "session:older")
-	equal(jump(SESSION), go_to(OTHER))
-	equal(recent(), OTHER .. " " .. SESSION .. " session:ended session:older")
-	equal(jump(OTHER), go_to(SESSION))
-	equal(recent(), SESSION .. " " .. OTHER .. " session:ended session:older")
-	equal(output_of("ls " .. rex_stub.quote(dir)), "recent-sessions", "files left behind")
+	for _ = 1, 2 do
+		equal(jump(SESSION), go_to(OTHER))
+		equal(jump(OTHER), go_to(SESSION))
+	end
+	equal(recent(), "session:ended " .. SESSION .. " " .. OTHER .. " session:older")
+	equal(output_of("ls " .. rex_stub.quote(dir)), "recent-sessions", "files")
 end)
 
-test("a session that was never recorded goes to the last one, too, and can be gone back to", function()
-	local stub, jump, recent = with_recent(OTHER)
-	stub.sessions["session:new"] = {}
-	equal(jump("session:new"), go_to(OTHER))
-	equal(recent(), OTHER .. " session:new")
-	equal(jump(OTHER), go_to("session:new"))
-end)
-
-test("with nowhere to go, the last session says so and changes nothing", function()
-	local _, jump, recent = with_recent(SESSION, "session:ended")
+test("with nowhere to go, the last session says so", function()
+	local _, jump = with_recent(SESSION, "session:ended")
 	equal(jump(SESSION), NOWHERE)
-	equal(recent(), SESSION .. " session:ended")
-	_, jump = with_recent()
-	equal(jump(SESSION), NOWHERE, "without a file")
+	local _, jump_without, _, dir = with_recent()
+	equal(jump_without(SESSION), NOWHERE, "without a file")
+	equal(output_of("ls " .. rex_stub.quote(dir)), "", "files")
 end)
 
 test("the order is in the home directory unless XDG_STATE_HOME is absolute", function()
@@ -634,32 +627,6 @@ test("the order is in the home directory unless XDG_STATE_HOME is absolute", fun
 		equal(jump(SESSION), go_to(OTHER))
 	end
 	environment.HOME = nil
-end)
-
-test("an order that can't be saved doesn't keep the last session from being shown", function()
-	local _, jump, recent, dir = with_recent(OTHER)
-	shell("chmod 500 " .. rex_stub.quote(dir))
-	equal(jump(SESSION), go_to(OTHER))
-	equal(recent(), OTHER)
-	shell("chmod 700 " .. rex_stub.quote(dir))
-end)
-
-test("the order doesn't grow for ever", function()
-	local ids = {}
-	for i = 1, 100 do ids[i] = "session:" .. i end
-	ids[100] = OTHER
-	local _, jump, recent = with_recent(unpack(ids))
-	equal(jump(SESSION), go_to(OTHER))
-	equal(recent(), OTHER .. " " .. SESSION .. " " .. table.concat(ids, " ", 1, 98))
-end)
-
-test("when Rex can't list the sessions or has no app to ask, nothing is recorded", function()
-	local stub, jump, recent = with_recent(OTHER)
-	stub.faults = { ["session.list"] = "denied" }
-	equal(jump(SESSION), "Couldn't list the running sessions: denied")
-	stub.faults = { ["client.queue"] = "no client" }
-	equal(jump(SESSION), "no client")
-	equal(recent(), OTHER)
 end)
 
 -- The last session, with the record of uses --------------------------------------

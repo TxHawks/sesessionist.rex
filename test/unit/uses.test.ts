@@ -1,6 +1,7 @@
 // The record of uses (src/state/uses.ts), in real temporary directories: reading it, recording arrivals, and making it from
 // what earlier versions saved. The Lua action that shares the file is in test/lua/action_test.lua, and both check the same
-// example, test/fixtures/uses. The launcher still goes by the order in recent.test.ts.
+// example, test/fixtures/uses. What the order does to home is in catalog-rows.test.ts, and what's recorded when in
+// app-controller.test.ts, switch-job.test.ts and launch-flow.test.ts.
 import assert from "node:assert/strict"
 import fs, { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
@@ -46,27 +47,42 @@ test("the example is read as what it says", (t) => {
 
 test("recording the arrivals of the example writes its text", (t) => {
   const { path, text, names } = scratch(t, { uses: "session:0000eeee\n" })
-  recordArrivals(path, NOTES, [{ sessionId: "session:0000aaaa", launch: notes, presetId: "dev" }])
-  recordArrivals(path, FIX, [{ sessionId: "session:0000dddd", launch: fix }])
-  recordArrivals(path, LAST, [{ sessionId: "session:0000aaaa" }])
+  recordArrivals(path, NOTES, "session:0000eeee", { sessionId: "session:0000aaaa", launch: notes, presetId: "dev" })
+  recordArrivals(path, FIX, "session:0000aaaa", { sessionId: "session:0000dddd", launch: fix })
+  recordArrivals(path, LAST, "session:0000dddd", { sessionId: "session:0000aaaa" })
   assert.equal(text(), EXAMPLE)
   assert.deepEqual(names(), ["uses"])
 })
 
-test("of two arrivals at once, the first one given is the last", (t) => {
+test("being in a session that isn't the last arrival is one, recorded before the next", (t) => {
   const { path } = scratch(t, { uses: "session:a\nsession:b\n" })
-  recordArrivals(path, 1000, [{ sessionId: "session:b" }, { sessionId: "session:c" }])
+  recordArrivals(path, 1000, "session:c", { sessionId: "session:b" })
+  recordArrivals(path, 1001, "session:a")
   assert.deepEqual(readUses(path), {
-    order: ["session:b", "session:c", "session:a"],
-    uses: [{ time: 1000, sessionId: "session:b" }, { time: 1000, sessionId: "session:c" }],
+    order: ["session:a", "session:b", "session:c"],
+    uses: [{ time: 1001, sessionId: "session:a" }, { time: 1000, sessionId: "session:b" }, { time: 1000, sessionId: "session:c" }],
   })
+})
+
+test("being in the last arrival changes nothing", (t) => {
+  const { path, text } = scratch(t, { uses: "session:a\nsession:b\n1000\tsession:a\n" })
+  recordArrivals(path, 2_000_000_000, "session:a")
+  assert.equal(text(), "session:a\nsession:b\n1000\tsession:a\n")
+})
+
+test("the launch of the session that the user was in comes from the history", (t) => {
+  const { path } = scratch(t, { "mru.json": history({ "session:a": { ...fix, preset_id: "base" } }), uses: "session:b\n" })
+  recordArrivals(path, 1000, "session:a", { sessionId: "session:b" })
+  assert.deepEqual(readUses(path).uses, [{ time: 1000, sessionId: "session:b" }, { time: 1000, sessionId: "session:a", launch: fix }])
 })
 
 test("every use is saved, however soon after the last one, and the order keeps the last hundred sessions", (t) => {
   const ids = Array.from({ length: 100 }, (_, n) => `session:${n}`)
   const { path } = scratch(t, { uses: `${ids.join("\n")}\n` })
-  for (const time of [1000, 1001, 1001]) recordArrivals(path, time, [{ sessionId: "session:5" }])
-  recordArrivals(path, 1002, [{ sessionId: "session:new" }])
+  recordArrivals(path, 1000, "session:0", { sessionId: "session:5" })
+  recordArrivals(path, 1001, "session:5", { sessionId: "session:0" })
+  recordArrivals(path, 1001, "session:0", { sessionId: "session:5" })
+  recordArrivals(path, 1002, "session:5", { sessionId: "session:new" })
   const { order, uses } = readUses(path)
   assert.deepEqual(order, ["session:new", "session:5", ...ids.filter((id) => id !== "session:5").slice(0, 98)])
   assert.deepEqual(uses.map(({ time }) => time), [1002, 1001, 1001, 1000])
@@ -79,8 +95,8 @@ test("uses older than 90 days are dropped by recording, not by reading", (t) => 
   const { path, text } = scratch(t, { uses: `session:a\n${kept}${old}` })
   assert.deepEqual(readUses(path).uses.map(({ time }) => time), [now - 89 * DAY, now - 91 * DAY])
   assert.equal(text(), `session:a\n${kept}${old}`)
-  recordArrivals(path, now, [{ sessionId: "session:a" }])
-  assert.equal(text(), `session:a\n${now}\tsession:a\n${kept}`)
+  recordArrivals(path, now, "session:b")
+  assert.equal(text(), `session:b\nsession:a\n${now}\tsession:b\n${kept}`)
 })
 
 test("a use that says something unknown doesn't count, but is carried over", (t) => {
@@ -88,15 +104,15 @@ test("a use that says something unknown doesn't count, but is carried over", (t)
     '{"preset_id":5}', '{"later":1}', "null", "{"].map((json) => `1000\tsession:a\t${json}\n`).join("")
   const { path, text } = scratch(t, { uses: `session:a\n${unknown}not a time\tsession:a\n` })
   assert.deepEqual(readUses(path), { order: ["session:a"], uses: [] })
-  recordArrivals(path, 1001, [{ sessionId: "session:a" }])
-  assert.equal(text(), `session:a\n1001\tsession:a\n${unknown}`)
+  recordArrivals(path, 1001, "session:b")
+  assert.equal(text(), `session:b\nsession:a\n1001\tsession:b\n${unknown}`)
 })
 
 test("a record that can't be read has nothing, and recording leaves it as it is", (t) => {
   const { path, at, text, names } = scratch(t, { uses: EXAMPLE })
   chmodSync(at("uses"), 0o000)
   assert.deepEqual(readUses(path), { order: [], uses: [] })
-  recordArrivals(path, LAST, [{ sessionId: "session:a" }])
+  recordArrivals(path, LAST, "session:a")
   chmodSync(at("uses"), 0o600)
   assert.equal(text(), EXAMPLE)
   assert.deepEqual(names(), ["uses"])
@@ -105,11 +121,11 @@ test("a record that can't be read has nothing, and recording leaves it as it is"
 test("a record that can't be saved stays as it was, without an error or a file left behind", (t) => {
   const { path, at, text, names } = scratch(t, { uses: EXAMPLE })
   const rename = t.mock.method(fs, "renameSync", () => { throw new Error("EIO: i/o error") })
-  recordArrivals(path, LAST, [{ sessionId: "session:a" }])
+  recordArrivals(path, LAST, "session:a")
   assert.equal(rename.mock.callCount(), 1)
   rename.mock.restore()
   chmodSync(dirname(at("uses")), 0o500)
-  recordArrivals(path, LAST, [{ sessionId: "session:a" }])
+  recordArrivals(path, LAST, "session:a")
   chmodSync(dirname(at("uses")), 0o700)
   assert.equal(text(), EXAMPLE)
   assert.deepEqual(names(), ["uses"])
@@ -168,7 +184,7 @@ test("recent-sessions stays until the record is saved", (t) => {
   const { path, text, names } = scratch(t, { "recent-sessions": "session:a\n" })
   const rename = t.mock.method(fs, "renameSync", () => { throw new Error("EIO: i/o error") })
   seedUses(path)
-  recordArrivals(path, 1000, [{ sessionId: "session:b" }])
+  recordArrivals(path, 1000, "session:b")
   assert.deepEqual(names(), ["recent-sessions"])
   assert.equal(text("recent-sessions"), "session:a\n")
   rename.mock.restore()
@@ -181,7 +197,7 @@ test("an arrival without a record is recorded after the earlier sessions", (t) =
   const { path, names } = scratch(t, {
     "mru.json": history({ [V7]: { ...fix, preset_id: "base" } }), "recent-sessions": `${V7}\n`,
   })
-  recordArrivals(path, V7_TIME + DAY, [{ sessionId: "session:b" }])
+  recordArrivals(path, V7_TIME + DAY, "session:b")
   assert.deepEqual(readUses(path), {
     order: ["session:b", V7],
     uses: [{ time: V7_TIME + DAY, sessionId: "session:b" }, { time: V7_TIME, sessionId: V7, launch: fix }],
@@ -193,6 +209,6 @@ test("where the directory can't be made, there's no record and no error", (t) =>
   const { at } = scratch(t, { file: "" })
   const path = join(at("file"), "mru.json")
   seedUses(path)
-  recordArrivals(path, 1000, [{ sessionId: "session:a" }])
+  recordArrivals(path, 1000, "session:a")
   assert.deepEqual(readUses(path), { order: [], uses: [] })
 })

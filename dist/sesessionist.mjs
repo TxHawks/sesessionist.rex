@@ -9319,32 +9319,109 @@ async function gitChecked(args, opts = {}) {
   return result;
 }
 
-// src/state/recent.ts
+// src/state/uses.ts
 import { randomBytes as randomBytes2 } from "node:crypto";
 import fs4 from "node:fs";
 import { dirname as dirname4, join as join7 } from "node:path";
 var CAPACITY2 = 100;
-var fileFor = (statePath) => join7(dirname4(statePath), "recent-sessions");
-function readRecent(statePath) {
+var USES_KEPT = 90 * 24 * 60 * 60;
+var beside = (statePath, name) => join7(dirname4(statePath), name);
+function readLines(file) {
   try {
-    return fs4.readFileSync(fileFor(statePath), "utf8").split("\n").filter((id) => id !== "");
+    return fs4.readFileSync(file, "utf8").split("\n").filter((line) => line !== "");
+  } catch (error) {
+    if (error.code === "ENOENT") return void 0;
+    throw error;
+  }
+}
+function load2(statePath) {
+  const lines = readLines(beside(statePath, "uses"));
+  return lines && { order: lines.filter((line) => !line.includes("	")), uses: lines.filter((line) => line.includes("	")) };
+}
+function save(statePath, { order, uses }) {
+  const file = beside(statePath, "uses");
+  const temp = `${file}.tmp-${randomBytes2(6).toString("hex")}`;
+  const lines = [...[...new Set(order)].slice(0, CAPACITY2), ...uses];
+  fs4.mkdirSync(dirname4(file), { recursive: true });
+  try {
+    fs4.writeFileSync(temp, lines.map((line) => `${line}
+`).join(""), { flag: "wx" });
+    fs4.renameSync(temp, file);
+  } finally {
+    fs4.rmSync(temp, { force: true });
+  }
+}
+function timeOf(line) {
+  const time = /^(\d+)\t/.exec(line)?.[1];
+  return time === void 0 ? void 0 : Number(time);
+}
+function parseUse(line) {
+  const time = timeOf(line);
+  const [, sessionId, json] = line.split("	");
+  if (time === void 0 || !sessionId) return void 0;
+  if (json === void 0) return { time, sessionId };
+  let value;
+  try {
+    value = JSON.parse(json);
+  } catch {
+    return void 0;
+  }
+  if (typeof value?.preset_id === "string") return { time, sessionId, presetId: value.preset_id };
+  if (isOrigin(value?.origin) && typeof value.root === "string") return { time, sessionId, launch: { origin: value.origin, root: value.root } };
+  return void 0;
+}
+var launchUse = (time, sessionId, { origin, root }) => `${time}	${sessionId}	${JSON.stringify({ origin, root })}`;
+function readUses(statePath) {
+  try {
+    const { order, uses } = load2(statePath) ?? { order: [], uses: [] };
+    return { order, uses: uses.map(parseUse).filter((use) => use !== void 0) };
+  } catch {
+    return { order: [], uses: [] };
+  }
+}
+function createdAt(sessionId) {
+  const id = /^session:([0-9a-f]{8})-([0-9a-f]{4})-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.exec(sessionId);
+  return id ? Math.floor(parseInt(`${id[1]}${id[2]}`, 16) / 1e3) : void 0;
+}
+function earlierUses(statePath) {
+  const sessions = Object.entries(readState(statePath).doc.sessions);
+  if (sessions.length === 0) return [];
+  const changed = Math.floor(fs4.statSync(statePath).mtimeMs / 1e3);
+  return sessions.map(([id, launch2]) => ({ id, launch: launch2, time: createdAt(id) ?? changed })).reverse().sort((a, b) => b.time - a.time).map(({ id, launch: launch2, time }) => launchUse(time, id, launch2));
+}
+function earlierOrder(statePath) {
+  try {
+    return readLines(beside(statePath, "recent-sessions")) ?? [];
   } catch {
     return [];
   }
 }
-function recordRecent(statePath, used) {
-  const ids = [.../* @__PURE__ */ new Set([...used, ...readRecent(statePath)])].slice(0, CAPACITY2);
-  const file = fileFor(statePath);
-  const temp = `${file}.tmp-${randomBytes2(6).toString("hex")}`;
+function seedUses(statePath) {
   try {
-    fs4.mkdirSync(dirname4(file), { recursive: true });
-    try {
-      fs4.writeFileSync(temp, `${ids.join("\n")}
-`, { flag: "wx" });
-      fs4.renameSync(temp, file);
-    } finally {
-      fs4.rmSync(temp, { force: true });
-    }
+    if (load2(statePath) !== void 0) return;
+    save(statePath, { order: earlierOrder(statePath), uses: earlierUses(statePath) });
+    fs4.rmSync(beside(statePath, "recent-sessions"), { force: true });
+  } catch {
+  }
+}
+function recordArrivals(statePath, now, current, target) {
+  seedUses(statePath);
+  try {
+    const record = load2(statePath);
+    if (record === void 0) return;
+    const { order, uses } = record;
+    const arrivals = target ? [target] : [];
+    if (order[0] !== current) arrivals.push({ sessionId: current, launch: readState(statePath).doc.sessions[current] });
+    if (arrivals.length === 0) return;
+    const time = Math.floor(now);
+    const added = arrivals.flatMap(({ sessionId, launch: launch2, presetId }) => [
+      ...presetId === void 0 ? [] : [`${time}	${sessionId}	${JSON.stringify({ preset_id: presetId })}`],
+      launch2 ? launchUse(time, sessionId, launch2) : `${time}	${sessionId}`
+    ]);
+    save(statePath, {
+      order: [...arrivals.map(({ sessionId }) => sessionId), ...order],
+      uses: [...added, ...uses.filter((line) => (timeOf(line) ?? -Infinity) >= time - USES_KEPT)]
+    });
   } catch {
   }
 }
@@ -9803,10 +9880,10 @@ function createFrame2() {
     }
     pen.put(at.x, at.y + 1, [{ text: "─".repeat(at.columns), tone: "rule" }], { width: at.columns });
     const width = Math.min(inkWidth(note), at.columns);
-    const beside = end - x - (width > 0 ? width + 2 : 0);
-    const over = beside < Math.min(FIELD_LEAST, inkWidth(lead)) + (field2 ? FIELD_LEAST : 0);
+    const beside2 = end - x - (width > 0 ? width + 2 : 0);
+    const over = beside2 < Math.min(FIELD_LEAST, inkWidth(lead)) + (field2 ? FIELD_LEAST : 0);
     pen.put(end - width, at.y + (over ? 1 : 0), note, { width });
-    const room2 = over ? end - x : beside;
+    const room2 = over ? end - x : beside2;
     if (field2 === void 0) return void pen.put(x, at.y, lead, { width: room2 });
     const from = pen.put(x, at.y, lead, { width: room2 - FIELD_LEAST });
     drawField(frame, pen, { x: from, y: at.y, columns: Math.max(1, x + room2 - from) }, field2);
@@ -11725,7 +11802,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
   let siblings;
   let reviewed;
   let still = false;
-  let beside = true;
+  let beside2 = true;
   let listArea = { ...NOWHERE2, rows: 10 };
   let previewArea = NOWHERE2;
   let travel = 0;
@@ -11847,7 +11924,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
     const { mouse: mouse2 } = key2;
     const wheel = mouse2?.action === "scroll-down" ? 1 : mouse2?.action === "scroll-up" ? -1 : 0;
     if (is("ctrl+c")) return false;
-    if (beside) {
+    if (beside2) {
       const { x, y, rows } = previewArea;
       const over = mouse2 !== void 0 && mouse2.x >= x && mouse2.y >= y && mouse2.y < y + rows;
       const by = is("shift+down") ? 1 : is("shift+up") ? -1 : over ? wheel : 0;
@@ -12007,7 +12084,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
   }
   function view(at) {
     frame = at;
-    beside = at.rect.columns >= DETAILS_FROM;
+    beside2 = at.rect.columns >= DETAILS_FROM;
     const item = highlighted();
     [glancesFrom, unseen] = [void 0, false];
     pane.draw(at, {
@@ -12023,7 +12100,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
         }
       },
       body: (pen, area) => drawBody(at, pen, area, item),
-      details: beside ? void 0 : detailsOf(item, at.rect.columns),
+      details: beside2 ? void 0 : detailsOf(item, at.rect.columns),
       remark: finder.index().problem,
       enter: sentence2(item),
       hints: hints()
@@ -12042,7 +12119,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
     const pen = whole.within(area);
     const folded2 = list2().search ? 1 : 0;
     fold.to(folded2);
-    if (!beside) {
+    if (!beside2) {
       fold.set(folded2);
       slide.set(0);
       return drawMiddle(pen, area, item);
@@ -12134,7 +12211,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
     if (creation.state !== "new") {
       const width = area.columns - 2 - ICON_COLUMNS;
       const ink = nothingNew(creation);
-      const lines = beside ? wrapLine(layPath(ink), width).slice(0, Math.max(1, area.rows - LIST_LEAST)) : [ink];
+      const lines = beside2 ? wrapLine(layPath(ink), width).slice(0, Math.max(1, area.rows - LIST_LEAST)) : [ink];
       pen.put(area.x + 1, area.y, [{ text: ICONS.plus, tone: "faint" }]);
       lines.forEach((line, row) => pen.put(area.x + 1 + ICON_COLUMNS, area.y + row, line, { width }));
       return lines.length;
@@ -14262,9 +14339,9 @@ function createCloneForm(app, presetId) {
     const on = field2 === now;
     pen.hit(at, () => focus(field2));
     const { note } = check2(field2);
-    const beside = note !== void 0 && widthOf(LABELS[field2]) + 2 + widthOf(note.text) <= columns;
-    if (beside) pen.put(x + columns - widthOf(note.text), y, [note]);
-    const label = !beside && note?.matters ? note : { text: LABELS[field2], tone: "title", bold: true };
+    const beside2 = note !== void 0 && widthOf(LABELS[field2]) + 2 + widthOf(note.text) <= columns;
+    if (beside2) pen.put(x + columns - widthOf(note.text), y, [note]);
+    const label = !beside2 && note?.matters ? note : { text: LABELS[field2], tone: "title", bold: true };
     pen.put(x, y, [label], { width: columns });
     const bg = pen.look.grey(on ? 0.13 : 0.06);
     const box = { x, y: y + 1, columns, rows: rows + 2 * edge };
@@ -14917,7 +14994,7 @@ function parseReceipt(line) {
 var SWITCH_GUIDANCE = "Check that Remote Control is on in Rex Settings → General. Press Esc to close, then reopen the launcher and select the running session.";
 async function switchToRunning(app, { sessionId, verify }) {
   const { rex, state, hostSession } = app.context;
-  const origin = app.snapshot.associations[sessionId]?.origin;
+  const launched = app.snapshot.associations[sessionId];
   const checked = await app.wait({
     hint: `Checking running session ${sessionId}.`,
     async task(signal) {
@@ -14933,7 +15010,13 @@ async function switchToRunning(app, { sessionId, verify }) {
   });
   if (checked.dismissed) return app.dismiss();
   if (decide("lookup", checked.value.status) !== "proceed") return app.fail(checked.value.lines);
-  const payload = { rex, sessionId, hostSession, state, ...origin !== void 0 && { origin } };
+  const payload = {
+    rex,
+    sessionId,
+    hostSession,
+    state,
+    ...launched !== void 0 && { launch: { origin: launched.origin, root: launched.root } }
+  };
   const answer = await app.wait({
     hint: `Waiting for app switch to ${sessionId}.`,
     task: (signal) => requestSwitch(app, payload, signal)
@@ -15209,7 +15292,8 @@ async function handOff(app, { draft: { presetId, origin }, root, session, leftov
   if (block === void 0) return app.fail([`${created}; no first pane ID returned for focus.`, ...warning]);
   app.releaseFocus();
   await handOffStep(app, { step: "focus", args: focusArgs(id, block), id, created, warning });
-  await handOffStep(app, { step: "switch", args: switchArgs(id), used: [id, app.context.hostSession], id, created, warning });
+  const arrival = { sessionId: id, launch: { origin, root } };
+  await handOffStep(app, { step: "switch", args: switchArgs(id), arrival, id, created, warning });
   if (warning.length > saidBefore) retain = true;
   return completeHandoff(app, id, retain ? [...warning, `Focus and app-switch requests accepted for ${id} at ${at}.`] : []);
 }
@@ -15217,12 +15301,12 @@ var STEPS2 = {
   focus: { waiting: "Waiting for first-pane focus.", failed: "couldn't focus its first pane." },
   switch: { waiting: "Waiting for app switch.", failed: "couldn't switch to it." }
 };
-async function handOffStep(app, { step: step2, args, used, id, created, warning }) {
+async function handOffStep(app, { step: step2, args, arrival, id, created, warning }) {
   const failure = `${created}; ${STEPS2[step2].failed}`;
   for (; ; ) {
     const reply = await app.wait({
       hint: [`${created}.`, STEPS2[step2].waiting, ...warning, RETRY_BLOCKED],
-      task: (signal) => sendHandoff(app.context, { args, used }, signal, warning)
+      task: (signal) => sendHandoff(app.context, { args, arrival }, signal, warning)
     });
     const { status, diagnostic } = reply.dismissed ? { status: "dismissed" } : { status: handoffStatus(reply.value), diagnostic: reply.value.stderr };
     switch (decide(step2, status)) {
@@ -15243,9 +15327,9 @@ async function handOffStep(app, { step: step2, args, used, id, created, warning 
     await requireRunning(app, id, failure, warning);
   }
 }
-async function sendHandoff({ rex, state, jobs: jobs2 }, request, signal, leftovers) {
+async function sendHandoff({ rex, state, hostSession, jobs: jobs2 }, { args, arrival }, signal, leftovers) {
   try {
-    const payload = { kind: "handoff", rex, state, args: request.args, ...request.used !== void 0 && { used: request.used } };
+    const payload = { kind: "handoff", rex, state, hostSession, args, ...arrival !== void 0 && { arrival } };
     const { resultPath } = startJob("launch", payload, jobs2);
     return await waitJob(resultPath, signal, (warning) => void leftovers.push(warning));
   } catch (error) {
@@ -15356,9 +15440,9 @@ function createController(context, options = {}) {
     else damageNotified = false;
     warning = messageText([...stateWarning(state), notice]);
   }
-  function reload(load2) {
+  function reload(load3) {
     for (const list2 of [home, history]) list2.setBusy(true);
-    load2().then(() => {
+    load3().then(() => {
       for (const list2 of [home, history]) {
         list2.refresh();
         list2.setBusy(false);
@@ -15420,7 +15504,7 @@ function createController(context, options = {}) {
     }
   }
   async function mainLoop() {
-    recordRecent(context.state.path, [context.hostSession]);
+    recordArrivals(context.state.path, Date.now() / 1e3, context.hostSession);
     refresh();
     let list2 = home;
     for (; ; ) {
@@ -15490,7 +15574,7 @@ function stateWarning({ status, path }) {
   return status === "unreadable" ? [UNREADABLE, displayPath(path)] : [];
 }
 async function loadCatalog(definitions, running, state, { home, hostSession, state: { path } }) {
-  const recent = readRecent(path);
+  const { order: recent } = readUses(path);
   const roots = /* @__PURE__ */ new Map();
   const fs5 = {
     projectRoot(project2, preset2) {
@@ -15547,9 +15631,9 @@ async function runLaunchJob(payload) {
   const job = payload;
   return job.kind === "create" ? create3(job) : handOff2(job);
 }
-async function handOff2({ rex, args, used, state }) {
+async function handOff2({ rex, args, hostSession, arrival, state }) {
   const reply = await runRex(rex, args);
-  if (used !== void 0 && handoffStatus(reply) === "accepted") recordRecent(state.path, used);
+  if (arrival !== void 0 && handoffStatus(reply) === "accepted") recordArrivals(state.path, Date.now() / 1e3, hostSession, arrival);
   return reply;
 }
 async function create3({ rex, request, origin, presetId, root, state }) {
@@ -15562,7 +15646,7 @@ async function create3({ rex, request, origin, presetId, root, state }) {
 
 // src/switch/job.ts
 async function runSwitchJob(payload) {
-  const { rex, sessionId, hostSession, origin, state } = payload;
+  const { rex, sessionId, hostSession, launch: launch2, state } = payload;
   const reply = await runRex(rex, switchArgs(sessionId));
   const status = handoffStatus(reply);
   if (status !== "accepted") {
@@ -15570,9 +15654,9 @@ async function runSwitchJob(payload) {
     return { status, error: `${reply.stderr.trim()}
 rex ${ended}; the switch was not retried.`.trim() };
   }
-  recordRecent(state.path, [sessionId, hostSession]);
-  if (origin === void 0) return { status };
-  const { ok, doc: _, ...said } = saveOp(state.path, { op: "switch", session_id: sessionId, origin });
+  recordArrivals(state.path, Date.now() / 1e3, hostSession, { sessionId, launch: launch2 });
+  if (launch2 === void 0) return { status };
+  const { ok, doc: _, ...said } = saveOp(state.path, { op: "switch", session_id: sessionId, origin: launch2.origin });
   return { status: ok ? "accepted" : "history-unsaved", ...said };
 }
 

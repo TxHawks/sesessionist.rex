@@ -18,6 +18,7 @@ import { listSessions } from "../rex/client.ts"
 import { CREATE_STATUS, focusArgs, handoffStatus, sessionCreateRequest, switchArgs } from "../rex/create.ts"
 import { decide } from "../rex/policy.ts"
 import type { Status } from "../rex/policy.ts"
+import type { Arrival } from "../state/uses.ts"
 import { SWITCH_GUIDANCE, completeHandoff, lookUp } from "../switch/flow.ts"
 import type { Origin, RunningSession, RunResult } from "../types.ts"
 import type { Back } from "../ui/draft.ts"
@@ -310,7 +311,8 @@ async function handOff(app: AppApi, { draft: { presetId, origin }, root, session
 
   app.releaseFocus() // from here on the handoff owns the focus, late replies included
   await handOffStep(app, { step: "focus", args: focusArgs(id, block), id, created, warning })
-  await handOffStep(app, { step: "switch", args: switchArgs(id), used: [id, app.context.hostSession], id, created, warning })
+  const arrival = { sessionId: id, launch: { origin, root } }
+  await handOffStep(app, { step: "switch", args: switchArgs(id), arrival, id, created, warning })
   if (warning.length > saidBefore) retain = true
   return completeHandoff(app, id, retain ? [...warning, `Focus and app-switch requests accepted for ${id} at ${at}.`] : [])
 }
@@ -318,7 +320,7 @@ async function handOff(app: AppApi, { draft: { presetId, origin }, root, session
 interface HandoffStep {
   step: "focus" | "switch"
   args: string[]
-  used?: string[]
+  arrival?: Arrival
   id: string
   /**
    * Say these with whatever goes wrong: the session and maybe its directory exist, and history may not have been saved.
@@ -334,12 +336,12 @@ const STEPS = {
 }
 
 /** Returns once Rex has accepted the request. */
-async function handOffStep(app: AppApi, { step, args, used, id, created, warning }: HandoffStep): Promise<void> {
+async function handOffStep(app: AppApi, { step, args, arrival, id, created, warning }: HandoffStep): Promise<void> {
   const failure = `${created}; ${STEPS[step].failed}`
   for (;;) {
     const reply = await app.wait({
       hint: [`${created}.`, STEPS[step].waiting, ...warning, RETRY_BLOCKED],
-      task: (signal) => sendHandoff(app.context, { args, used }, signal, warning),
+      task: (signal) => sendHandoff(app.context, { args, arrival }, signal, warning),
     })
     const { status, diagnostic } = reply.dismissed ? { status: "dismissed" as const }
       : { status: handoffStatus(reply.value), diagnostic: reply.value.stderr }
@@ -362,10 +364,10 @@ async function handOffStep(app: AppApi, { step, args, used, id, created, warning
   }
 }
 
-async function sendHandoff({ rex, state, jobs }: AppContext, request: Pick<HandoffPayload, "args" | "used">, signal: AbortSignal,
-                           leftovers: string[]): Promise<RunResult> {
+async function sendHandoff({ rex, state, hostSession, jobs }: AppContext, { args, arrival }: Pick<HandoffPayload, "args" | "arrival">,
+                           signal: AbortSignal, leftovers: string[]): Promise<RunResult> {
   try {
-    const payload: HandoffPayload = { kind: "handoff", rex, state, args: request.args, ...(request.used !== undefined && { used: request.used }) }
+    const payload: HandoffPayload = { kind: "handoff", rex, state, hostSession, args, ...(arrival !== undefined && { arrival }) }
     const { resultPath } = startJob("launch", payload, jobs)
     return await waitJob(resultPath, signal, (warning) => void leftovers.push(warning)) as RunResult
   } catch (error) {

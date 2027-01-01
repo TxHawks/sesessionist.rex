@@ -10,7 +10,7 @@ checkout that wasn't finished, and what the launcher can't do. For an error mess
 
 | Path | What it's for |
 |---|---|
-| `${XDG_STATE_HOME:-~/.local/state}/rex/sesessionist/` | The [history file](#history-file) and copies of damaged ones, and the [order of the sessions](#order-of-the-sessions). To delete them, see [below](#start-with-an-empty-history) |
+| `${XDG_STATE_HOME:-~/.local/state}/rex/sesessionist/` | The [history file](#history-file) and copies of damaged ones, and the [record of uses](#record-of-uses). To delete them, see [below](#start-with-an-empty-history) |
 | `$TMPDIR/rex-sesessionist-UID/` | Requests to Rex. **They continue after you close the launcher.** A leftover can contain session names, paths and pane labels |
 | `$TMPDIR/rex-sesessionist-panes-UID/` | Which pane is the launcher's, so that its key closes only that one. The records are empty directories, and some stay behind |
 | `/tmp/rex-sesessionist-UID/` | The lock that keeps launches on one Rex server from creating sessions at the same moment. A lock left by a crash is taken over |
@@ -78,27 +78,40 @@ A session is still created or switched to when its history can't be saved.
 ### Start with an empty history
 
 Clear it on the [history screen](screens-and-keys.md#history). That removes the launches, but not
-the records of which session came from where.
+what says which session came from where, here and in the [record of uses](#record-of-uses).
 
-To remove those too, close every launcher and wait until
+To remove that too, close every launcher and wait until
 [nothing is running](#deleting-temporary-files): a launch or switch can still save. Then delete
-`mru.json`.
+`mru.json` and `uses`.
 
 A launcher that was killed while saving can leave a file `mru.json.tmp-*`. Nothing reads it, so you
 can delete it then, too.
 
-## Order of the sessions
+## Record of uses
 
-`recent-sessions`, beside the history file, has the IDs of the last 100 sessions that
-[counted as used](screens-and-keys.md#when-a-session-counts-as-used), one per line, the last one first.
-It has no names, folders or times. Clearing the history leaves it alone.
+`uses`, beside the history file, says where you've been. **It has times and folders:**
 
-If it can't be read, running sessions are listed by name, and the key for the last session has nowhere
-to go. If it can't be saved, the order stays as it was. Neither is reported. Two saves at the same
-moment aren't merged: the last one wins.
+- the IDs of the last 100 sessions that
+  [counted as used](screens-and-keys.md#when-a-session-counts-as-used), the last one first
+- each use, with its time and the session's ID. If the launcher started the session, its folder is
+  there, too, and the project, or the layout, folder and name that you chose
 
-You can delete the file at any time, as well as any `recent-sessions.tmp-*` once
-[nothing is running](#deleting-temporary-files). The order then starts again from names.
+Uses older than 90 days are removed when the next one is recorded. Removing or clearing launches
+leaves this file alone.
+
+The launcher makes the file when it opens and there's none. Each session in the history file then has
+one use, when it was created, and the order comes from `recent-sessions`, where earlier versions kept
+it. That file is deleted.
+
+If the record can't be read, running sessions are listed by name, and the key for the last session has
+nowhere to go. If it can't be saved, it stays as it was. Neither is reported, and you can launch and
+switch as usual. Two saves at the same moment aren't merged: the last one wins.
+
+**You can delete the file at any time,** as well as any `uses.tmp-*` once
+[nothing is running](#deleting-temporary-files). Running sessions are then listed by name again, and
+the key for the last session has nowhere to go until you've switched with the launcher. The next time
+the launcher opens, it makes a new record from the history file, which has folders, too. To start
+without those, [delete both](#start-with-an-empty-history).
 
 ## Leftover checkouts
 

@@ -4,6 +4,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"
 import { test } from "node:test"
+import { readUses } from "../../src/state/uses.ts"
 import type { Origin, StateDoc } from "../../src/types.ts"
 import { CLIENT, HOST_SESSION, RETURN_BLOCK, createFixture, until } from "../support/fixture.ts"
 import type { Fixture } from "../support/fixture.ts"
@@ -48,6 +49,8 @@ function launcher(fx: Fixture, state: StateDoc = HISTORY) {
     },
     bytes: () => fs.readFileSync(stateFile, "utf8"),
     read: () => JSON.parse(fs.readFileSync(stateFile, "utf8")) as StateDoc,
+    /** The uses recorded so far, the last one first, without their times. */
+    uses: () => readUses(stateFile).uses.map(({ time: _, ...use }) => use),
     /** Every state that the launcher and its jobs have saved, in order. */
     saved: () => publications().map((state) => JSON.parse(state) as StateDoc),
     /** The detached job has ended, and left no files. */
@@ -155,9 +158,10 @@ test("Esc during the lookup sends no switch, and returns to the opening block", 
 test("a switch accepted after Esc, or after the pane closed, is recorded once and takes no focus", async (t) => {
   for (const leave of ["esc", "SIGHUP"]) {
     const fx = createFixture(t)
-    const { choose, bytes, read, saved, jobEnded, requests } = launcher(fx)
+    const { choose, bytes, read, saved, uses, jobEnded, requests } = launcher(fx)
     const before = bytes()
     const app = await choose("/src/topic-worktree", KNOWN_TWIN)
+    const earlier = uses()
     const hold = fx.hold("switch")
     app.press("enter")
     await app.waitFor(`Waiting for app switch to ${KNOWN_TWIN}.`)
@@ -168,22 +172,24 @@ test("a switch accepted after Esc, or after the pane closed, is recorded once an
     } else {
       await app.kill("SIGHUP")
     }
-    assert.deepEqual([saved(), bytes()], [[], before], "recorded before Rex replied")
+    assert.deepEqual([saved(), bytes(), uses()], [[], before, earlier], "recorded before Rex replied")
     await hold.release()
     await jobEnded()
     assert.deepEqual(saved(), [PROMOTED], "not saved exactly once")
     assert.deepEqual(read(), PROMOTED)
+    assert.deepEqual(uses(), [{ sessionId: KNOWN_TWIN, launch: { origin: TOPIC, root: "/src/topic-worktree" } }, ...earlier])
     assert.deepEqual(requests(), [LIST, LIST, SWITCH(KNOWN_TWIN)])
   }
 })
 
-test("a late refusal, or a late acceptance for a session of unknown origin, leaves history alone", async (t) => {
+test("a late refusal, or a late acceptance for a session of unknown origin, leaves history alone; only the latter is a use", async (t) => {
   for (const [query, id, refused] of [["/src/topic-worktree", KNOWN_TWIN, true], ["dup", TWIN, false]] as const) {
     const fx = createFixture(t)
-    const { choose, bytes, saved, jobEnded, requests } = launcher(fx)
+    const { choose, bytes, saved, uses, jobEnded, requests } = launcher(fx)
     const before = bytes()
     if (refused) fx.setFlag("switch-error", "Error: client timed out (status=504 code=timeout)\n")
     const app = await choose(query, id)
+    const earlier = uses()
     const hold = fx.hold("switch")
     app.press("enter")
     await hold.reached()
@@ -192,6 +198,7 @@ test("a late refusal, or a late acceptance for a session of unknown origin, leav
     await hold.release()
     await jobEnded()
     assert.deepEqual([saved(), bytes()], [[], before])
+    assert.deepEqual(uses(), refused ? earlier : [{ sessionId: id }, ...earlier])
     assert.deepEqual(requests(), [LIST, LIST, SWITCH(id)])
   }
 })
@@ -236,10 +243,10 @@ test("an accepted switch whose history can't be saved says so until it's dismiss
   assert.deepEqual([saved(), fs.existsSync(stateFile)], [[], false])
 })
 
-test("opening and refreshing in a session of known origin isn't a use of it", async (t) => {
+test("opening and refreshing in a session of known origin is a use of the session, but doesn't change the history", async (t) => {
   const fx = createFixture(t)
   const here = { root: "/src/topic", preset_id: "dev", origin: TOPIC }
-  const { choose, bytes, requests } = launcher(fx, { ...HISTORY, sessions: { [HOST_SESSION]: here } })
+  const { choose, bytes, uses, requests } = launcher(fx, { ...HISTORY, sessions: { [HOST_SESSION]: here } })
   const before = bytes()
   const app = await choose("", BETA)
   fx.setSessions([{ ...HOST, blocks: [RETURN_BLOCK] }, { session_id: "session:new", label: "new" }])
@@ -248,6 +255,8 @@ test("opening and refreshing in a session of known origin isn't a use of it", as
   app.press("esc")
   assert.equal(await app.waitExit(), 0)
   assert.equal(bytes(), before)
+  const use = { sessionId: HOST_SESSION, launch: { origin: TOPIC, root: "/src/topic" } }
+  assert.deepEqual(uses(), [use, use], "one for opening the launcher there, and one for when the session was created")
   assert.deepEqual(requests(), [LIST, LIST, FOCUS])
 })
 

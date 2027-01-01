@@ -7,10 +7,9 @@ import { join } from "node:path"
 import { test } from "node:test"
 import { setTimeout as sleep } from "node:timers/promises"
 import { withCreationLock } from "../../src/launch/lock.ts"
-import { readRecent } from "../../src/state/recent.ts"
 import { SWITCH_GUIDANCE } from "../../src/switch/flow.ts"
 import type { Origin } from "../../src/types.ts"
-import { HOST_SESSION, SESSIONS } from "../support/fixture.ts"
+import { HOST_SESSION, SESSIONS, until } from "../support/fixture.ts"
 import type { Fixture } from "../support/fixture.ts"
 import { CREATED, handles, scratch, launched } from "../support/launch-flow.ts"
 
@@ -27,7 +26,7 @@ const LIMIT = "Error: session limit reached (status=409 code=conflict)\n"
 // ---- Projects -----------------------------------------------------------------
 
 test("a project's session is created, recorded, focused and switched to, by its returned ID", async (t) => {
-  const { fx, context, work, run, atlas, readState, created } = scratch(t)
+  const { fx, work, run, atlas, readState, uses, created } = scratch(t)
   assert.deepEqual((await run(atlas)).ending, launched)
   assert.deepEqual(created(), [["The Atlas", work]])
   assert.deepEqual(fx.calls().map(({ args }) => args.slice(0, args[2] === "session.create" ? 3 : undefined)), [
@@ -37,7 +36,18 @@ test("a project's session is created, recorded, focused and switched to, by its 
   assert.deepEqual(readState(), {
     version: 1, entries: [project("atlas")], sessions: { [CREATED]: { root: work, preset_id: "dev", origin: project("atlas") } },
   })
-  assert.deepEqual(readRecent(context.state.path), [CREATED, HOST_SESSION])
+  assert.deepEqual(uses(), [{ sessionId: CREATED, launch: { origin: project("atlas"), root: work } }])
+})
+
+test("a switch to the new session that Rex accepts only after the launcher has closed is a use, too", async (t) => {
+  const { fx, work, run, atlas, uses } = scratch(t)
+  const switching = fx.hold("switch")
+  const { ending } = await run(atlas, [], undefined, switching.reached())
+  assert.deepEqual(ending, launched)
+  assert.deepEqual(uses(), [])
+  await switching.release()
+  await until(() => uses().length > 0, "the use to be recorded")
+  assert.deepEqual(uses(), [{ sessionId: CREATED, launch: { origin: project("atlas"), root: work } }])
 })
 
 test("a project that can't be launched says why, and Back leaves it", async (t) => {
@@ -241,6 +251,8 @@ interface Handoff {
   beforeRetry?(fx: Fixture): void
   /** What the launch fails with. Without it, it goes through: `notice` alone isn't worth stopping for. */
   failure?(source: string, notice: string): string | RegExp
+  /** The switch isn't accepted, or its use can't be recorded. */
+  unused?: true
 }
 const handoffs: Record<string, Handoff> = {
   "a refused focus": {
@@ -250,16 +262,19 @@ const handoffs: Record<string, Handoff> = {
   "a session that's gone on Retry": {
     arrange: ({ fx }) => fx.setFlag("deny-focus"),
     beforeRetry: (fx) => fx.setSessions(SESSIONS),
+    unused: true,
     failure: (source, notice) => `Session created (${CREATED} at ${source}); couldn't focus its first pane.\n` +
       `That session is no longer running (${CREATED}).\nNothing was recreated or substituted.\n${notice}`,
   },
   "a session that's gone before the switch": {
     arrange: ({ fx }) => fx.setFlag("vanish-before-switch"),
+    unused: true,
     failure: (source, notice) => `Session created (${CREATED} at ${source}); couldn't switch to it.\n` +
       `That session is no longer running (${CREATED}). Nothing was recreated or substituted.\n${notice}`,
   },
   "an unconfirmed switch": {
     arrange: ({ fx }) => fx.setFlag("switch-error", "Error: client timed out (status=504 code=timeout)\n"),
+    unused: true,
     failure: (source, notice) => `Session created (${CREATED} at ${source}); switch request not confirmed.\n` +
       `Error: client timed out (status=504 code=timeout)\n\n${SWITCH_GUIDANCE}\n${notice}`,
   },
@@ -268,15 +283,23 @@ const handoffs: Record<string, Handoff> = {
     failure: (source, notice) => new RegExp(`^${notice}\nSession created; history could not be saved\\.\n[^]*\n` +
       `Focus and app-switch requests accepted for ${CREATED} at ${source}\\.$`),
   },
+  "a record of uses that can't be read or saved": {
+    arrange({ fx }) {
+      rmSync(fx.path("state/uses"))
+      mkdirSync(fx.path("state/uses"))
+    },
+    unused: true,
+  },
   "a session without a first pane": {
     arrange: ({ fx }) => fx.setFlag("create-unknown", { code: 0, stdout: JSON.stringify({ session_id: "session:bare", initial_windows: [] }) }),
+    unused: true,
     failure: (source, notice) => `Session created (session:bare at ${source}); no first pane ID returned for focus.\n${notice}`,
   },
 }
-for (const [name, { arrange, beforeRetry, failure }] of Object.entries(handoffs)) {
+for (const [name, { arrange, beforeRetry, failure, unused }] of Object.entries(handoffs)) {
   test(`a directory created for the launch is named in what is said about the handoff too: ${name}`, async (t) => {
     const launch = scratch(t)
-    const { fx, run, adhoc, created } = launch
+    const { fx, run, adhoc, uses, created } = launch
     const source = fx.path("work/new")
     const notice = `Directory created: ${source}`
     arrange(launch)
@@ -286,6 +309,8 @@ for (const [name, { arrange, beforeRetry, failure }] of Object.entries(handoffs)
     }])
     assert.deepEqual(errors, beforeRetry ? [{ actions: ["retry"], text: `Session created (${CREATED} at ${source}); ` +
       `couldn't focus its first pane.\nError: block not available (status=404 code=not_found)\n\n${notice}` }] : [])
+    const origin = { kind: "adhoc", preset_id: "dev", source_dir: source, base_name: "One off" }
+    assert.deepEqual(uses(), unused ? [] : [{ sessionId: CREATED, launch: { origin, root: source } }])
     assert.ok(hints.slice(1).every((hint) => hint.includes(notice) || hint.startsWith("Checking running session")), hints.join("\n\n"))
     if (failure === undefined) {
       assert.deepEqual(ending, launched)

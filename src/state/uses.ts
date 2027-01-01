@@ -150,15 +150,19 @@ export function seedUses(statePath: string): void {
 }
 
 /**
- * Record that the user arrived in these sessions, the last one first, at the time `now` in Unix seconds. If there's no
- * record, it's seeded first.
+ * Record that the user is in the session `current`, at the time `now` in Unix seconds, and that they then arrived in `target`,
+ * if there's one. Being in the last recorded arrival is nothing new. In another session, they arrived in a way that nobody
+ * recorded, such as with Rex's sidebar, so that's an arrival, too. If there's no record, it's seeded first.
  */
-export function recordArrivals(statePath: string, now: number, arrivals: readonly Arrival[]): void {
+export function recordArrivals(statePath: string, now: number, current: string, target?: Arrival): void {
   seedUses(statePath)
   try {
     const record = load(statePath)
     if (record === undefined) return
     const { order, uses } = record
+    const arrivals: Arrival[] = target ? [target] : [] // the last one first
+    if (order[0] !== current) arrivals.push({ sessionId: current, launch: readState(statePath).doc.sessions[current] })
+    if (arrivals.length === 0) return
     const time = Math.floor(now)
     const added = arrivals.flatMap(({ sessionId, launch, presetId }) => [
       ...(presetId === undefined ? [] : [`${time}\t${sessionId}\t${JSON.stringify({ preset_id: presetId })}`]),

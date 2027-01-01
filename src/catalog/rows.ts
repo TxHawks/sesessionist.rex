@@ -71,7 +71,7 @@ export interface CatalogInput {
   definitions: Definitions
   sessions: RunningSession[]
   hostSessionId: string
-  /** The IDs of the sessions that were used last, the last one first (src/state/recent.ts). */
+  /** The IDs of the sessions that the user arrived in, the last one first (src/state/uses.ts). */
   recent: string[]
   state: StateDoc
   home: string

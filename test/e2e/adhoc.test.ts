@@ -43,7 +43,7 @@ function launcher(t: Parameters<typeof createFixture>[0]) {
     /** It asked Rex for the sessions and for the old focus only, and saved nothing but that it was opened. */
     assertOnlyDismissed() {
       assert.deepEqual(fx.calls().map((call) => call.args), [LIST, FOCUS])
-      assert.deepEqual(fs.readdirSync(fx.path("state/rex/sesessionist")), ["recent-sessions"])
+      assert.deepEqual(fs.readdirSync(fx.path("state/rex/sesessionist")), ["uses"])
     },
   }
 }

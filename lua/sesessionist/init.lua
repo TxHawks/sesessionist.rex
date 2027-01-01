@@ -263,8 +263,9 @@ end
 -- This action knows only IDs. So its uses have no JSON, and the launcher looks for
 -- the session in the launch history. Others' JSON is carried over unread.
 --
--- Without a record that can be read, `recent-sessions` counts, which has only the
--- SESSION lines: see src/state/recent.ts.
+-- Only the launcher makes the record, when it opens, from what earlier versions
+-- saved. Until then, and if the record can't be read, this action goes by their
+-- `recent-sessions`, which has only the SESSION lines, and saves nothing.
 local CAPACITY = 100
 local USES_KEPT = 90 * 24 * 60 * 60
 
@@ -339,17 +340,13 @@ local function go_to_last(ctx)
 	for _, session in ipairs(checked(message, live.sessions, "no session list from Rex")) do
 		running[session.session_id] = true
 	end
-	local record, recent = state_path("uses"), state_path("recent-sessions")
+	local record = state_path("uses")
 	local order, uses = read_record(record)
-	if not order then order = read_lines(recent) or {} end
+	if not order then order = read_lines(state_path("recent-sessions")) or {} end
 	for _, id in ipairs(order) do
 		if id ~= current and running[id] then
 			rex.client.queue("session.select", { session_id = id })
-			if uses then
-				record_uses(record, id, current, order, uses)
-			else
-				save_lines(recent, order_after(id, current, order))
-			end
+			if uses then record_uses(record, id, current, order, uses) end
 			return
 		end
 	end
