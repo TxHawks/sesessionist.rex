@@ -1,5 +1,6 @@
 // How folder names are shown, and how typed text is compared with them.
-import { lowerCase, matchPositions, withoutAccents } from "../catalog/rank.ts"
+import { lowerCase, withoutAccents } from "../catalog/text.ts"
+import { matchPositions } from "./fuzzy.ts"
 
 /**
  * A folder's name, safe to draw, and as typed text is compared with it. The three have the same length, so an offset in one
@@ -125,7 +126,7 @@ export function literalFit(name: Name, part: Part): Fit | undefined {
   return { close: MIDDLE, at: first, ...(!startsAlike(name, part) && { vague: true }) }
 }
 
-/** Whether each word of the part has its letters in the name, in order: the same as for every other list. */
+/** Whether each word of the part has its letters in the name, in order, with others between them. `matchedIn` says where. */
 export function inOrder(name: Name, part: Part): boolean {
   const text = name[part.in]
   return part.words.every((word) => {

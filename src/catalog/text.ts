@@ -1,4 +1,4 @@
-// Text helpers for the catalog: display hygiene and orderings.
+// Text helpers for the catalog and the filters: display hygiene, orderings, and what folds capitals and accents.
 
 /** User text made safe to draw: every C0/C1 control and DEL becomes a space. */
 export function sanitize(text: string): string {
@@ -20,3 +20,29 @@ export function compareCodePoints(a: string, b: string): number {
   }
   return left.length - right.length
 }
+
+/** Lowercase one character at a time: on a whole string, a final Σ would become ς. */
+export function lowerCase(text: string): string {
+  let lower = ""
+  for (const char of text) lower += char.toLowerCase()
+  return lower
+}
+
+// Letters fzf also reads as their base letter, which don't decompose in Unicode.
+const STROKED: Record<string, string> = {
+  đ: "d", Đ: "D", ħ: "h", Ħ: "H", ı: "i", ł: "l", Ł: "L", ø: "o", Ø: "O", ß: "s", ŧ: "t", Ŧ: "T",
+}
+
+/** Latin letters without their accents, so `cafe` finds `café`. Other scripts are left alone. */
+export function withoutAccents(text: string): string {
+  if (/^[\x00-\x7f]*$/.test(text)) return text
+  let plain = ""
+  for (const char of text) {
+    const base = STROKED[char] ?? char.normalize("NFD").charAt(0)
+    plain += /[A-Za-z]/.test(base) ? base : char
+  }
+  return plain
+}
+
+/** Whether `text` ends in a letter or a digit. A word starts after anything else. */
+export const endsInWord = (text: string): boolean => /[\p{L}\p{N}]$/u.test(text)

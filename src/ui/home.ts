@@ -1,10 +1,11 @@
 // The home screen, in the launcher's frame, and what Edit MRU's list of the same rows shares with it.
 import { matchesShortcut } from "tui"
-import { matchPositions, rankRows } from "../catalog/rank.ts"
+import { rankRows } from "../catalog/rank.ts"
 import { GLYPHS } from "../catalog/rows.ts"
 import type { Category, Row } from "../catalog/rows.ts"
 import { sanitize } from "../catalog/text.ts"
 import type { Git } from "../folders/finder.ts"
+import { matchPositions } from "../folders/fuzzy.ts"
 import type { Definitions, Preset } from "../types.ts"
 import { enterMeans } from "../worktrees/discover.ts"
 import { markMatches, plural } from "./draw.ts"

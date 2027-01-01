@@ -1,7 +1,7 @@
 // The worktree chooser: a source's registered checkouts, creation, and what Enter does on each.
 import type { AppApi, Screen } from "../app/api.ts"
 import { stepBack } from "../app/steps.ts"
-import { matchPositions } from "../catalog/rank.ts"
+import { matchPositions } from "../folders/fuzzy.ts"
 import type { ChooserRow } from "../worktrees/choices.ts"
 import { ON_BRANCH } from "../worktrees/discover.ts"
 import { BACK, viewDraft } from "./draft.ts"

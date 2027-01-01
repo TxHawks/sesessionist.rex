@@ -4,8 +4,8 @@
 // Each screen is made anew when it's shown, from what the draft remembers. A list opens unfiltered, with the last
 // choice highlighted; a field opens with its last text.
 import type { AppApi } from "../app/api.ts"
-import { matchPositions } from "../catalog/rank.ts"
 import { compareCodePoints, sanitize } from "../catalog/text.ts"
+import { matchPositions } from "../folders/fuzzy.ts"
 import { foldCase, nameKey, validateName } from "../launch/fields.ts"
 import type { Preset } from "../types.ts"
 import { BACK, viewDraft } from "./draft.ts"

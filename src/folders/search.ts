@@ -185,7 +185,7 @@ export function createSearch({ home, disk, known, written }: SearchOptions) {
       found.push(candidate)
     })
     if (found.length === 0 && text.length > 2) {
-      // Then letters in order, as in every other list.
+      // Then letters in order are enough, with others between them: `vfe` for ~/code/vex/fe.
       const part = partOf(text)
       known.entries.forEach((entry, at) => {
         const { path, whole } = entry

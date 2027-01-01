@@ -7736,6 +7736,35 @@ function compareCodePoints(a, b) {
   }
   return left.length - right.length;
 }
+function lowerCase(text2) {
+  let lower = "";
+  for (const char of text2) lower += char.toLowerCase();
+  return lower;
+}
+var STROKED = {
+  đ: "d",
+  Đ: "D",
+  ħ: "h",
+  Ħ: "H",
+  ı: "i",
+  ł: "l",
+  Ł: "L",
+  ø: "o",
+  Ø: "O",
+  ß: "s",
+  ŧ: "t",
+  Ŧ: "T"
+};
+function withoutAccents(text2) {
+  if (/^[\x00-\x7f]*$/.test(text2)) return text2;
+  let plain = "";
+  for (const char of text2) {
+    const base = STROKED[char] ?? char.normalize("NFD").charAt(0);
+    plain += /[A-Za-z]/.test(base) ? base : char;
+  }
+  return plain;
+}
+var endsInWord = (text2) => /[\p{L}\p{N}]$/u.test(text2);
 
 // src/catalog/rows.ts
 var GLYPHS = {
@@ -8202,30 +8231,7 @@ function withReason(message2, output) {
 ${reason}` : message2;
 }
 
-// src/catalog/rank.ts
-var GROUPS = ["running", "project", "preset", "adhoc"];
-function rankRows(rows, query2, opts) {
-  if (query2 === "") return rows.slice();
-  const terms = parseTerms(query2);
-  const named = [];
-  const others = [];
-  rows.forEach((row, index) => {
-    if (terms.every((term) => matches2(term, row.name))) {
-      const { tier, boundary } = literalMatch(row.name, query2);
-      named.push({ row, rank: [tier, opts.grouped ? GROUPS.indexOf(row.category) : 0, boundary, index] });
-    } else if (terms.every((term) => matches2(term, `${row.glyph} ${row.name}`) || matches2(term, row.path ?? ""))) {
-      others.push(row);
-    }
-  });
-  named.sort((a, b) => compareRanks(a.rank, b.rank));
-  return [...named.map(({ row }) => row), ...others];
-}
-function compareRanks(a, b) {
-  for (let i = 0; i < a.length; i++) {
-    if (a[i] !== b[i]) return a[i] - b[i];
-  }
-  return 0;
-}
+// src/folders/fuzzy.ts
 function parseTerms(query2) {
   return query2.split(" ").filter((term) => term !== "").map(parseTerm);
 }
@@ -8245,46 +8251,6 @@ function matches2(term, text2) {
     if (next2 === term.chars.length) return true;
   }
   return false;
-}
-var WORD = /[\p{L}\p{N}]$/u;
-function literalMatch(name, query2) {
-  const text2 = lowerCase(name);
-  const literal = lowerCase(query2);
-  if (text2 === literal) return { tier: 0, boundary: 0 };
-  let at = text2.indexOf(literal);
-  if (at < 0) return { tier: 2, boundary: 0 };
-  for (; at >= 0; at = text2.indexOf(literal, at + 1)) {
-    if (!WORD.test(text2.slice(0, at))) return { tier: 1, boundary: 0 };
-  }
-  return { tier: 1, boundary: 1 };
-}
-function lowerCase(text2) {
-  let lower = "";
-  for (const char of text2) lower += char.toLowerCase();
-  return lower;
-}
-var STROKED = {
-  đ: "d",
-  Đ: "D",
-  ħ: "h",
-  Ħ: "H",
-  ı: "i",
-  ł: "l",
-  Ł: "L",
-  ø: "o",
-  Ø: "O",
-  ß: "s",
-  ŧ: "t",
-  Ŧ: "T"
-};
-function withoutAccents(text2) {
-  if (/^[\x00-\x7f]*$/.test(text2)) return text2;
-  let plain = "";
-  for (const char of text2) {
-    const base = STROKED[char] ?? char.normalize("NFD").charAt(0);
-    plain += /[A-Za-z]/.test(base) ? base : char;
-  }
-  return plain;
 }
 function matchPositions(fields, query2) {
   const positions = fields.map(() => /* @__PURE__ */ new Set());
@@ -8339,10 +8305,10 @@ function bestMatch(term, text2) {
   return offsets;
 }
 function startBonus(previous, char) {
-  if (!WORD.test(char)) return WORD_START;
+  if (!endsInWord(char)) return WORD_START;
   if (/\s/.test(previous)) return WORD_START + 2;
   if ("/,:;|".includes(previous)) return WORD_START + 1;
-  if (!WORD.test(previous)) return WORD_START;
+  if (!endsInWord(previous)) return WORD_START;
   const hump = new RegExp("\\p{Ll}", "u").test(previous) && new RegExp("\\p{Lu}", "u").test(char) || !new RegExp("\\p{N}", "u").test(previous) && new RegExp("\\p{N}", "u").test(char);
   return hump ? WORD_START - 1 : 0;
 }
@@ -8407,7 +8373,7 @@ function partOf(typed) {
 }
 var WHOLE = 0;
 var START = 1;
-var WORD2 = 2;
+var WORD = 2;
 var MIDDLE = 3;
 var LETTERS = 4;
 var LOOSE = 5;
@@ -8419,7 +8385,7 @@ function literalFit(name, part) {
   if (part.text === "" || part.text.length === text2.length) return { close: WHOLE, at: 0 };
   if (first === 0) return { close: START, at: 0 };
   for (let at = first; at > 0; at = text2.indexOf(part.text, at + 1)) {
-    if (!/[\p{L}\p{M}\p{N}]$/u.test(text2.slice(0, at))) return { close: WORD2, at };
+    if (!/[\p{L}\p{M}\p{N}]$/u.test(text2.slice(0, at))) return { close: WORD, at };
   }
   return { close: MIDDLE, at: first, ...!startsAlike(name, part) && { vague: true } };
 }
@@ -8931,7 +8897,7 @@ function createSearch({ home, disk, known, written }) {
     const head = text2.slice(0, text2.lastIndexOf("/"));
     if (/^~?\/*$/.test(head)) return startOf(text2, folder);
     const parent = { ...asked, text: head, clearly: true };
-    const isClear = ({ close }) => close <= WORD2;
+    const isClear = ({ close }) => close <= WORD;
     const near = levelByLevel(parent);
     const far = near.some(isClear) ? [] : elsewhere(parent).filter(isClear);
     const fitting = far.length > 0 ? far : near.some(isClear) ? near.filter(isClear) : near;
@@ -8977,7 +8943,7 @@ function createSearch({ home, disk, known, written }) {
       const bestHere = here.reduce((best, { close }) => Math.min(best, close), NONE);
       const bestAway = away[0]?.close ?? NONE;
       const awayFirst = bestHere >= MIDDLE && bestAway < bestHere;
-      const likely = isPath ? here.length === 0 && bestAway >= WORD2 : bestHere >= LETTERS && bestAway >= LETTERS;
+      const likely = isPath ? here.length === 0 && bestAway >= WORD : bestHere >= LETTERS && bestAway >= LETTERS;
       const creation = creationOf(text2, parentFor(asked, here, away), likely);
       const nearby = here.map((at2) => finish(at2, from));
       const distant = away.slice(0, awayFirst && here.length > 0 ? MOST_ELSEWHERE_FIRST : MOST_ELSEWHERE).map((at2) => finish(at2));
@@ -9381,6 +9347,42 @@ function recordRecent(statePath, used) {
     }
   } catch {
   }
+}
+
+// src/catalog/rank.ts
+var GROUPS = ["running", "project", "preset", "adhoc"];
+function rankRows(rows, query2, opts) {
+  if (query2 === "") return rows.slice();
+  const terms = parseTerms(query2);
+  const named = [];
+  const others = [];
+  rows.forEach((row, index) => {
+    if (terms.every((term) => matches2(term, row.name))) {
+      const { tier, boundary } = literalMatch(row.name, query2);
+      named.push({ row, rank: [tier, opts.grouped ? GROUPS.indexOf(row.category) : 0, boundary, index] });
+    } else if (terms.every((term) => matches2(term, `${row.glyph} ${row.name}`) || matches2(term, row.path ?? ""))) {
+      others.push(row);
+    }
+  });
+  named.sort((a, b) => compareRanks(a.rank, b.rank));
+  return [...named.map(({ row }) => row), ...others];
+}
+function compareRanks(a, b) {
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return a[i] - b[i];
+  }
+  return 0;
+}
+function literalMatch(name, query2) {
+  const text2 = lowerCase(name);
+  const literal = lowerCase(query2);
+  if (text2 === literal) return { tier: 0, boundary: 0 };
+  let at = text2.indexOf(literal);
+  if (at < 0) return { tier: 2, boundary: 0 };
+  for (; at >= 0; at = text2.indexOf(literal, at + 1)) {
+    if (!endsInWord(text2.slice(0, at))) return { tier: 1, boundary: 0 };
+  }
+  return { tier: 1, boundary: 1 };
 }
 
 // src/ui/draw.ts
