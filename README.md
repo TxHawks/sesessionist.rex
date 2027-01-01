@@ -78,9 +78,9 @@ If a step gives another result, see
 All but the last of these start on **home**, the launcher's first screen. In a list, type to filter,
 and choose with ↑ ↓ and Enter. The line at the bottom says what Enter will do.
 
-On home and in the history, a filter finds what you type literally and in order: `web log` finds
-`web-login`, and `code/r` finds `~/code/rex`. The other lists still find scattered letters, too. See
-[Filtering](docs/guide/screens-and-keys.md#filtering).
+A filter finds what you type literally and in order: `web log` finds `web-login`, and `code/r` finds
+`~/code/rex`. Lists of branches still find scattered letters, too, and the folder screen searches in
+its own way. See [Filtering](docs/guide/screens-and-keys.md#filtering).
 
 ### Switch to a running session
 

@@ -66,16 +66,18 @@ The matches are in this order:
 On home, matches that are equal in this go by group. Otherwise they keep the order that they have
 without a filter. So a group's heading can be there more than once.
 
-The lists of layouts, worktrees and branches still find scattered letters: `sst` finds `sesessionist`.
-There, the words of a filter, separated by spaces, must all match, in any order. Capitals and accents
-count only in words where you type them, but lists of branches also find the whole filter in other
-capitals. These lists keep their order. The [folder screen](new-sessions.md#folder) searches in its
-own way.
+The lists of [layouts](new-sessions.md#layout) and [worktrees](new-sessions.md#worktree) filter in the
+same way, but keep their order. Each row has several texts there, such as a layout's name and its ID,
+and one of them has to match the whole filter.
 
-What matched is marked, in the row or, for a path, in the details. If home and the history can match a
-filter in several ways, they mark the one with the most in the row's name, then the one at the starts
-of words, then the first. A name that's too long for its row is cut at the right, even if the match is
-in the hidden part.
+Lists of branches still find scattered letters: `sst` finds `sesessionist`. There, the words of a
+filter, separated by spaces, must all match, in any order. Capitals and accents count only in words
+where you type them, but the whole filter is also found in other capitals. These lists keep their
+order, too. The [folder screen](new-sessions.md#folder) searches in its own way.
+
+What matched is marked, in the row or, for a path, in the details. Of several ways to match a filter,
+it's the one with the most in the row's name, then the one at the starts of words, then the first. A
+name that's too long for its row is cut at the right, even if the match is in the hidden part.
 
 ### Steps of a new session
 

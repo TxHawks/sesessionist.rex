@@ -23,7 +23,7 @@ import { discover, revalidateEmptySource } from "../../src/worktrees/discover.ts
 import { ScratchGit } from "../support/git-fixture.ts"
 import type { Cleanup } from "../support/git-fixture.ts"
 import { frontOf } from "../support/sheet.ts"
-import { clickRail, detailsOf, enterOf, highlightedIn, railOf, readDetails, rowsOf } from "../support/screen.ts"
+import { clickRail, detailsOf, enterOf, highlightedIn, markedFact, markedRow, railOf, readDetails, rowsOf } from "../support/screen.ts"
 
 const HOST = "session:host"
 const never = () => new Promise<never>(() => {})
@@ -393,27 +393,85 @@ const MADE_UP: ChooserRow[] = [
     sessionName: "—", status: "Select branch", selected: false },
 ]
 
-test("typing keeps the rows whose name, state, action or path matches, in the listed order", () => {
+const nameOf = (row: string) => row.split(" | ")[0]!
+
+/** Type a filter in place of the last one, and say which rows it finds. */
+function find(app: ReturnType<typeof createTestApp>, query: string): string[] {
+  app.press("ctrl+u")
+  app.type(query)
+  return rowsOf(app).map(nameOf)
+}
+
+test("typing keeps the rows with all of it in the path and name, in the Git state or in what Enter does, in the listed order", () => {
   const { app, results, show } = alone(MADE_UP)
-  const find = (query: string) => {
-    app.press("ctrl+u")
-    app.type(query)
-    return rowsOf(app).map((row) => row.split(" | ")[0])
-  }
   const all = ["alpha", "beta", "gamma-review", "Create worktree…"]
-  assert.deepEqual(find(""), all)
-  assert.deepEqual(find("review"), ["alpha", "beta", "gamma-review"], "the one whose name matches isn't moved up")
-  assert.deepEqual(find("detached"), ["gamma-review"])
-  assert.deepEqual(find("create"), ["Create worktree…"])
-  assert.deepEqual(find("zzz"), [])
+  const cases: [query: string, found: string[]][] = [
+    ["", all],
+    ["review", ["gamma-review"]],
+    ["review/", ["alpha", "beta", "gamma-review"]], // the one whose name matches isn't moved up
+    ["rev/al", ["alpha"]],
+    ["w alp", ["alpha"]],
+    ["branch ot", ["beta"]],
+    ["unborn", ["alpha", "beta"]],
+    ["detached", ["gamma-review"]],
+    ["launch", ["alpha", "gamma-review"]],
+    ["run swi", ["beta"]],
+    ["create", ["Create worktree…"]],
+    ["cr work", ["Create worktree…"]],
+    // In another order, and scattered letters
+    ["alpha rev", []],
+    ["gmrv", []],
+    // In two of the texts
+    ["alpha topic", []],
+    ["beta switch", []],
+    ["detached launch", []],
+    // Where a worktree would be created
+    ["atlas", []],
+  ]
+  for (const [query, found] of cases) assert.deepEqual(find(app, query), found, query)
   assert.match(app.screen().join("\n"), /No matches$/m)
   app.press("enter")
   assert.deepEqual(results, [], "Enter without a match chose something")
-  assert.deepEqual(find("switch"), ["beta"])
+  assert.deepEqual(find(app, "switch"), ["beta"])
   app.press("enter")
   assert.deepEqual(results, [MADE_UP[1]])
   show()
-  assert.deepEqual(rowsOf(app).map((row) => row.split(" | ")[0]), all, "the filter is still on")
+  assert.deepEqual(rowsOf(app).map(nameOf), all, "the filter is still on")
+})
+
+test("the rows of a repository without worktrees are found by their text", () => {
+  const [create, open] = ["Create first worktree…", "Open this folder directly"]
+  const { app } = alone([{ ...MADE_UP[3]!, leaf: create, label: create, selected: true }, {
+    kind: "open-directly", leaf: open, state: "No checkouts", label: open, target: "/w/atlas", sessionName: "Atlas",
+    status: "Launch", selected: false, snapshot: { source: "/w/atlas", identity: "1:2:3" },
+  }])
+  assert.deepEqual(find(app, "first wo"), [create])
+  assert.deepEqual(find(app, "open dir"), [open])
+  assert.equal(markedRow(app)[0], "[Open] this folder [dir]ectly")
+})
+
+test("a worktree that can't be used is found as unavailable, but not by the path in the reason", () => {
+  const label = "Unavailable: Directory not found: /w/old/gone/apps"
+  const gone = { kind: "checkout", leaf: "gone", state: "branch topic", branch: "topic", label, target: "/w/old/gone/apps",
+    sessionName: "Atlas · gone", status: label, selected: false, unavailable: label } as const
+  const { app } = alone([gone, ...MADE_UP])
+  assert.deepEqual(find(app, "unavail"), ["gone"])
+  assert.deepEqual(find(app, "old"), [], "a folder above it, which finds no other row either")
+  assert.deepEqual(find(app, "old/"), ["gone"])
+})
+
+test("what the filter matched is marked: in the name and the path, or else in the Git state, but not in what Enter does", () => {
+  const { app } = alone(MADE_UP)
+  const cases: [query: string, name: string, branch: string, folder: string, git: string][] = [
+    ["rev/al", "[al]pha", "topic", "/w/[rev]iew/alpha", "branch topic, unborn"],
+    ["to unb", "alpha", "[to]pic", "/w/review/alpha", "branch [to]pic, [unb]orn"],
+    ["branch ot", "beta", "[ot]her", "/w/review/beta", "[branch] [ot]her, unborn"],
+    ["switch", "beta", "other", "/w/review/beta", "branch other, unborn"],
+  ]
+  for (const [query, name, branch, folder, git] of cases) {
+    find(app, query)
+    assert.deepEqual([...markedRow(app), markedFact(app, "Folder"), markedFact(app, "Git")], [name, branch, folder, git], query)
+  }
 })
 
 test("a running session is shown in its own layout, which may be another one, or not be defined any more", () => {

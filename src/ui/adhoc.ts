@@ -4,8 +4,8 @@
 // Each screen is made anew when it's shown, from what the draft remembers. A list opens unfiltered, with the last
 // choice highlighted; a field opens with its last text.
 import type { AppApi } from "../app/api.ts"
+import { matchFilter } from "../catalog/filter.ts"
 import { compareCodePoints, sanitize } from "../catalog/text.ts"
-import { matchPositions } from "../folders/fuzzy.ts"
 import { foldCase, nameKey, validateName } from "../launch/fields.ts"
 import type { Preset } from "../types.ts"
 import { BACK, viewDraft } from "./draft.ts"
@@ -44,7 +44,6 @@ export function createPresetList(app: AppApi, { draft, highlight }: PresetListOp
   const { presets } = app.context.definitions
   const view = viewDraft(app, draft)
   const rows = presetRows(presets)
-  const matched = ({ name, shownId = "" }: PresetRow, query: string) => matchPositions([name, shownId], query)
   return createList<PresetRow>({
     ghost: () => "Which layout?",
     rows: (query) => rows.filter((row) => matched(row, query) !== undefined),
@@ -53,8 +52,8 @@ export function createPresetList(app: AppApi, { draft, highlight }: PresetListOp
     shortcuts: ["escape"],
     frame: {
       row(row, query) {
-        const [inName, inId] = matched(row, query) ?? []
         const { name, shownId } = row
+        const { inName, inId } = matched(row, query) ?? {}
         const size: Span = { text: layoutSize(presets[row.id]!.tabs), tone: "dim" }
         return {
           icon: { text: ICONS.layout, tone: "dim" }, name: markMatches<Span>([{ text: name }], inName),
@@ -74,6 +73,14 @@ export function createPresetList(app: AppApi, { draft, highlight }: PresetListOp
     onOpen: view.open,
     onClose: view.close,
   })
+}
+
+/** Where the filter matched, or undefined if it doesn't: in the name, else in the ID. All of it has to be in one of them. */
+function matched({ name, shownId }: PresetRow, query: string): { inName?: Set<number>; inId?: Set<number> } | undefined {
+  const byName = matchFilter(query, name)
+  if (byName !== undefined) return { inName: byName.inName }
+  const byId = shownId === undefined ? undefined : matchFilter(query, shownId)
+  return byId && { inId: byId.inName }
 }
 
 // ---- Name ---------------------------------------------------------------------

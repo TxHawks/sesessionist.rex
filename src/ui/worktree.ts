@@ -1,7 +1,7 @@
 // The worktree chooser: a source's registered checkouts, creation, and what Enter does on each.
 import type { AppApi, Screen } from "../app/api.ts"
 import { stepBack } from "../app/steps.ts"
-import { matchPositions } from "../folders/fuzzy.ts"
+import { matchFilter } from "../catalog/filter.ts"
 import type { ChooserRow } from "../worktrees/choices.ts"
 import { ON_BRANCH } from "../worktrees/discover.ts"
 import { BACK, viewDraft } from "./draft.ts"
@@ -87,14 +87,22 @@ export function createWorktreeChooser(app: AppApi, draft: Draft, { rows, summary
   }
 }
 
+/** What a filter matched, as offsets in a row's texts. */
+interface Matched { leaf?: Set<number>; target?: Set<number>; state?: Set<number> }
+
 /**
- * Where the filter matched a row's texts, or undefined if it doesn't. Its action is searched, too. That isn't marked,
- * because the screen only has it in other words.
+ * Where the filter matched, or undefined if it doesn't: in a checkout's path and name, else in its Git state, else in what
+ * Enter does. All of it has to be in one of them. The last one isn't marked, because the screen only has it in other words.
  */
-function matched(row: ChooserRow, query: string): { leaf: Set<number>; state?: Set<number>; target?: Set<number> } | undefined {
-  const texts = row.kind === "checkout" ? [row.leaf, row.state, row.target, row.label] : [row.label]
-  const [leaf, state, target] = matchPositions(texts, query) ?? []
-  return leaf === undefined ? undefined : { leaf, state, target }
+function matched(row: ChooserRow, query: string): Matched | undefined {
+  const place = matchFilter(query, row.leaf, row.kind === "checkout" ? row.target : undefined)
+  if (place !== undefined) return { leaf: place.inName, target: place.inPath }
+  if (row.kind !== "checkout") return undefined
+  const state = matchFilter(query, row.state)
+  if (state !== undefined) return { state: state.inName }
+  // Without the reason: it can have the whole path, and any folder's name in that would find the row.
+  const does = matchFilter(query, row.unavailable === undefined ? row.label : "Unavailable")
+  return does === undefined ? undefined : {}
 }
 
 /** Beside a checkout is its branch, and beside another row a few words about it. */

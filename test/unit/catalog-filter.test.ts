@@ -1,6 +1,6 @@
 // The strict filter (src/catalog/filter.ts): which characters of a row's name and path are marked as what matched. Which rows
-// it finds, and in which order, is in catalog-rank.test.ts, and the marks on a screen are in home-ui.test.ts and
-// history-ui.test.ts.
+// it finds, and in which order, is in catalog-rank.test.ts, and the marks on a screen are in home-ui.test.ts,
+// history-ui.test.ts, draft-ui.test.ts and worktree-ui.test.ts.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { matchFilter } from "../../src/catalog/filter.ts"
