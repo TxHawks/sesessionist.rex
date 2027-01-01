@@ -158,7 +158,7 @@ test("nothing looks into a guarded folder before the user opens it", async (t) =
 })
 
 test("asking for a folder's branch touches nothing that macOS guards, whether the folder or its repository is in there", (t) => {
-  const { home, at, make, write, finder } = scratch(t)
+  const { at, make, write, finder } = scratch(t)
   make("Documents/work/.git/", "Documents/tree/", "code/tree/")
   write("Documents/work/.git/HEAD", "ref: refs/heads/main\n")
   writeFileSync(at("Documents/tree/.git"), "gitdir: ../work/.git\n")
@@ -188,7 +188,7 @@ test("asking for a folder's branch touches nothing that macOS guards, whether th
   }
   assert.deepEqual(touched, [])
   search({ folder: at("Documents"), text: "" }) // the user opens it
-  assert.ok(home.length > 0 && touched.length > 0, "the watch sees what's read")
+  assert.ok(touched.length > 0, "the watch sees what's read")
   for (const path of ["Documents/work", "code/tree", "code/link", "code/led"]) assert.equal(git(at(path))?.label, "main", path)
 })
 

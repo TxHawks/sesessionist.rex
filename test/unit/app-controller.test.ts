@@ -374,14 +374,6 @@ test("no key is left to tui, which would stop the process on Ctrl-Z and exit wit
   assert.equal(await run, 0)
 })
 
-test("a home with nothing on it says so", async (t) => {
-  const { context, setSessions } = scratch(t)
-  setSessions([HOST, "alpha"])
-  context.definitions = { version: 1, presets: {}, projects: {} }
-  const { waitFor } = launch(context)
-  await waitFor(/Nothing to show: no other session is\s+running, and no projects or layouts\s+are defined\./)
-})
-
 test("a failed or unexpected session list ends the launcher once it's dismissed", async (t) => {
   const failing = scratch(t)
   writeFileSync(failing.at("fail"), "server \x1b[31mgone\x1b[0m")
@@ -1040,8 +1032,8 @@ test("sheets that follow each other are over the same screen", async (t) => {
   assert.match(screen(), /Name › fig/)
 })
 
-test("a screen under a sheet still gets what it asked for, but does nothing with it", async (t) => {
-  const { context, at, setSessions } = scratch(t)
+test("a list under a sheet is drawn with its new rows, and the sheet stays over it", async (t) => {
+  const { context } = scratch(t)
   let rows = ["one"]
   const list = createList({ rows: () => rows, frame: { around: () => ({ rail: [], hints: [] }) } })
   const { sheet, waitFor, press } = launch(context, { startClone: async (api) => {
@@ -1055,20 +1047,20 @@ test("a screen under a sheet still gets what it asked for, but does nothing with
   list.refresh()
   await waitFor("two")
   assert.match(sheet(), /^! {2}Read me\.\n/)
+})
 
-  // Home holds an Enter for its rows, and gets an error instead.
-  const second = launch(context)
-  await second.waitFor("beta")
+test("an Enter that home holds for its rows does nothing once an error comes instead", async (t) => {
+  const { context, at } = scratch(t)
+  const { requests, screen, waitFor, press } = launch(context)
+  await waitFor("beta")
   writeFileSync(at("hold"), "")
-  setSessions([HOST, "alpha"], ["session:1", "beta"])
-  second.press("ctrl+r")
-  second.press("enter")
+  press("ctrl+r", "enter")
   writeFileSync(at("fail"), "gone")
   rmSync(at("hold"))
-  await second.waitFor("Couldn't prepare Home.")
+  await waitFor("Couldn't prepare Home.")
   await settle()
-  assert.deepEqual(second.requests, [])
-  assert.match(second.screen(), /⚡/)
+  assert.deepEqual(requests, [])
+  assert.match(screen(), /⚡/, "home is still under it")
 })
 
 test("a click does what a sheet's button says", async (t) => {

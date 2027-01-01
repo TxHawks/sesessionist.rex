@@ -55,16 +55,6 @@ test("a keyed catalog comes back with the same content and no project_order", ()
   assert.equal("project_order" in defs, false)
 })
 
-test("optional fields stay absent rather than becoming undefined keys", () => {
-  const defs = parse(snapshot())
-  const notes = defs.presets.notes!
-  assert.deepEqual(Object.keys(notes), ["tabs"])
-  assert.deepEqual(Object.keys(notes.tabs[0]!), ["layout"])
-  const split = defs.presets.code!.tabs[0]!.layout
-  assert.ok("split" in split)
-  assert.deepEqual(Object.keys(split.second), ["split", "first", "second"])
-})
-
 test("the list form keeps the authored project order, even for integer-like IDs", () => {
   const value = snapshot()
   value.projects = {

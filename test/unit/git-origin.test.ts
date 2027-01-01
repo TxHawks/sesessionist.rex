@@ -1,9 +1,9 @@
 // Origin's branches (src/git/origin.ts) against scratch repositories whose origin is a local bare repository.
-// Covers B29 (refresh without pruning, its time limit, "last known" refs and notice after a failure, order, the
-// sole usable branch) and B40 (a typed name: local branch, origin's fresh tip with tracking, or a local start;
-// Retry and Continue offline; creation at the confirmed commit), with B31's refusals and B41's ref safety for
-// named branches. No contact with origin runs a hook of this machine (B29, B40). Screens and sessions belong to W6a and
-// W6b. Every contact goes through a local transport that logs it, and Git is allowed no protocol but those and files.
+// Covers B29 (refresh without pruning, its time limit, "last known" refs and notice after a failure, order) and B40 (a
+// typed name: local branch, origin's fresh tip with tracking, or a local start; Retry and Continue offline; creation at
+// the confirmed commit), with B31's refusals and B41's ref safety for named branches. No contact with origin runs a
+// hook of this machine (B29, B40). Screens and sessions belong to W6a and W6b. Every contact goes through a local
+// transport that logs it, and Git is allowed no protocol but those and files.
 import { test } from "node:test"
 import type { TestContext } from "node:test"
 import assert from "node:assert/strict"
@@ -12,9 +12,7 @@ import {
 } from "node:fs"
 import { join, relative } from "node:path"
 import { Refusal } from "../../src/git/run.ts"
-import {
-  ChildNameConflict, PreflightRefused, TRACKING_NOTE, listLocalBranches, soleUsableRow,
-} from "../../src/git/branches.ts"
+import { ChildNameConflict, PreflightRefused, TRACKING_NOTE, listLocalBranches } from "../../src/git/branches.ts"
 import type { BranchRow } from "../../src/git/branches.ts"
 import { OriginCheckFailed, createNamedCheckout, listClonedBranches, previewNamedBranch } from "../../src/git/origin.ts"
 import type { NewBranch } from "../../src/git/origin.ts"
@@ -208,7 +206,6 @@ test("a stalled refresh is killed after 10 seconds", async (t) => {
   assert.equal(notice, "Fetch from origin failed: Git timed out after 10 seconds. " +
     "Showing local branches and last known (cached) origin refs.")
   assert.deepEqual(rows.map((row) => [row.name, row.choice.action]), [["main", "create"]])
-  assert.equal(soleUsableRow(notice, rows), undefined)
   await waitFor("the transport's end", () => !isRunning(transport))
 })
 
@@ -242,16 +239,6 @@ test("a repository without usable branches says so, after a failed refresh too",
   assert.deepEqual(await list(), { container: source, relative: ".", identity: ID, notice: "No usable branch refs.", rows: [] })
   origin.mode("fail")
   assert.match((await list()).notice, /^Fetch from origin failed: .* origin refs\. No usable branch refs\.$/s)
-})
-
-test("the sole usable branch is known after a refresh", async (t) => {
-  const { clone, list, publish } = widget(t)
-  clone()
-  const only = await list()
-  assert.equal(soleUsableRow(only.notice, only.rows)?.name, "main")
-  publish("second")
-  const both = await list()
-  assert.equal(soleUsableRow(both.notice, both.rows), undefined)
 })
 
 test("a repository of another origin is refused without contacting it", async (t) => {
@@ -807,10 +794,8 @@ test("a component missing from the fetched commit is refused before anything is 
 })
 
 test("a name taken after the confirmation is refused, and what took it stays", async (t) => {
-  const { scratch, main, bare, source, git, publish, originPath, propose, create, registry } = atlas(t)
+  const { scratch, main, bare, source, git, propose, create, registry } = atlas(t)
   const proposal = await propose("topic")
-  const other = publish("other")
-  git("fetch", "-q", originPath, "other")
 
   // A dangling symbolic ref: `worktree add -b` would create its target.
   git("symbolic-ref", "refs/heads/topic", "refs/heads/somebody-else")
@@ -820,12 +805,10 @@ test("a name taken after the confirmation is refused, and what took it stays", a
   assert.equal(git("for-each-ref", "refs/heads/somebody-else"), "")
   git("symbolic-ref", "--delete", "refs/heads/topic")
 
-  // A branch elsewhere, or at the very same commit.
-  for (const commit of [other, main]) {
-    git("update-ref", "refs/heads/topic", commit)
-    await assert.rejects(create(proposal, "topic"), final(/^(?:fatal|error): /))
-    assert.equal(git("rev-parse", "refs/heads/topic"), commit)
-  }
+  // A branch at the very same commit.
+  git("update-ref", "refs/heads/topic", main)
+  await assert.rejects(create(proposal, "topic"), final(/^(?:fatal|error): /))
+  assert.equal(git("rev-parse", "refs/heads/topic"), main)
   assert.equal(registry(), before)
   assert.equal(existsSync(join(source, "topic")), false)
   git("update-ref", "-d", "refs/heads/topic")

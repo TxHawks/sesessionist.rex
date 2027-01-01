@@ -6,12 +6,12 @@
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
 import { once } from "node:events"
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { createInterface } from "node:readline"
 import { test } from "node:test"
 import type { TestContext } from "node:test"
-import { BUSY, lockDirectory, lockKey, privateDirectory, withCreationLock } from "../../src/launch/lock.ts"
+import { BUSY, lockDirectory, privateDirectory, withCreationLock } from "../../src/launch/lock.ts"
 
 const LOCK_MODULE = new URL("../../src/launch/lock.ts", import.meta.url).href
 const HANG = { timeout: 60_000 } // a hang detector, never a speed check
@@ -254,36 +254,49 @@ test("every spelling of a held server finds its lock busy", HANG, async (t) => {
   assert.deepEqual(await withCreationLock("unix:fixture.sock", mine, { dir, ...NOW }), busy, "relative path")
 })
 
-test("every name the file system gives a running server's socket has one key", (t) => {
-  const { tmp } = scratch(t)
+/** What another launch gets that tries to take the lock of `server` while one on `held` has it. */
+async function takeWhileHeld(held: string, server: string, dir: string) {
+  const outer = await withCreationLock(held, () => withCreationLock(server, mine, { dir, ...NOW }), { dir, ...NOW })
+  assert.ok(outer.ok, JSON.stringify(outer))
+  return outer.value
+}
+
+test("every name the file system gives a running server's socket finds its lock busy", async (t) => {
+  const { tmp, dir } = scratch(t)
   const socket = "fixture-é.sock"
-  writeFileSync(join(tmp, socket), "") // the key needs only the file, not a listening socket
+  writeFileSync(join(tmp, socket), "") // the lock needs only the file, not a listening socket
   writeFileSync(join(tmp, "other.sock"), "")
-  const key = (name: string) => lockKey(`unix://${tmp}/${name}`)
-  assert.notEqual(key(socket), key("other.sock"))
-  assert.equal(key("fixture-%C3%A9.sock"), key(socket))
+  const take = (name: string) => takeWhileHeld(`unix://${tmp}/${socket}`, `unix://${tmp}/${name}`, dir)
+  assert.deepEqual(await take("other.sock"), free)
+  assert.deepEqual(await take("fixture-%C3%A9.sock"), busy)
   const aliases = [socket.toUpperCase(), socket.normalize("NFD")].filter((name) => existsSync(join(tmp, name)))
   if (aliases.length === 0) t.diagnostic("this file system tells these names apart")
-  for (const alias of aliases) assert.equal(key(alias), key(socket), alias)
+  for (const alias of aliases) assert.deepEqual(await take(alias), busy, alias)
 })
 
-test("a directory with a space has one key, percent-encoded as in REX_SERVER or plain", async (t) => {
+test("a directory with a space has one lock, percent-encoded as in REX_SERVER or plain", async (t) => {
   const { tmp, dir } = scratch(t)
   const [encoded, plain] = [`unix://${tmp}/Application%20Support/rex/server.sock`, `unix://${tmp}/Application Support/rex/server.sock`]
-  assert.equal(lockKey(encoded), lockKey(plain)) // no directory yet
+  assert.deepEqual(await takeWhileHeld(encoded, plain, dir), busy) // no directory yet
   mkdirSync(join(tmp, "Application Support/rex"), { recursive: true })
-  assert.match(lockKey(encoded), /^\d+:\d+\/server\.sock$/)
-  const nested = await withCreationLock(encoded, () => withCreationLock(plain, mine, { dir, ...NOW }), { dir, ...NOW })
-  assert.deepEqual(nested, { ok: true, value: busy })
+  assert.deepEqual(await takeWhileHeld(encoded, plain, dir), busy)
 })
 
-test("a key follows the socket's directory, not a new one of the same name", (t) => {
-  const { tmp } = scratch(t)
+test("a lock follows the socket's directory, not a new one of the same name", async (t) => {
+  const { tmp, dir } = scratch(t)
+  const server = (directory: string) => `unix://${tmp}/${directory}/rex.sock`
   mkdirSync(join(tmp, "a"))
   mkdirSync(join(tmp, "b"))
-  assert.notEqual(lockKey(`unix://${tmp}/a/rex.sock`), lockKey(`unix://${tmp}/b/rex.sock`))
-  assert.match(lockKey(`unix://${tmp}/a/rex.sock`), /^\d+:\d+\/rex\.sock$/)
-  assert.equal(lockKey(`unix://${tmp}/none/../missing/rex.sock`), `${tmp}/missing/rex.sock`) // no directory yet
+  assert.deepEqual(await takeWhileHeld(server("a"), server("b"), dir), free)
+  const moved = await withCreationLock(server("a"), async () => {
+    renameSync(join(tmp, "a"), join(tmp, "moved"))
+    mkdirSync(join(tmp, "a"))
+    return [await withCreationLock(server("moved"), mine, { dir, ...NOW }), await withCreationLock(server("a"), mine, { dir, ...NOW })]
+  }, { dir, ...NOW })
+  assert.deepEqual(moved, { ok: true, value: [busy, free] })
+  // No directory yet.
+  assert.deepEqual(await takeWhileHeld(server("none/../missing"), server("missing"), dir), busy)
+  assert.deepEqual(await takeWhileHeld(server("none"), server("missing"), dir), free)
 })
 
 test("a server that can't have a socket is refused before anything runs", async (t) => {

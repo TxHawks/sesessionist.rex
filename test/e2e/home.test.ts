@@ -148,19 +148,6 @@ test("a launcher keeps its opening definitions through refreshes, beside one tha
   }
 })
 
-test("labels and paths are shown literally, and the filter finds a path by its end", async (t) => {
-  const { fx, definitions, open } = launcher(t)
-  const deep = fx.path("work", ..."abcdefgh".split("").map((name) => name.repeat(9)), "needle")
-  fs.mkdirSync(deep, { recursive: true })
-  definitions.projects.deep = { preset: "dev", name: "Deep", root: deep }
-  const app = open({ cols: 64, rows: 32 })
-  assert.ok(text(await app.waitFor(READY)).includes(HOSTILE_LABEL.slice(0, 40)))
-  app.write("needle")
-  const screen = await app.waitFor("Deep  deep")
-  assert.match(text(screen), /▎. {2}deep$/mu)
-  assert.ok(screen.join("").replace(/\s/g, "").includes(deep), "the details have the whole path")
-})
-
 test("a narrow pane keeps the details and wrapping navigation, and follows a resize", async (t) => {
   const { open } = launcher(t)
   const app = open({ cols: 40, rows: 24 })
@@ -333,19 +320,4 @@ test("a damaged state warns until a refresh finds it repaired, and is never rewr
   app.press("ctrl+r")
   await app.waitFor("/known/root")
   assert.doesNotMatch(text(app.screen()), /Ignoring damaged/)
-})
-
-test("the highlighted project's checkouts are described once Git has answered", async (t) => {
-  const { fx, definitions, open } = launcher(t)
-  const git = fx.useGit()
-  const container = fx.path("container")
-  git("init", "-q", "--bare", path.join(container, ".bare"))
-  fs.writeFileSync(path.join(container, ".git"), "gitdir: ./.bare\n")
-  git("-C", container, "worktree", "add", "-q", "--orphan", "-b", "topic", "topic")
-  definitions.projects.container = { preset: "dev", name: "Container", root: container }
-  const app = open({ cols: 170 })
-  await app.waitFor(READY)
-  app.write("container")
-  await app.waitFor("Git       chosen after Enter · 1 of 1 usable")
-  await app.waitFor("Choose a worktree of Container")
 })

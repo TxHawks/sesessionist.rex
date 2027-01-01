@@ -36,10 +36,6 @@ export interface HostState {
   windows: { window_id: string }[]
   blocks: Block[]
   records: unknown[]
-  foreground?: number
-  screen?: string
-  capture?: { id?: number; content?: string }
-  instance?: string
 }
 
 export const STARTER_BLOCK: Block = { block_id: STARTER, window_id: "window:one", placement: "placed" }

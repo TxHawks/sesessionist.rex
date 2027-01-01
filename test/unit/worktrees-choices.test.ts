@@ -99,7 +99,6 @@ test("several running sessions at one root make it unavailable; sessions that en
   const review = scratch.addCheckout(bare, "review", "review")
   const roots = { "session:1": review, "session:2": review }
   const { rows, summary } = await choose(source, roots)
-  assert.equal(SEVERAL_RUNNING, "Multiple running sessions match this worktree. Choose a running session on the home screen.")
   assert.equal(rows[0]!.label, "Unavailable: " + SEVERAL_RUNNING)
   assert.equal(rows[0]!.unavailable, `Unavailable: ${review}\n${SEVERAL_RUNNING}`)
   assert.deepEqual([rows[0]!.snapshot, rows[0]!.runningSessionId], [undefined, undefined])

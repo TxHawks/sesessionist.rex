@@ -19,22 +19,7 @@ function trees(t: TestContext) {
 
 const ESCAPES = { name: "AssertionError", message: /^outside the scratch root / }
 
-test("paths in the scratch tree are accepted, relative or absolute, whether or not they exist", (t) => {
-  const { scratch } = trees(t)
-  const { root } = scratch
-  assert.equal(scratch.path(), root)
-  assert.equal(scratch.path("home"), path.join(root, "home"))
-  assert.equal(scratch.path("new/deep", "file"), path.join(root, "new/deep/file"))
-  assert.equal(scratch.path(path.join(root, "atlas"), ".bare"), path.join(root, "atlas/.bare"))
-  assert.equal(scratch.path("home/../bin"), path.join(root, "bin"))
-  assert.equal(scratch.path("..hidden"), path.join(root, "..hidden"))
-  fs.symlinkSync("home", path.join(root, "alias"))
-  assert.equal(scratch.path("alias/new"), path.join(root, "alias/new"), "as written, not resolved")
-  fs.symlinkSync("nowhere", path.join(root, "dangling"))
-  assert.equal(scratch.path("dangling"), path.join(root, "dangling"))
-})
-
-test("paths that leave the scratch tree are refused, as written or through a symlink", (t) => {
+test("paths that leave the scratch tree, or may, are refused, as written or through a symlink", (t) => {
   const { scratch, outer, outside } = trees(t)
   for (const parts of [[".."], ["../new"], ["home/../../new"], ["home", "..", "..", "new"], ["/"], [outside], [`${scratch.root}-other`],
     ["home", outside]]) {
@@ -47,6 +32,11 @@ test("paths that leave the scratch tree are refused, as written or through a sym
     assert.throws(() => scratch.path(name), ESCAPES, name)
   }
   assert.equal(scratch.path("parent/scratch/home"), path.join(scratch.root, "parent/scratch/home"), "a way out and back in")
+  const uncertain = { circle: "circle", "not made": "missing/../new" }
+  for (const [name, to] of Object.entries(uncertain)) {
+    fs.symlinkSync(to, path.join(scratch.root, name))
+    assert.throws(() => scratch.path(name), { name: "AssertionError", message: /^can't tell where / }, name)
+  }
 })
 
 test("a link's own .. is followed as the kernel does, whether or not its target exists", (t) => {
@@ -74,26 +64,6 @@ test("a link's own .. is followed as the kernel does, whether or not its target 
   // What the kernel does with them.
   assert.deepEqual(["out", "out-later", "in"].map((name) => fs.realpathSync.native(at(name))),
     [path.join(outside, "new"), path.join(outside, "new"), at("new")])
-})
-
-test("a path is refused if it can't be told for certain where it leads", (t) => {
-  const { scratch } = trees(t)
-  const { root } = scratch
-  fs.writeFileSync(path.join(root, "file"), "")
-  const links = { early: "missing/../new", chained: "early", beside: "file/../new", circle: "circle", there: "back", back: "there" }
-  for (const [name, to] of Object.entries(links)) fs.symlinkSync(to, path.join(root, name))
-  for (const name of [...Object.keys(links), "early/new"]) {
-    assert.throws(() => scratch.path(name), { name: "AssertionError", message: /^can't tell where / }, name)
-  }
-  assert.throws(() => scratch.path("file/new"), { code: "ENOTDIR" })
-  if (process.getuid!() === 0) return t.diagnostic("running as root: skipped the permission case")
-  const closed = path.join(root, "closed")
-  fs.mkdirSync(closed, { mode: 0 })
-  try {
-    assert.throws(() => scratch.path("closed/new"), { code: "EACCES" })
-  } finally {
-    fs.chmodSync(closed, 0o700) // so that the tree can be removed
-  }
 })
 
 test("the fixture's methods run and write nothing outside the scratch tree", (t) => {

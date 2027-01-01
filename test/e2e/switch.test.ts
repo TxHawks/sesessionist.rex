@@ -99,31 +99,24 @@ test("a session that ended since is reported, and nothing takes its place", asyn
   assert.equal(bytes(), before)
 })
 
-test("a lookup that fails is an error with Rex's reason, whatever its exit status", async (t) => {
-  const fx = createFixture(t)
-  const { choose, requests } = launcher(fx)
-  const app = await choose("beta", BETA)
-  fx.setFlag("list-error", { code: 6, stderr: "Error: session list unavailable\n" })
-  app.press("enter")
-  const shown = text(await app.waitFor(`Couldn't check session ${BETA}.`))
-  assert.ok(shown.endsWith(`Couldn't check session ${BETA}.\n\nCouldn't list running sessions (rex exit 6).\n\n` +
-    `Error: session list unavailable${ONLY_DISMISS}`), shown)
-  app.press("esc")
-  assert.equal(await app.waitExit(), 1)
-  assert.deepEqual(requests(), [LIST, LIST, FOCUS])
-})
-
-test("a lookup reply that can't be trusted isn't used, even if it names the session", async (t) => {
-  const fx = createFixture(t)
-  const { choose, requests } = launcher(fx)
-  const app = await choose("beta", BETA)
-  fx.setFlag("list-reply", JSON.stringify({ sessions: [{ session_id: BETA, label: "beta" }, { session_id: "session:\x1b[2J" }] }))
-  app.press("enter")
-  const shown = text(await app.waitFor("Rex returned an unexpected session list."))
-  assert.ok(shown.endsWith(ONLY_DISMISS), shown)
-  app.press("esc")
-  assert.equal(await app.waitExit(), 1)
-  assert.deepEqual(requests(), [LIST, LIST, FOCUS])
+test("a lookup that fails, or whose reply can't be trusted, is an error with the reason, even if it names the session", async (t) => {
+  const untrusted = JSON.stringify({ sessions: [{ session_id: BETA, label: "beta" }, { session_id: "session:\x1b[2J" }] })
+  for (const [flag, content, reason] of [
+    ["list-error", { code: 6, stderr: "Error: session list unavailable\n" },
+      "Couldn't list running sessions (rex exit 6).\n\nError: session list unavailable"],
+    ["list-reply", untrusted, "Rex returned an unexpected session list."],
+  ] as const) {
+    const fx = createFixture(t)
+    const { choose, requests } = launcher(fx)
+    const app = await choose("beta", BETA)
+    fx.setFlag(flag, content)
+    app.press("enter")
+    const shown = text(await app.waitFor(`Couldn't check session ${BETA}.`))
+    assert.ok(shown.endsWith(`Couldn't check session ${BETA}.\n\n${reason}${ONLY_DISMISS}`), shown)
+    app.press("esc")
+    assert.equal(await app.waitExit(), 1)
+    assert.deepEqual(requests(), [LIST, LIST, FOCUS])
+  }
 })
 
 test("Esc during the lookup sends no switch, and returns to the opening block", async (t) => {

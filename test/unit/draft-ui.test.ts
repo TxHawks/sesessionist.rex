@@ -101,6 +101,25 @@ test("a layout is found by its name or its ID, which is marked where it matched"
   assert.equal(ui.result(), undefined)
 })
 
+test("a match keeps the other styles of its row, and an accent stays with its letter", (t) => {
+  const { home, api } = scratch(t)
+  // The first one is highlighted, which has colours of its own.
+  const presets = { beach: { ...PRESETS.docs!, label: "A cafe" }, tea: { ...PRESETS.docs!, label: "Old cafe\u0301" } }
+  const ui = show(home, layoutFor({ source: api, baseName: "api" }), { presets })
+  const row = () => {
+    const { x, y } = ui.app.find("Old caf")!
+    return Array.from({ length: 50 }, (_, at) => ui.app.cell(x + at, y)!)
+  }
+  const plain = row()
+  for (const [text, matched] of [["cafe", "cafe\u0301"], ["ea", "ea"]] as const) { // in its name, in its ID
+    ui.app.press("ctrl+u")
+    ui.app.type(text)
+    assert.equal(row().filter(({ underline }) => underline).map((cell) => cell.text).join(""), matched)
+    assert.deepEqual(row().map((cell) => cell.text), plain.map((cell) => cell.text))
+    assert.deepEqual(row().map((cell, at) => cell.underline ? plain[at] : cell), plain)
+  }
+})
+
 test("a click on a step that's done ends the screen with it; a launch chosen whole has nothing to go back to", (t) => {
   const { home, api } = scratch(t)
   const draft: Partial<Draft> = { source: api, baseName: "api" }
@@ -134,12 +153,6 @@ test("the name is checked while it's typed, and the details show the session it 
   assert.deepEqual(ui.says("Session"), ["—"])
   ui.app.press("enter")
   assert.deepEqual(ui.result(), { key: "enter", query: "  " }, "it's the launch that refuses")
-})
-
-test("an empty name says what to type", (t) => {
-  const { home } = scratch(t)
-  const ui = show(home, nameFor({ source: "/", presetId: "base" }, ""))
-  assert.match(ui.app.screen()[1]!, /⚡ A name for the session/)
 })
 
 test("for a source with worktrees, one is chosen next, and the name is only the first part of the session's", async (t) => {

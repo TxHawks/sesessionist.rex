@@ -123,8 +123,6 @@ export interface Fixture {
   recordPublications(file: string): () => string[]
   /** Run the command in the fixture's environment, without a terminal. */
   run(argv: string[], opts?: { cwd?: string }): Promise<RunResult>
-  /** Run the stand-in with the picker's connection flags. */
-  rex(...args: string[]): Promise<RunResult>
   /** spawnApp in the fixture's environment; killed after the test. */
   spawnApp(options?: Partial<AppOptions>): App
 }
@@ -265,7 +263,6 @@ syncBuiltinESMExports() // for "import { renameSync }" too
         })
         child.stdin?.end()
       }),
-    rex: (...args) => fixture.run([path.join(FIXTURE_BIN, "rex"), ...connection, "-C", CLIENT, ...args]),
     spawnApp(options) {
       const given = options?.env ?? env
       // A test that changes only PATH means the launcher's too.

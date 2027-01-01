@@ -18,20 +18,17 @@ type RexLayout =
 export interface SessionCreateRequest {
   label: string
   initial_windows: { window_label: string; layout: RexLayout }[]
-  idempotency_key?: string
 }
 
 /** One atomic request for every tab and pane of the preset, all starting in `root`. */
-export function sessionCreateRequest(name: string, preset: Preset, root: string, idempotencyKey?: string): SessionCreateRequest {
-  const request: SessionCreateRequest = {
+export function sessionCreateRequest(name: string, preset: Preset, root: string): SessionCreateRequest {
+  return {
     label: name,
     initial_windows: preset.tabs.map((tab, index) => ({
       window_label: tab.label ?? `Tab ${index + 1}`,
       layout: rexLayout(tab.layout, root),
     })),
   }
-  if (idempotencyKey !== undefined) request.idempotency_key = idempotencyKey
-  return request
 }
 
 function rexLayout(node: LayoutNode, root: string): RexLayout {

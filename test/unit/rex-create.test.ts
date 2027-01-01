@@ -3,7 +3,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import {
-  classifyCreateReply, classifyHandoffError, CREATE_STATUS, createArgs, focusArgs, handoffStatus, sessionCreateRequest, switchArgs,
+  classifyCreateReply, classifyHandoffError, createArgs, focusArgs, handoffStatus, sessionCreateRequest, switchArgs,
 } from "../../src/rex/create.ts"
 import { runArgv } from "../../src/rex/client.ts"
 import type { Preset } from "../../src/types.ts"
@@ -47,12 +47,6 @@ test("the request holds every tab and pane of the preset, all in the same direct
       { window_label: "Tab 2", layout: leaf() },
     ],
   })
-})
-
-test("an idempotency key is sent only when given", () => {
-  const preset: Preset = { tabs: [{ layout: {} }] }
-  assert.equal("idempotency_key" in sessionCreateRequest("x", preset, ROOT), false)
-  assert.equal(sessionCreateRequest("x", preset, ROOT, "k1").idempotency_key, "k1")
 })
 
 test("requests are single arguments, whatever the text", () => {
@@ -104,7 +98,6 @@ test("an undecodable reply is unknown, even with a session ID or a rejection", a
 test("a request that rex never made isn't a rejection or an unknown result", async () => {
   const reply = classifyCreateReply(await runArgv(["/nonexistent/rex", "api"]))
   assert.deepEqual(reply, { kind: "not-sent", message: "Couldn't run /nonexistent/rex: no such file or directory" })
-  assert.deepEqual(CREATE_STATUS, { created: "accepted", rejected: "refused", unknown: "unconfirmed", "not-sent": "not-sent" })
 })
 
 const created = (reply: unknown) => classifyCreateReply({ code: 0, stdout: JSON.stringify(reply), stderr: "" })

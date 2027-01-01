@@ -68,7 +68,7 @@ export const unsafeDirectory = (dir: string, use: string) => `Unsafe ${use} dire
  *
  * Throws if no file could have that path.
  */
-export function lockKey(server: string): string {
+function lockKey(server: string): string {
   const path = realPath(socketPath(server))
   const directory = dirname(path)
   let folder

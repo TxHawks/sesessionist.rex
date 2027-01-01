@@ -1,9 +1,9 @@
-// Covers B7 (name rules, worktree suffix), B19 (default name) and the case
-// folding B6 and B16 share.
+// Covers B7 (name rules), B19 (default name) and the case folding B6 and B16
+// share. The worktree suffix and the comparison of names: launch-flow.test.ts.
 
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { defaultBaseName, finalSessionName, foldCase, nameKey, validateName } from "../../src/launch/fields.ts"
+import { defaultBaseName, foldCase, validateName } from "../../src/launch/fields.ts"
 
 const TOO_LONG_OR_EMPTY = "Session base name must be 1 to 128 characters after trimming."
 
@@ -34,16 +34,6 @@ test("controls are refused anywhere, even where trimming would remove them", () 
   }
 })
 
-test("a worktree suffix counts towards the final name's limit", () => {
-  assert.equal(finalSessionName("atlas"), "atlas")
-  assert.equal(finalSessionName("atlas", "review"), "atlas · review")
-  const base = "a".repeat(120)
-  assert.equal(validateName(base).ok, true)
-  assert.deepEqual(validateName(finalSessionName(base, "review"), "Final session name"), {
-    ok: false, reason: "Final session name must be 1 to 128 characters after trimming.",
-  })
-})
-
 test("folding matches names Python's casefold treats as equal", () => {
   for (const [a, b] of [["ATLAS", "atlas"], ["Straße", "STRASSE"], ["ΟΔΟΣ", "οδος"], ["ΟΔΟΣ", "οδοσ"], ["ſ", "S"], ["ẞ", "ß"]] as const) {
     assert.equal(foldCase(a), foldCase(b), `${a} ${b}`)
@@ -51,9 +41,4 @@ test("folding matches names Python's casefold treats as equal", () => {
   for (const [a, b] of [["ı", "i"], ["é", "e"], ["atlas", "atlas "]] as const) {
     assert.notEqual(foldCase(a), foldCase(b), `${a} ${b}`)
   }
-})
-
-test("two names are the same whatever their case and the space around them", () => {
-  for (const [a, b] of [[" Straße\u3000", "STRASSE"], ["\u001c\u0085desk\t", "Desk"]] as const) assert.equal(nameKey(a), nameKey(b))
-  assert.notEqual(nameKey("\ufeffdesk"), nameKey("desk"))
 })

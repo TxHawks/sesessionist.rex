@@ -13,7 +13,7 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { Refusal } from "../../src/git/run.ts"
+import { Refusal, gitChecked } from "../../src/git/run.ts"
 import {
   ChildNameConflict, RefChanged, RefUnconfirmed, TRACKING_NOTE, branchRows, creationRow, exactRef, fetchSpecs,
   listLocalBranches, localRepository, localWriteOptions, mapRef, noHooks, originMapping, soleUsableRow, unusedChild,
@@ -276,17 +276,6 @@ test("the sole usable branch is taken only without a notice or a tracking note",
   assert.equal(soleUsableRow("", [only!]), undefined)
 })
 
-test("creation rechecks that the branch exists, still has no checkout, and is still local or origin's", async (t) => {
-  const { scratch, bare, source, git } = atlas(t)
-  const at = { container: source, common: bare, scope: "clone" } as const
-  await assert.rejects(creationRow(at, "gone"), refusal(Refusal, "Branch no longer exists: gone"))
-  await assert.rejects(creationRow(at, "fix/picker", "remote"),
-    refusal(Refusal, "Branch changed since selection: fix/picker is now local"))
-  assert.equal((await creationRow(at, "fix/picker", "local")).tip, git("rev-parse", "fix/picker"))
-  git("worktree", "add", "-q", scratch.path("taken"), "fix/picker")
-  await assert.rejects(creationRow(at, "fix/picker"), refusal(Refusal, /^Cannot create this checkout: .* · .*\/taken$/))
-})
-
 // --- The repository ---
 
 test("new checkouts go into the container of the source's repository, whichever part of it is the source", async (t) => {
@@ -401,24 +390,45 @@ test("an exact ref is found by its full path, and unusable targets are marked wi
 
 // --- Local writes (B41) ---
 
-test("only filters in effect and hooks are overridden, by exact name", async (t) => {
+/** The settings in effect for a Git command with these options, by key. */
+async function settings(options: string[]): Promise<Record<string, string>> {
+  const { stdout } = await gitChecked([...options, "config", "--null", "--list"])
+  return Object.fromEntries(stdout.split("\0").filter(Boolean).map((entry) => {
+    const end = entry.indexOf("\n")
+    return [entry.slice(0, end), entry.slice(end + 1)]
+  }))
+}
+
+test("a local write has hooks, the file monitor, submodules and the filters in effect switched off, nothing else", async (t) => {
   const { scratch, bare, git } = atlas(t)
+  const gitDir = "--git-dir=" + bare
   scratch.configureGlobally("filter.off.smudge", "expand")
   git("config", "filter.off.smudge", "")
   git("config", "filter.a=b.process", "run")
   git("config", "filter.clean-only.clean", "shrink")
-  git("config", "hook.note.event", "post-index-change")
-  const hooks = ["-c", "core.hooksPath=/dev/null", "--config-env=hook.note.enabled=SESESSIONIST_GIT_FALSE"]
-  assert.deepEqual(await noHooks("--git-dir=" + bare), hooks)
-  assert.deepEqual(await localWriteOptions("--git-dir=" + bare), [
-    ...hooks, "-c", "core.fsmonitor=false", "-c", "submodule.recurse=false",
-    "--config-env=filter.a=b.process=SESESSIONIST_GIT_EMPTY",
-    "--config-env=filter.a=b.required=SESESSIONIST_GIT_TRUE",
-    "--config-env=filter.a=b.smudge=SESESSIONIST_GIT_EMPTY",
-  ])
-  // Without a repository, the user's configuration still counts.
+  git("config", "hook.no=te.event", "post-index-change")
+  git("config", "core.hooksPath", "hooks")
+  git("config", "core.fsmonitor", "true")
+  git("config", "submodule.recurse", "true")
+
+  const refs = await settings([...await noHooks(gitDir), gitDir])
+  assert.deepEqual([refs["core.hookspath"], refs["hook.no=te.enabled"]], ["/dev/null", "false"])
+
+  const files = await settings([...await localWriteOptions(gitDir), gitDir])
+  assert.deepEqual([files["core.hookspath"], files["hook.no=te.enabled"], files["core.fsmonitor"], files["submodule.recurse"]],
+    ["/dev/null", "false", "false", "false"])
+  const filter = (name: string) => ["process", "smudge", "clean", "required"].map((setting) => files[`filter.${name}.${setting}`])
+  assert.deepEqual(filter("a=b"), ["", "", undefined, "true"], "a file that needs it fails")
+  // A required filter without a program would make these fail too, though nothing of theirs would run.
+  assert.deepEqual(filter("off"), [undefined, "", undefined, undefined])
+  assert.deepEqual(filter("clean-only"), [undefined, undefined, "shrink", undefined])
+})
+
+test("without a repository, the hooks of the user's configuration are still switched off", async (t) => {
+  const { scratch } = atlas(t)
   scratch.configureGlobally("hook.mine.event", "reference-transaction")
-  assert.deepEqual(await noHooks(), [...hooks.slice(0, 2), "--config-env=hook.mine.enabled=SESESSIONIST_GIT_FALSE"])
+  const config = await settings(await noHooks())
+  assert.deepEqual([config["core.hookspath"], config["hook.mine.enabled"]], ["/dev/null", "false"])
 })
 
 test("a filter whose name can't be passed to Git exactly refuses instead of possibly running", async (t) => {

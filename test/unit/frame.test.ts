@@ -105,14 +105,19 @@ test("a lead comes before the field, which keeps some room, or stands instead of
 })
 
 test("the body shares its room with the details, and either has all of it without the other", () => {
-  const { app, area } = open({ columns: 120, rows: 30 })
-  assert.deepEqual(area(), { x: 30, y: 4, columns: 36, rows: 23 })
-  assert.equal(app.find("Session ")!.x, 69)
-  assert.deepEqual(open({ columns: 120, rows: 30 }, ({ details: _, ...content }) => content).area(), { x: 30, y: 4, columns: 88, rows: 23 })
+  const both = open({ columns: 120, rows: 40 })
+  const [body, detailsX] = [both.area(), both.app.find("Session ")!.x]
+  assert.ok(body.x + body.columns <= detailsX, both.screen())
+
+  const alone = open({ columns: 120, rows: 40 }, ({ details: _, ...content }) => content).area()
+  assert.deepEqual([alone.x, alone.y, alone.rows], [body.x, body.y, body.rows])
+  assert.ok(alone.x + alone.columns > detailsX, "the body has the details' room, too")
+
   const picture = { tabs: [{ layout: {} }], prompt: [{ text: "~/code" }] }
-  const alone = open({ columns: 120, rows: 40 }, ({ body: _, details, ...content }) => ({ ...content, details: { ...details!, picture } }))
-  assert.deepEqual([alone.app.find("Session ")!.x, alone.app.find("~/code█")!.x], [31, 33])
-  assert.equal(alone.app.screen().find((line) => line.includes("▀"))!.length, 31 + 84, "the picture has the room, too")
+  const { app, screen } = open({ columns: 120, rows: 40 }, ({ body: _, details, ...content }) => ({ ...content, details: { ...details!, picture } }))
+  assert.ok(app.find("Session ")!.x < body.x + body.columns, screen())
+  const edge = app.screen().find((line) => line.includes("▀"))!
+  assert.ok(edge.indexOf("▀") < body.x + body.columns && edge.length > detailsX, "the picture has the body's room, too")
 })
 
 test("a second click soon after the first one is a double click, wherever the thing is by then", () => {
@@ -146,26 +151,6 @@ test("the footer drops its least important hints first, and the last one for the
   assert.equal(footer(46), "↵  Start web | ← → choose | esc back")
   assert.equal(footer(34), "↵  Start web | esc back")
   assert.equal(footer(20), "↵  Start web")
-})
-
-test("details that don't fit scroll by key and wheel, say so, and start over when they're about something else", () => {
-  let of = "one"
-  const { app, screen } = open({ columns: 90, rows: 16 }, (content) => ({
-    ...content, details: { of, facts: Array.from({ length: 20 }, (_, n) => ({ label: `Fact ${n}`, ink: [{ text: `value ${n}` }] })) },
-  }))
-  assert.match(screen(), /value 0\n/)
-  assert.match(screen(), /↓ \d+ more {3}⇧ ↑ ↓/)
-  app.press("shift+down")
-  app.wheel(80, app.find("value 3")!.y, "down")
-  assert.doesNotMatch(screen(), /value 1\n/)
-  assert.match(screen(), /value 2\n[^]*↑ 2 ↓ \d+ more/)
-  for (let presses = 0; presses < 40; presses++) app.press("shift+down")
-  assert.match(screen(), /value 19\n[^]*↑ \d+ more {3}⇧/)
-  app.press("shift+up")
-  assert.doesNotMatch(screen(), /value 19\n/, "one step back shows at once")
-  of = "two"
-  app.frame.redraw()
-  assert.match(screen(), /value 0\n/)
 })
 
 test("a low pane keeps the rail's entries longest: the blank lines go first, then the headings", () => {

@@ -210,9 +210,9 @@ test("a refused launch keeps the directory made for it, and Retry takes no other
   fs.mkdirSync(source)
   fs.writeFileSync(path.join(source, "theirs"), "untouched")
   app.press("r")
-  const replaced = flat(await app.waitFor(says("No session creation was requested this time.")))
-  assert.ok(replaced.includes(`Directory created: ${source} Created directory was replaced: ${source}`), replaced)
-  assert.ok(!replaced.includes("r retry") && !replaced.includes("b back"), replaced)
+  const replaced = (await app.waitFor("Created directory was replaced")).filter(Boolean).join("\n")
+  assert.equal(replaced, `!  Couldn't launch from ${source} with layout dev.\nDirectory created: ${source}\n` +
+    `Created directory was replaced: ${source}\nNo session creation was requested this time.\n↵ esc dismiss`)
   app.write("rb")
   await dismissed(app)
   assert.deepEqual(creations(), [1])

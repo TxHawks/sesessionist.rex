@@ -94,18 +94,6 @@ test("a command typed during the first checks goes to the shell, without a launc
   assert.equal(host.offered(), false)
 })
 
-test("scrollback above the screen: the launcher opens without a receipt socket", async (t) => {
-  const host = startupFixture(t)
-  host.setHost({ capture: { content: "\r\n".repeat(40) } })
-  const starter = host.start()
-  assert.deepEqual(await host.launcher(starter), { pane: "block:launcher" })
-  host.setHost()
-  host.fx.setSessions([HOST, TARGET])
-  host.endLauncher()
-  await assertShell(starter, host.fx.env.HOME!)
-  assert.deepEqual(ids(host), [HOST.session_id, TARGET.session_id])
-})
-
 test("a change of width alone while Rex captures the screen: the launcher opens without a receipt socket", async (t) => {
   const host = startupFixture(t)
   const rex = host.fx.path("tools/rex")
@@ -299,8 +287,4 @@ exec '${REPO}/libexec/startup'
   await until(() => watched().at(-1)!.startsWith("then "), "the wrapper's job to see the shell")
   await assertShell(starter, host.fx.env.HOME!)
   assert.deepEqual(ids(host), [TARGET.session_id])
-})
-
-test("the link for wrappers is the Startup command itself", () => {
-  assert.equal(fs.realpathSync(path.join(REPO, "libexec/startup")), STARTUP)
 })

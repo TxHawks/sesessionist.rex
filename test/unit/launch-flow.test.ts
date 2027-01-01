@@ -1,7 +1,7 @@
 // The launch flow against the stand-in rex, real directories, Git repositories and state files, with a scripted user
 // instead of screens. The keys and the waiting are in test/e2e/launch.test.ts.
-// Covers B2, B3, B5-B8, B10, B12, B20, B21, B27, B34, B35, B37, B42 and B49. Fixture evidence only: no real Rex is
-// involved.
+// Covers B2, B3, B5-B8, B10, B12, B20, B21, B27, B34, B35, B37, B42 and B49, and that a job's files that can't be
+// removed are said (review-round3, Core #3). Fixture evidence only: no real Rex is involved.
 import assert from "node:assert/strict"
 import {
   fstatSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync,
@@ -11,32 +11,29 @@ import { test } from "node:test"
 import type { TestContext } from "node:test"
 import { setTimeout as sleep } from "node:timers/promises"
 import { fileURLToPath } from "node:url"
-import type { AppApi, AppContext, MessageLines } from "../../src/app/api.ts"
+import type { AppContext } from "../../src/app/api.ts"
 import { launch } from "../../src/app/hooks/launch.ts"
 import type { LaunchRequest } from "../../src/app/hooks/launch.ts"
 import type { WorktreeChoice, WorktreeRequest } from "../../src/app/hooks/worktree.ts"
 import { withCreationLock } from "../../src/launch/lock.ts"
 import { createReceiptListener } from "../../src/startup/receipt.ts"
+import { SWITCH_GUIDANCE } from "../../src/switch/flow.ts"
 import type { Back } from "../../src/ui/draft.ts"
 import type { Definitions, Origin, StateDoc } from "../../src/types.ts"
 import { destinationSnapshot, directoryIdentity } from "../../src/worktrees/discover.ts"
 import type { Destination } from "../../src/worktrees/discover.ts"
+import { runFeature } from "../support/app.ts"
+import type { Answer } from "../support/app.ts"
 import { CLIENT, HOST_SESSION, SESSIONS, createFixture } from "../support/fixture.ts"
+import type { Fixture } from "../support/fixture.ts"
 import { ScratchGit } from "../support/git-fixture.ts"
+import { assertLeft, usurped, writeUntidyRex } from "../support/jobs.ts"
 import { movedDuringSave } from "../support/state.ts"
 
 const REX = fileURLToPath(new URL("../fixtures/bin/rex", import.meta.url))
 const MAIN = fileURLToPath(new URL("../../src/main.ts", import.meta.url))
 const CREATED = "session:created-1"
 const project = (project_id: string): Origin => ({ kind: "project", project_id })
-
-type Answer = "back" | "retry" | "dismiss"
-type Ending = { end: Back } | { end: "exit" | "dismiss" | "fail"; code: number; text: string }
-
-class Ended {
-  ending: Ending
-  constructor(ending: Ending) { this.ending = ending }
-}
 
 /** What the draft records of a directory it creates. */
 function createdDirectory(path: string) {
@@ -83,68 +80,34 @@ function scratch(t: TestContext) {
   const damage = { warned: false, reports: 0 }
 
   /**
-   * Launch for a user who gives these answers to the errors, one each. An answer can also be a function, which changes
-   * something first. `choose` stands for the worktree chooser. The user dismisses the first wait once `dismissal` resolves.
+   * Launch for a user who gives these answers and dismisses the first wait once `dismissal` resolves. `choose` stands for
+   * the worktree chooser.
    */
   async function run(request: LaunchRequest, answers: (Answer | (() => Answer))[] = [],
                      choose?: (request: WorktreeRequest) => WorktreeChoice | Back | Promise<WorktreeChoice | Back>,
-                     dismissal: Promise<void> = new Promise(() => {})) {
-    const errors: { text: string; actions: readonly string[] }[] = []
-    const text = (lines: MessageLines) => lines.filter(Boolean).join("\n")
+                     dismissal?: Promise<void>) {
     const made = request.kind === "adhoc" && request.created ? { ...request.created } : undefined
     const assertClosed = () => {
       if (made) assert.equal(handles(made), 0, "the created directory is still held open")
     }
-    const end = async (ending: "exit" | "dismiss" | "fail", code: number, lines: MessageLines = []): Promise<never> => {
-      assertClosed() // here, not later: the real ones never return
-      throw new Ended({ end: ending, code, text: text(lines) })
-    }
     let chosen = 0
-    const hints: string[] = []
-    /** The dismissed task: it may still be at work. */
-    let abandoned: Promise<unknown> | undefined
-    const app = {
-      context,
+    const result = await runFeature(context, (app) => launch(app, request), {
+      answers, dismissal,
       hooks: {
-        async chooseWorktree(_app: AppApi, asked: WorktreeRequest) {
+        async chooseWorktree(_app, asked) {
           chosen++
           assert.ok(choose, "asked for a worktree")
           return choose(asked)
         },
       },
-      async wait({ hint, task }: { hint: string | string[]; task: (signal: AbortSignal) => Promise<unknown> }) {
-        hints.push([hint].flat().join("\n"))
-        const abort = new AbortController()
-        const work = task(abort.signal)
-        return Promise.race([work.then((value) => ({ dismissed: false, value })), dismissal.then(() => {
-          abandoned = work
-          abort.abort()
-          return { dismissed: true }
-        })])
-      },
-      async error(lines: MessageLines, actions: readonly string[]) {
-        errors.push({ text: text(lines), actions })
-        const next = answers.shift()
-        const answer = typeof next === "function" ? next() : next
-        if (answer === undefined || answer === "dismiss") return end("dismiss", 1)
-        assert.ok(actions.includes(answer), `no ${answer} was offered: ${text(lines)}`)
-        return answer
-      },
-      fail: (lines: MessageLines, { exitCode = 1 } = {}) => end("fail", exitCode, lines),
-      exit: (code = 0) => end("exit", code),
-      dismiss: (code = 0) => end("dismiss", code),
-      releaseFocus() {},
       notifyDamage() {
         damage.reports++
         return !damage.warned
       },
-    } as unknown as AppApi
-    const ending = await launch(app, request).then((end): Ending => ({ end }), (error: unknown) => {
-      if (error instanceof Ended) return error.ending
-      throw error
+      onEnd: assertClosed, // then, not later: the real ones never return
     })
     assertClosed()
-    return { ending, errors, chosen, hints, abandoned }
+    return { ...result, chosen }
   }
 
   return {
@@ -163,6 +126,7 @@ function scratch(t: TestContext) {
 }
 
 const launched = { end: "exit", code: 0, text: "" }
+const LIMIT = "Error: session limit reached (status=409 code=conflict)\n"
 const checkout = (destinations: Destination[], leaf: string): WorktreeChoice =>
   ({ kind: "checkout", snapshot: destinationSnapshot(destinations.find(({ path }) => basename(path) === leaf)!) })
 
@@ -318,15 +282,13 @@ test("a replay is refused if its preset or directory isn't what it was", async (
   assert.deepEqual(fx.calls(), [])
 })
 
-test("a directory created for the launch is named in every refusal, and used only while it's the same one", async (t) => {
+test("a directory created for the launch is held open and named in every refusal", async (t) => {
   const { fx, run, adhoc, creations, created } = scratch(t)
   const source = fx.path("work/new")
   const identity = createdDirectory(source)
-  const request = adhoc(source, { created: identity })
   const notice = `Directory created: ${source}`
-
-  fx.setFlag("create-error", "Error: session limit reached (status=409 code=conflict)\n")
-  const kept = await run(request, [() => {
+  fx.setFlag("create-error", LIMIT)
+  const { ending, errors, hints } = await run(adhoc(source, { created: identity }), [() => {
     assert.equal(handles(identity), 1, "the created directory isn't held open")
     fx.clearFlag("create-error")
     fx.setSessions([{ session_id: "session:2", label: "ONE OFF" }])
@@ -336,18 +298,22 @@ test("a directory created for the launch is named in every refusal, and used onl
     fx.setSessions(SESSIONS)
     return "retry"
   }])
-  const rejection = `Session creation rejected for "One off" at ${source}.\nError: session limit reached (status=409 code=conflict)`
-  assert.deepEqual(kept.errors[0], { text: `${notice}\n${rejection}`, actions: ["retry"] })
-  assert.match(kept.errors[1]!.text, /^Couldn't launch One off\.\nDirectory created: .*\nA session named "One off" is already running/)
-  assert.ok(kept.ending.end === "fail" && kept.ending.text.startsWith("New session state unknown; Retry if needed.\n" +
+  assert.deepEqual(errors[0], { text: `${notice}\nSession creation rejected for "One off" at ${source}.\n${LIMIT.trimEnd()}`, actions: ["retry"] })
+  assert.match(errors[1]!.text, /^Couldn't launch One off\.\nDirectory created: .*\nA session named "One off" is already running/)
+  assert.ok(ending.end === "fail" && ending.text.startsWith("New session state unknown; Retry if needed.\n" +
     `Retry unavailable: the earlier request may still be running.\n${notice}\nSession One off at ${source} (rex exit 1).`))
   assert.deepEqual(creations(), [1, 1])
-  assert.equal(kept.hints[1], `${notice}\nNew session state unknown; Retry if needed.\n` +
+  assert.equal(hints[1], `${notice}\nNew session state unknown; Retry if needed.\n` +
     "Retry unavailable: the earlier request may still be running.")
+  assert.deepEqual(created(), [])
+})
 
-  // Another directory took its place: it's neither used nor removed, and Retry can't help.
-  fx.setFlag("create-error", "Error: session limit reached (status=409 code=conflict)\n")
-  const replaced = await run(request, [() => {
+test("another directory in the place of the one created for the launch is neither used nor removed, and Retry can't help", async (t) => {
+  const { fx, run, adhoc, created } = scratch(t)
+  const source = fx.path("work/new")
+  const identity = createdDirectory(source)
+  fx.setFlag("create-error", LIMIT)
+  const { ending } = await run(adhoc(source, { created: identity }), [() => {
     fx.clearFlag("create-error")
     renameSync(source, `${source}.old`)
     mkdirSync(source)
@@ -357,74 +323,86 @@ test("a directory created for the launch is named in every refusal, and used onl
     Object.assign(identity, { dev, ino, birthtimeMs: undefined })
     return "retry"
   }])
-  assert.deepEqual(replaced.ending, { end: "fail", code: 1, text: `Couldn't launch One off.\n${notice}\n` +
+  assert.deepEqual(ending, { end: "fail", code: 1, text: `Couldn't launch One off.\nDirectory created: ${source}\n` +
     `Created directory was replaced: ${source}\nNo session creation was requested this time.` })
   assert.deepEqual(readdirSync(source), ["theirs"])
-  rmSync(source, { recursive: true })
-  const gone = await run(request)
-  assert.deepEqual(gone.ending, { end: "fail", code: 1,
-    text: `Couldn't launch One off.\n${notice}\nCreated directory is no longer at this path: ${source}` })
   assert.deepEqual(created(), [])
 })
 
-test("a directory created for the launch is named in whatever is said about the handoff too", async (t) => {
-  const { fx, context, run, adhoc, created } = scratch(t)
-  let count = 0
-  /** Launch in a directory of its own. */
-  const launchNew = async (answers?: (Answer | (() => Answer))[]) => {
-    const source = fx.path(`work/new ${++count}`)
-    const result = await run(adhoc(source, { created: createdDirectory(source), baseName: `New ${count}` }), answers)
-    const at = `Session created (session:created-${count} at ${source})`
-    return { ...result, source, at, notice: `Directory created: ${source}` }
-  }
-  const failed = (text: string) => ({ end: "fail", code: 1, text })
-
-  fx.setFlag("deny-focus")
-  const refused = await launchNew([() => {
-    fx.clearFlag("deny-focus")
-    return "retry"
-  }])
-  assert.deepEqual(refused.errors, [{ actions: ["retry"], text: `${refused.at}; couldn't focus its first pane.\n` +
-    `Error: block not available (status=404 code=not_found)\n\n${refused.notice}` }])
-  assert.deepEqual(refused.ending, launched, "the notice alone isn't worth stopping for")
-  assert.deepEqual(created(), [["New 1", refused.source]])
-  assert.ok(refused.hints.slice(1).every((hint) => hint.includes(refused.notice) || hint.startsWith("Checking running session")),
-    refused.hints.join("\n\n"))
-
-  fx.setFlag("deny-focus")
-  const gone = await launchNew([() => {
-    fx.setSessions(SESSIONS)
-    return "retry"
-  }])
-  assert.deepEqual(gone.ending, failed(`${gone.at}; couldn't focus its first pane.\n` +
-    `That session is no longer running (session:created-2).\nNothing was recreated or substituted.\n${gone.notice}`))
-  fx.clearFlag("deny-focus")
-
-  fx.setFlag("vanish-before-switch")
-  const ended = await launchNew()
-  assert.deepEqual(ended.ending, failed(`${ended.at}; couldn't switch to it.\n` +
-    `That session is no longer running (session:created-3). Nothing was recreated or substituted.\n${ended.notice}`))
-  fx.clearFlag("vanish-before-switch")
-
-  fx.setFlag("switch-error", "Error: client timed out (status=504 code=timeout)\n")
-  const unanswered = (await launchNew()).ending
-  assert.ok(unanswered.end === "fail" && unanswered.text.endsWith(`\nDirectory created: ${fx.path("work/new 4")}`), JSON.stringify(unanswered))
-  assert.match(unanswered.text, /switch request not confirmed\./)
-  fx.clearFlag("switch-error")
-
-  rmSync(context.state.path)
-  mkdirSync(context.state.path)
-  const unsaved = await launchNew()
-  assert.ok(unsaved.ending.end === "fail" && unsaved.ending.text.startsWith(
-    `${unsaved.notice}\nSession created; history could not be saved.\n`), JSON.stringify(unsaved.ending))
-  assert.match(unsaved.ending.text, /\nFocus and app-switch requests accepted for session:created-5 at .*\.$/)
-
-  context.state.path = fx.path("state/other.json")
-  fx.setFlag("create-unknown", { code: 0, stdout: JSON.stringify({ session_id: "session:bare", initial_windows: [] }) })
-  const bare = await launchNew()
-  assert.deepEqual(bare.ending,
-    failed(`Session created (session:bare at ${bare.source}); no first pane ID returned for focus.\n${bare.notice}`))
+test("nothing is launched once the directory created for it is gone", async (t) => {
+  const { fx, run, adhoc } = scratch(t)
+  const source = fx.path("work/new")
+  const request = adhoc(source, { created: createdDirectory(source) })
+  rmSync(source, { recursive: true })
+  assert.deepEqual((await run(request)).ending, { end: "fail", code: 1,
+    text: `Couldn't launch One off.\nDirectory created: ${source}\nCreated directory is no longer at this path: ${source}` })
+  assert.deepEqual(fx.calls(), [])
 })
+
+/** A launch in a directory that was created for it, once its session exists. */
+interface Handoff {
+  arrange(launch: ReturnType<typeof scratch>): void
+  /** What changes before the user's Retry, if the focus is refused. */
+  beforeRetry?(fx: Fixture): void
+  /** What the launch fails with. Without it, it goes through: `notice` alone isn't worth stopping for. */
+  failure?(source: string, notice: string): string | RegExp
+}
+const handoffs: Record<string, Handoff> = {
+  "a refused focus": {
+    arrange: ({ fx }) => fx.setFlag("deny-focus"),
+    beforeRetry: (fx) => fx.clearFlag("deny-focus"),
+  },
+  "a session that's gone on Retry": {
+    arrange: ({ fx }) => fx.setFlag("deny-focus"),
+    beforeRetry: (fx) => fx.setSessions(SESSIONS),
+    failure: (source, notice) => `Session created (${CREATED} at ${source}); couldn't focus its first pane.\n` +
+      `That session is no longer running (${CREATED}).\nNothing was recreated or substituted.\n${notice}`,
+  },
+  "a session that's gone before the switch": {
+    arrange: ({ fx }) => fx.setFlag("vanish-before-switch"),
+    failure: (source, notice) => `Session created (${CREATED} at ${source}); couldn't switch to it.\n` +
+      `That session is no longer running (${CREATED}). Nothing was recreated or substituted.\n${notice}`,
+  },
+  "an unconfirmed switch": {
+    arrange: ({ fx }) => fx.setFlag("switch-error", "Error: client timed out (status=504 code=timeout)\n"),
+    failure: (source, notice) => `Session created (${CREATED} at ${source}); switch request not confirmed.\n` +
+      `Error: client timed out (status=504 code=timeout)\n\n${SWITCH_GUIDANCE}\n${notice}`,
+  },
+  "a history that can't be saved": {
+    arrange: ({ context }) => mkdirSync(context.state.path),
+    failure: (source, notice) => new RegExp(`^${notice}\nSession created; history could not be saved\\.\n[^]*\n` +
+      `Focus and app-switch requests accepted for ${CREATED} at ${source}\\.$`),
+  },
+  "a session without a first pane": {
+    arrange: ({ fx }) => fx.setFlag("create-unknown", { code: 0, stdout: JSON.stringify({ session_id: "session:bare", initial_windows: [] }) }),
+    failure: (source, notice) => `Session created (session:bare at ${source}); no first pane ID returned for focus.\n${notice}`,
+  },
+}
+for (const [name, { arrange, beforeRetry, failure }] of Object.entries(handoffs)) {
+  test(`a directory created for the launch is named in what is said about the handoff too: ${name}`, async (t) => {
+    const launch = scratch(t)
+    const { fx, run, adhoc, created } = launch
+    const source = fx.path("work/new")
+    const notice = `Directory created: ${source}`
+    arrange(launch)
+    const { ending, errors, hints } = await run(adhoc(source, { created: createdDirectory(source) }), beforeRetry && [() => {
+      beforeRetry(fx)
+      return "retry"
+    }])
+    assert.deepEqual(errors, beforeRetry ? [{ actions: ["retry"], text: `Session created (${CREATED} at ${source}); ` +
+      `couldn't focus its first pane.\nError: block not available (status=404 code=not_found)\n\n${notice}` }] : [])
+    assert.ok(hints.slice(1).every((hint) => hint.includes(notice) || hint.startsWith("Checking running session")), hints.join("\n\n"))
+    if (failure === undefined) {
+      assert.deepEqual(ending, launched)
+      assert.deepEqual(created(), [["One off", source]])
+      return
+    }
+    assert.ok(ending.end === "fail" && ending.code === 1, JSON.stringify(ending))
+    const expected = failure(source, notice)
+    if (typeof expected === "string") assert.equal(ending.text, expected)
+    else assert.match(ending.text, expected)
+  })
+}
 
 // ---- Checkouts ------------------------------------------------------------------
 
@@ -570,17 +548,6 @@ test("a job that couldn't start requested nothing; one that got lost may have", 
   assert.deepEqual(fx.calls().map(({ args }) => args[2]), ["session.list", "session.list"])
 })
 
-/**
- * A job (its payload file is $2) whose directory is replaced by one with this answer in it, and only then removed. It
- * runs on while `running` exists, for a minute or two at most.
- */
-const usurped = (answer: object, running: string) => `
-d=\${2%/*}
-/bin/mkdir -m 700 '${running}.new' && printf %s '${JSON.stringify(answer)}' >'${running}.new/result.json' || exit
-/bin/mv "$d" '${running}.old' && /bin/mv '${running}.new' "$d" && /bin/rm -r '${running}.old' || exit
-n=0; while [ -e '${running}' ] && [ $((n += 1)) -le 3000 ]; do /bin/sleep 0.02; done
-`
-
 test("a result in a directory that replaced the job's isn't believed: the outcome is unknown", async (t) => {
   const { fx, context, run, atlas } = scratch(t)
   const { argv0 } = context.jobs
@@ -615,6 +582,31 @@ test("a result in a directory that replaced the job's isn't believed: the outcom
   assert.deepEqual(focus.errors, [], "a Retry was offered")
   assert.deepEqual(fx.calls().map(({ args }) => args[2]), ["session.list", "session.list", "session.create"])
   rmSync(running)
+})
+
+test("a launch says what each of its jobs left behind, and still goes through", async (t) => {
+  const { fx, context, work, run, adhoc, readState } = scratch(t)
+  const { dir } = context.jobs
+  context.rex.bin = writeUntidyRex(fx.path("bin/untidy-rex"), dir, REX)
+  const done = await run(adhoc(work))
+  assert.ok(done.ending.end === "fail", JSON.stringify(done.ending))
+  const accepted = done.ending.text.split("\n")
+  assert.equal(accepted.pop(), `Focus and app-switch requests accepted for ${CREATED} at ${work}.`)
+  assertLeft(dir, accepted, 3) // the creation, the focus and the switch
+  assert.equal(fx.selected(), CREATED)
+  assert.deepEqual(Object.keys(readState().sessions), [CREATED])
+
+  fx.setFlag("switch-error", "no such luck")
+  const { ending } = await run(adhoc(work, { baseName: "Another" }))
+  assert.ok(ending.end === "fail", JSON.stringify(ending))
+  const unconfirmed = ending.text.split("\n")
+  assert.deepEqual(unconfirmed.slice(0, 2), [`Session created (session:created-2 at ${work}); switch request not confirmed.`, "no such luck"])
+  assertLeft(dir, unconfirmed.slice(-3), 3)
+
+  fx.setFlag("create-error", "Error: too many sessions (status=409 code=conflict)")
+  const refused = (await run(adhoc(work, { baseName: "A third" }))).errors[0]!.text.split("\n")
+  assert.ok(refused.some((line) => line.includes("too many sessions")), refused.join("\n"))
+  assertLeft(dir, refused.slice(-1), 1)
 })
 
 test("a session without a first pane is recorded and reported, not handed off", async (t) => {

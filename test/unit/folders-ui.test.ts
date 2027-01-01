@@ -804,9 +804,18 @@ test("from 170×56 down to 20×10 the highlight is in view, and its whole path c
       const ui = open(t, { context: context(), state: { folder: at(deep), text: "" }, clones: true }, { columns, rows })
       const size = `${columns}×${rows} ${text}`
       ui.type(text)
-      if (text === "zz/new") continue
+      if (text === "zz/new") {
+        const said = `${ui.screen()}\n${details(ui, columns)}` // a narrow pane's list may have to cut it
+        assert.ok(said.includes("No `zz` folder"), `${size}: ${said}`)
+        continue
+      }
       if (text !== "new") for (let pages = 0; pages < 40; pages++) ui.app.press("pagedown")
       assert.ok(ui.screen().includes("▎"), `${size}: no highlight\n${ui.screen()}`)
+      if (text === "new") {
+        // What has no room goes from the path's start, and a hint isn't dropped for it.
+        assert.match(ui.screen(), /▎\S? {2}Create (~|…)\/(\S+\/)?new( |$)/m, size)
+        if (columns >= 44) assert.match(ui.footer(), /^Create and start in …\/(\S+\/)?new \| .*esc back$/, size)
+      }
       const last = text === "new" ? text : name
       const whole = `~/${deep}/${last}`
       const seen = details(ui, columns)

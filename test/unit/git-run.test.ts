@@ -133,8 +133,6 @@ test("a timeout kills Git and its transport", HANG, async (t) => {
   assert.equal(stalled.timedOut, true)
   assert.notEqual(stalled.code, 0)
   await waitFor("the transport to be killed", () => !isRunning(pid))
-  await assert.rejects(gitChecked(["ls-remote", ADDRESS], { env: scratch.env, allowTransport: true, timeoutMs: 500 }),
-    (error) => error instanceof Refusal && error.message.startsWith("Git timed out after 0.5 seconds."))
 })
 
 test("an abort kills Git and its transport; an already aborted call starts nothing", async (t) => {

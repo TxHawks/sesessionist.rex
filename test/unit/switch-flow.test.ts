@@ -1,6 +1,8 @@
 // The switch flow in the real controller on a test screen, with real detached jobs (this program from source) and a
-// stand-in rex. test/e2e/switch.test.ts has the flows from home; here are the parts that home doesn't reach.
-// Covers A80-A82, A87-A89, B38 (the re-verification) and B49/B51 (the launcher's half of the startup handoff).
+// stand-in rex. test/e2e/switch.test.ts has the flows from home; here are the parts that home doesn't reach. What a job
+// leaves behind is told to a scripted user instead, line by line.
+// Covers A80-A82, A87-A89, B38 (the re-verification), B49/B51 (the launcher's half of the startup handoff), and that a
+// job's files that can't be removed are said (review-round3, Core #3).
 import assert from "node:assert/strict"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -11,8 +13,11 @@ import type { AppApi, AppContext } from "../../src/app/api.ts"
 import { createController } from "../../src/app/controller.ts"
 import { Refusal } from "../../src/git/run.ts"
 import { createReceiptListener } from "../../src/startup/receipt.ts"
-import { SWITCH_GUIDANCE, completeHandoff } from "../../src/switch/flow.ts"
+import { SWITCH_GUIDANCE, completeHandoff, switchToRunning } from "../../src/switch/flow.ts"
+import type { SwitchResult } from "../../src/switch/job.ts"
 import type { Origin } from "../../src/types.ts"
+import { runFeature } from "../support/app.ts"
+import { assertLeft, usurped, writeUntidyRex } from "../support/jobs.ts"
 import { frontOf } from "../support/sheet.ts"
 import { movedDuringSave } from "../support/state.ts"
 
@@ -36,6 +41,7 @@ function scratch(t: { after(fn: () => void): void }) {
 shift 5
 echo "$*" >>'${at("calls")}'
 [ "$1" != api ] || cat '${at("list.json")}'
+[ "$1" != do ] || [ ! -e '${at("refusal")}' ] || { cat '${at("refusal")}' >&2; exit 1; }
 `, { mode: 0o755 })
   mkdirSync(at("state"))
   const context: AppContext = {
@@ -166,14 +172,7 @@ test("a job without a result leaves the outcome open: its diagnostic is shown, a
 test("an acceptance in a directory that replaced the job's isn't believed: the switch is unconfirmed", async (t) => {
   const { at, context, calls } = scratch(t)
   writeFileSync(at("running"), "")
-  // The payload file is $2. The job's directory is replaced, and only then removed; the job itself runs on,
-  // for a minute or two at most.
-  context.jobs.argv0 = ["/bin/sh", "-c", `
-d=\${2%/*}
-/bin/mkdir -m 700 '${at("new")}' && echo '{"status":"accepted"}' >'${at("new/result.json")}' || exit
-/bin/mv "$d" '${at("old")}' && /bin/mv '${at("new")}' "$d" && /bin/rm -r '${at("old")}' || exit
-n=0; while [ -e '${at("running")}' ] && [ $((n += 1)) -le 3000 ]; do /bin/sleep 0.02; done
-`]
+  context.jobs.argv0 = ["/bin/sh", "-c", usurped({ status: "accepted" }, at("running"))]
   const { exit, press, waitFor } = await open(context, (app) => app.hooks.switchToRunning(app, { sessionId: TARGET }))
   press("alt+g")
   const shown = onlyDismissible(await waitFor(`Couldn't switch to session ${TARGET}.`)).replaceAll("\n", " ")
@@ -186,6 +185,41 @@ n=0; while [ -e '${at("running")}' ] && [ $((n += 1)) -le 3000 ]; do /bin/sleep 
   // Focus isn't taken back: the switch may have happened. The replacement keeps what's in it.
   assert.deepEqual(calls(), [LIST, LIST])
   assert.deepEqual(readdirSync(at("jobs", name!)), ["result.json"])
+})
+
+// ---- Files that a job leaves behind ---------------------------------------------------
+
+test("a switch says what its job left behind, whether it was accepted or not", async (t) => {
+  const { at, context, calls } = scratch(t)
+  context.rex.bin = writeUntidyRex(at("untidy-rex"), context.jobs.dir, at("rex"))
+  const told = async () => {
+    const { ending } = await runFeature(context, (app) => switchToRunning(app, { sessionId: TARGET }))
+    assert.ok(ending.end === "fail", JSON.stringify(ending))
+    return ending.text.split("\n")
+  }
+  const [accepted, ...left] = await told()
+  assert.equal(accepted, `Switch request accepted for ${TARGET}.`)
+  assertLeft(context.jobs.dir, left, 1)
+  assert.deepEqual(calls(), [LIST, SWITCH])
+
+  writeFileSync(at("refusal"), "no such luck\n")
+  const refused = await told()
+  assert.deepEqual(refused.slice(0, -1), [`Couldn't switch to session ${TARGET}.`, "no such luck",
+    "rex exit 1; the switch was not retried.", SWITCH_GUIDANCE])
+  assertLeft(context.jobs.dir, refused.slice(-1), 1)
+})
+
+test("a switch whose history isn't saved says that and what its job left behind", async (t) => {
+  const { context } = scratch(t)
+  const result: SwitchResult = { status: "history-unsaved", error: "No room for it." }
+  // The payload file is $2.
+  context.jobs.argv0 = ["/bin/sh", "-c", `
+cd "\${2%/*}" && : >theirs && echo '${JSON.stringify(result)}' >result.partial && /bin/mv result.partial result.json`]
+  const { ending } = await runFeature(context, (app) => switchToRunning(app, { sessionId: TARGET }))
+  assert.ok(ending.end === "fail", JSON.stringify(ending))
+  const [first, second, ...left] = ending.text.split("\n")
+  assert.deepEqual([first, second], [`Switch request accepted for ${TARGET}; history could not be saved.`, "No room for it."])
+  assertLeft(context.jobs.dir, left, 1)
 })
 
 // ---- After an accepted switch --------------------------------------------------------

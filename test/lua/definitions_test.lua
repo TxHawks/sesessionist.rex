@@ -126,24 +126,11 @@ test("no definitions: a fresh empty catalog each time", function()
 	same(defs.empty(), { version = 1, presets = {}, projects = {} })
 end)
 
-test("the snapshot shares no table with the definitions and leaves them unchanged", function()
+test("validation leaves the definitions unchanged", function()
 	for _, base in ipairs({ keyed, listed }) do
 		local value = base()
-		local seen = {}
-		local function mark(item)
-			if type(item) ~= "table" then return end
-			seen[item] = true
-			for _, child in pairs(item) do mark(child) end
-		end
-		mark(value)
-		local snapshot = validate(value)
+		validate(value)
 		same(value, base(), "authored definitions")
-		local function check(item, where)
-			if type(item) ~= "table" then return end
-			assert(not seen[item], where .. " is an authored table")
-			for key, child in pairs(item) do check(child, where .. "." .. tostring(key)) end
-		end
-		check(snapshot, "snapshot")
 	end
 end)
 

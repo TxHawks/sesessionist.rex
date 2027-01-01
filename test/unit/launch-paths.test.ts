@@ -13,7 +13,7 @@ import { test, type TestContext } from "node:test"
 import { createFinder } from "../../src/folders/finder.ts"
 import {
   createDirectory, displayPath, expandHome, parseZoxide, pinCreatedDirectory, projectRoot, queryZoxide, resolveSource,
-  sameDirectory, unchangedDirectory, verifyCreatedDirectory, type NewDirectory,
+  unchangedDirectory, type NewDirectory,
 } from "../../src/launch/paths.ts"
 import type { Preset, Project } from "../../src/types.ts"
 
@@ -203,43 +203,6 @@ test("create never adopts an entry someone else made first", (t) => {
   assert.deepEqual(createDirectory(row), { ok: false, reason: `File already exists: ${base}/claimed` })
 })
 
-test("a created directory is recognised after use, and not once it is gone or replaced", (t) => {
-  const { home, base } = scratch(t)
-  const created = createDirectory(reviewed(home, base, "new project"))
-  assert.ok(created.ok)
-  const { path } = created
-  const identity = JSON.parse(JSON.stringify(created.identity)) // as it reaches the creation job
-  writeFileSync(join(path, "user work"), "keep me")
-  assert.deepEqual(verifyCreatedDirectory(path, identity), { ok: true })
-  assert.equal(sameDirectory(path, identity), true)
-
-  rmSync(path, { recursive: true })
-  assert.equal(sameDirectory(path, identity), false)
-  assert.deepEqual(verifyCreatedDirectory(path, identity), {
-    ok: false, reason: `Created directory is no longer at this path: ${path}`,
-  })
-
-  const replaced = {
-    ok: false, reason: `Created directory was replaced: ${path}\nNo session creation was requested this time.`,
-  }
-  mkdirSync(path)
-  assert.deepEqual(verifyCreatedDirectory(path, identity), replaced)
-  assert.equal(sameDirectory(path, identity), false)
-  assert.ok(existsSync(path), "the replacement is left alone")
-})
-
-test("a link to the created directory, or its recycled inode, is a replacement", (t) => {
-  const { home, base } = scratch(t)
-  const created = createDirectory(reviewed(home, base, "new"))
-  assert.ok(created.ok)
-  const { path, identity } = created
-  assert.equal(sameDirectory(path, { ...identity, birthtimeMs: identity.birthtimeMs! - 1 }), false)
-  renameSync(path, join(base, "moved"))
-  symlinkSync("moved", path)
-  assert.equal(sameDirectory(path, identity), false)
-  assert.equal(sameDirectory(join(base, "moved"), identity), true)
-})
-
 test('a pinned directory is told from a replacement that the recorded numbers would match', (t) => {
   const { home, base } = scratch(t)
   const created = createDirectory(reviewed(home, base, "new"))
@@ -251,6 +214,9 @@ test('a pinned directory is told from a replacement that the recorded numbers wo
   t.after(() => pin.close())
   writeFileSync(join(path, "user work"), "keep me")
   assert.deepEqual(pin.verify(), { ok: true })
+  const used = pinCreatedDirectory(path, identity)
+  assert.ok(used.ok, "it's still ours with something in it")
+  used.pin.close()
 
   const replaced = {
     ok: false, reason: `Created directory was replaced: ${path}\nNo session creation was requested this time.`,
@@ -264,7 +230,9 @@ test('a pinned directory is told from a replacement that the recorded numbers wo
   // As with a recycled inode and no birth time.
   const { dev, ino } = lstatSync(path)
   Object.assign(identity, { dev, ino, birthtimeMs: undefined })
-  assert.deepEqual(verifyCreatedDirectory(path, identity), { ok: true })
+  const again = pinCreatedDirectory(path, identity)
+  assert.ok(again.ok)
+  again.pin.close()
   assert.deepEqual(pin.verify(), replaced)
   rmdirSync(path)
   renameSync(join(base, "moved"), path)
@@ -283,15 +251,18 @@ test("a created directory that isn't at its path any more, or can't be opened, c
     })
     chmodSync(path, 0o700)
   }
+  const replaced = {
+    ok: false, reason: `Created directory was replaced: ${path}\nNo session creation was requested this time.`,
+  }
+  // As with a recycled inode: only the birth time differs.
+  assert.deepEqual(pinCreatedDirectory(path, { ...identity, birthtimeMs: identity.birthtimeMs! - 1 }), replaced)
   renameSync(path, join(base, "moved"))
   assert.deepEqual(pinCreatedDirectory(path, identity), {
     ok: false, reason: `Created directory is no longer at this path: ${path}`,
   })
   for (const replace of [() => mkdirSync(path), () => symlinkSync("moved", path), () => writeFileSync(path, "")]) {
     replace()
-    assert.deepEqual(pinCreatedDirectory(path, identity), {
-      ok: false, reason: `Created directory was replaced: ${path}\nNo session creation was requested this time.`,
-    })
+    assert.deepEqual(pinCreatedDirectory(path, identity), replaced)
     rmSync(path, { recursive: true })
   }
 })

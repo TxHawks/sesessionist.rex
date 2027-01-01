@@ -11,8 +11,7 @@
 //   const review = scratch.addCheckout(bare, "review", "review")          // an unborn branch
 //   const commit = scratch.commit(review, "first", { "a.txt": "a\n" })
 //   const next = scratch.addCheckout(bare, "next", "next", { start: commit })
-//   const origin = scratch.addOrigin(bare)                     // a local bare repository
-//   const hosted = scratch.hostedOrigin(origin, "git@github.com:acme/widget.git")   // logs; can fail or hang
+//   const hosted = scratch.hostedOrigin(bare, "git@github.com:acme/widget.git")   // logs; can fail or hang
 //
 // Paths given to its methods are relative to the scratch root, or absolute ones in it, and are returned absolute. A path
 // that leaves the root, by "..", an absolute part or a symlink, throws before it is used. So does one whose symlinks lead
@@ -246,14 +245,6 @@ export class ScratchGit {
     if (names.length > 0) this.git("-C", directory, "add", "--", ...names)
     this.git("-C", directory, "commit", "-q", "--allow-empty", "-m", message)
     return this.git("-C", directory, "rev-parse", "HEAD").trim()
-  }
-
-  /** Publish repo's branches to a new local bare repository, registered as repo's origin; returns its path. */
-  addOrigin(repo: string, origin = "origin.git"): string {
-    const path = this.path(origin)
-    this.git("clone", "-q", "--bare", "--", this.path(repo), path)
-    this.git("-C", this.path(repo), "remote", "add", "origin", path)
-    return path
   }
 
   // --- Environment ---

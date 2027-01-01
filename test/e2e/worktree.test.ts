@@ -46,11 +46,15 @@ function launcher(t: Parameters<typeof createFixture>[0]) {
 }
 
 test("launches in the chosen checkout's subdirectory, under its name, and records the project", async (t) => {
-  const { fx, checkout, select, readState } = launcher(t)
+  const { fx, checkout, open, readState } = launcher(t)
   const source = path.join(checkout("review"), "apps/cli")
   const target = path.join(checkout("feature"), "apps/cli")
   for (const directory of [source, target]) fs.mkdirSync(directory, { recursive: true })
-  const app = await select(source)
+  checkout("docs") // without the subdirectory
+  const app = await open(source)
+  await app.waitFor("chosen after Enter · 2 of 3 usable")
+  app.press("enter")
+  await app.waitFor("Which worktree?")
   await app.waitFor("Session   Atlas · review")
   app.write("feature")
   await app.waitFor("Session   Atlas · feature")

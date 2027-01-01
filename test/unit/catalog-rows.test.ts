@@ -87,14 +87,7 @@ test("home orders running sessions, projects as declared, presets by label, then
   assert.deepEqual([...new Set(rows.map((row) => row.glyph.codePointAt(0)))], [0xebc8, 0xf0f8d, 0x2c96, 0xf017])
 })
 
-test("keyed projects are ordered by case-folded ID, then by code point", () => {
-  const ids = ["Zulu", "beta", "Beta", "alpha", "strasz", "straße", "10", "2", "\u{f0493} blog", "\u{e5ff} home"]
-  const rows = homeRows(input({ projects: Object.fromEntries(ids.map((id) => [id, project(`/p/${id}`)])) }))
-  assert.deepEqual(names(rows),
-    ["10", "2", "alpha", "Beta", "beta", "straße", "strasz", "Zulu", "\u{e5ff} home", "\u{f0493} blog"])
-})
-
-test("sorting folds case as Python's str.casefold does", () => {
+test("keyed projects are ordered by ID, case-folded as Python's str.casefold does it, then by code point", () => {
   // Values from Python: [hex(ord(c)) for c in char.casefold()].
   const folds: [string, string][] = [
     ["\u1e9e", "ss"], ["\u00df", "ss"], ["\u03c2", "\u03c3"], ["\u0130", "i\u0307"], ["\u0131", "\u0131"], ["\u00b5", "\u03bc"],
@@ -103,10 +96,11 @@ test("sorting folds case as Python's str.casefold does", () => {
   ]
   for (const [char, folded] of folds) assert.equal(caseFold(`A${char}`), `a${folded}`, char)
 
-  const ids = ["zz", "Ma\u1e9e", "\u4e2d", "Mass", "Mast", "\uab70", "Ma\u00df", "masse", "\u13a0"]
+  const ids = ["\u{f0493} blog", "\u{e5ff} home", "zz", "Ma\u1e9e", "\u4e2d", "Mass", "Mast", "\uab70", "Ma\u00df", "masse", "\u13a0", "10", "2"]
   const rows = homeRows(input({ projects: Object.fromEntries(ids.map((id) => [id, project(`/p/${id}`)])) }))
   // sorted(ids, key=lambda id: (id.casefold(), id)) in Python
-  assert.deepEqual(names(rows), ["Mass", "Ma\u00df", "Ma\u1e9e", "masse", "Mast", "zz", "\u13a0", "\uab70", "\u4e2d"])
+  assert.deepEqual(names(rows), ["10", "2", "Mass", "Ma\u00df", "Ma\u1e9e", "masse", "Mast", "zz", "\u13a0", "\uab70", "\u4e2d",
+    "\u{e5ff} home", "\u{f0493} blog"])
 })
 
 test("presets with the same folded label are ordered by ID", () => {

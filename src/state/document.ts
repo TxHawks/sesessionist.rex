@@ -94,13 +94,6 @@ function scan(text: string): string[] {
   return scalars
 }
 
-/** JSON.parse that also rejects duplicate keys, at any depth. */
-export function parseStrictJson(text: string): unknown {
-  const value: unknown = JSON.parse(text)
-  scan(text)
-  return value
-}
-
 // ---- Schema ----
 
 function hasExactKeys(value: unknown, keys: readonly string[]): value is Record<string, unknown> {
@@ -144,7 +137,7 @@ function isAssociation(value: unknown): value is Association {
     && isAbsolutePath(value.root) && isText(value.preset_id) && isOrigin(value.origin)
 }
 
-export function originsEqual(a: Origin, b: Origin): boolean {
+function originsEqual(a: Origin, b: Origin): boolean {
   if (a.kind === "project") return b.kind === "project" && a.project_id === b.project_id
   return b.kind === "adhoc" && a.preset_id === b.preset_id && a.source_dir === b.source_dir
     && a.base_name === b.base_name
@@ -358,7 +351,7 @@ export function readState(path: string): StateRead {
 // ---- Operations ----
 
 /** The document after `op`. `doc` is left alone. */
-export function applyOp(doc: StateDoc, op: StateOp): StateDoc {
+function applyOp(doc: StateDoc, op: StateOp): StateDoc {
   const sessions = copySessions(doc.sessions)
   if (op.op === "clear") return { version: 1, entries: [], sessions }
   const others = doc.entries.filter((entry) => !originsEqual(entry, op.origin))

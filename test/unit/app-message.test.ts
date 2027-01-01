@@ -343,19 +343,6 @@ test("the end of input is a repeated Ctrl-C, but not at once: a closing pane's S
   }
 })
 
-test("work that unwinds is cancelled by the end of input", (t) => {
-  mock.timers.enable({ apis: ["setInterval"] })
-  t.after(() => mock.timers.reset())
-  let ended = 0
-  const wait = createWait({ hint: "Cloning", delayMs: 0, unwinds: true, onHint: () => {} })
-  wait.open(() => ended++)
-  const input = new EventEmitter()
-  t.after(cancelAtInputEnd(input, wait.keys))
-  input.emit("end")
-  mock.timers.tick(50)
-  assert.equal(ended, 1)
-})
-
 // The launcher, from source, in a real terminal that goes away. Only the session's leader gets the SIGHUP for that. If
 // it's a shell that ignores it, all the launcher gets is the end of its input.
 const MAIN = new URL("../../src/main.ts", import.meta.url).pathname

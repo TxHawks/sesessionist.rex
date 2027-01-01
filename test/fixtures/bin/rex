@@ -7,7 +7,7 @@
 // uses, all in $FIXTURE_DIR:
 //
 //   rex-sessions.json   {sessions: [{session_id, label, blocks?, windows?, focus?}],
-//                        selected?, created?, replies?}: the server's state
+//                        selected?, created?}: the server's state
 //   rex-calls.jsonl     one {argv, code} per answered call, in the order answered
 //   rex-held.jsonl      one {op, pid} per call that reached a hold-<op> gate
 //
@@ -19,7 +19,6 @@
 //   list-reply            session.list succeeds with exactly these bytes
 //   create-error          session.create fails and creates nothing
 //   create-unknown        session.create creates the session, but the reply is lost
-//   slow-create           wait this many milliseconds (default 800) before creating
 //   deny-focus            focus fails
 //   switch-error          session.select fails
 //   vanish-before-switch  the target session ends just before session.select
@@ -157,12 +156,7 @@ async function createSession(text) {
   const request = checkedCreateRequest(text)
   const error = fault("create-error", failed("Error: malformed layout (status=400 code=bad_request)\n"))
   if (error) return error
-  const slow = readFlag("slow-create")
-  if (slow) await sleep(Number(slow.toString() || 800))
   const reply = await changeState((state) => {
-    // Rex answers a repeated idempotency key with the earlier reply.
-    const key = request.idempotency_key
-    if (key !== undefined && Object.hasOwn(state.replies ?? {}, key)) return state.replies[key]
     const number = (state.created = (state.created ?? 0) + 1)
     const windows = request.initial_windows.map((window, tab) => ({
       window_id: `window:${number}-${tab}`,
@@ -171,9 +165,7 @@ async function createSession(text) {
     }))
     const session_id = `session:created-${number}`
     state.sessions.push({ session_id, label: request.label, windows, request })
-    const created = { session_id, initial_windows: windows }
-    if (key !== undefined) state.replies = { ...state.replies, [key]: created }
-    return created
+    return { session_id, initial_windows: windows }
   })
   return fault("create-unknown", failed("Error: no reply from the server\n")) ?? ok(reply)
 }
@@ -217,10 +209,8 @@ function checkedCreateRequest(text) {
   } catch {
     refuse("session.create: the argument isn't JSON")
   }
-  fields(request, "the request", ["label", "initial_windows"], ["idempotency_key"])
+  fields(request, "the request", ["label", "initial_windows"])
   need(isLabel(request.label), "invalid label")
-  const key = request.idempotency_key ?? "x"
-  need(typeof key === "string" && key !== "" && Buffer.byteLength(key) <= 128, "invalid idempotency_key")
   need(Array.isArray(request.initial_windows) && request.initial_windows.length > 0, "no initial_windows")
   for (const [at, window] of request.initial_windows.entries()) {
     fields(window, `window ${at}`, ["window_label", "layout"])
@@ -260,10 +250,10 @@ function selectSession(sessionId) {
 // The Startup command's requests carry no -C. They are allowed only when the
 // test describes the starter's session in startup.json (test/support/startup.ts):
 //
-//   {session, starter, windows, blocks, records, foreground?, screen?, capture?, instance?}
+//   {session, starter, windows, blocks, records}
 //
-// Without `foreground`, the terminal's real foreground process group is
-// reported. The default capture fills 40 rows and has no scrollback.
+// The foreground process group is the terminal's real one. The capture fills 40
+// rows and has no scrollback.
 //
 //   launcher.json     {pane, socket?}: written when the action opens the launcher
 //   launcher-exit     written by the test: the launcher's exit status, which ends `rex wait`
@@ -305,7 +295,7 @@ async function startupModel(argv) {
 function startupApi(session, host, method, args) {
   if (same(Object.keys(args), [])) {
     if (method === "session.list") return holdable("list", listSessions)
-    if (method === "server.status") return ok({ instance_id: host.instance ?? "fixture-server" })
+    if (method === "server.status") return ok({ instance_id: "fixture-server" })
   }
   if (!same(Object.keys(args), ["session_id"]) || args.session_id !== session) return undefined
   if (method === "session.view") return ok({ session_id: session, windows: host.windows })
@@ -320,13 +310,12 @@ function startupApi(session, host, method, args) {
 
 function startupBlock(host, words) {
   if (same(words, ["program_status"])) return ok({ records: host.records })
-  if (same(words, ["modes"])) return ok({ screen: host.screen ?? "primary" })
+  if (same(words, ["modes"])) return ok({ screen: "primary" })
   if (same(words, ["process"])) {
-    const group = () => Number(execFileSync("/bin/ps", ["-o", "tpgid=", "-p", String(process.pid)]))
-    return ok({ foreground: { pid: host.foreground ?? group() } })
+    return ok({ foreground: { pid: Number(execFileSync("/bin/ps", ["-o", "tpgid=", "-p", String(process.pid)])) } })
   }
   if (same(words, ["format", JSON.stringify({ format: "vt", trim: false, unwrap: false, max_bytes: 65536 })])) {
-    return ok(host.capture ?? { content: "Last login" + "\r\n".repeat(39) })
+    return ok({ content: "Last login" + "\r\n".repeat(39) })
   }
   return undefined
 }

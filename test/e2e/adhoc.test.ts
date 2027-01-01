@@ -1,12 +1,13 @@
 // Ad hoc drafts as the Rex action opens them, from home to the launched session: the bundle in a PTY, a stand-in rex and
 // a stand-in zoxide. More of the launch itself is in test/e2e/launch.test.ts.
 // Covers B8 and B10 for a draft, B15-B20 and B22. Fixture evidence only: no real Rex, and never the user's zoxide.
+// Some of this repeats unit tests, because only the e2e tests ever run against the native build.
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import { test } from "node:test"
 import type { Definitions, Origin } from "../../src/types.ts"
 import { CLIENT, HOST_SESSION, RETURN_BLOCK, createFixture, until } from "../support/fixture.ts"
-import type { App, AppOptions } from "../support/terminal.ts"
+import type { App } from "../support/terminal.ts"
 
 const LIST = ["api", "call", "session.list"]
 const FOCUS = ["focus", "-s", HOST_SESSION, RETURN_BLOCK]
@@ -26,10 +27,10 @@ function launcher(t: Parameters<typeof createFixture>[0]) {
   return {
     fx, home, base, definitions,
     stateFile: fx.path("state/rex/sesessionist/mru.json"),
-    async open(options: Partial<AppOptions> = {}) {
+    async open() {
       const args = ["--client", CLIENT, "--host-session", HOST_SESSION, "--return-block", RETURN_BLOCK,
         "--definitions", JSON.stringify(definitions)]
-      const app = fx.spawnApp({ args, cols: 160, ...options })
+      const app = fx.spawnApp({ args, cols: 160 })
       await app.waitFor(READY)
       return app
     },
@@ -107,41 +108,19 @@ test("going through folders creates nothing, Back resumes the draft, and Ctrl-C 
   assertOnlyDismissed()
 })
 
-test("a refused folder is explained; Up and Alt-N don't close that, Esc does, and the text is unchanged", async (t) => {
-  const { home, base, open, assertOnlyDismissed } = launcher(t)
-  fs.rmdirSync(base())
-  fs.mkdirSync(home("parent"))
-  const app = await open()
-  await choosePreset(app, "dev")
-  await app.waitFor("Directory not found:")
-  app.write("~/par/child")
-  await highlighted(app, "Create ~/parent/child")
-  fs.rmdirSync(home("parent"))
-  app.press("enter")
-  await app.waitFor("↵ esc b back | ⌃ C cancel")
-  await app.waitFor(`No such file or directory: ${home("parent")}/`)
-  app.press("up")
-  app.press("alt+n")
-  app.press("esc")
-  await folder(app, "~/par/child")
-  assert.equal(fs.existsSync(home("parent")), false)
-  app.press("ctrl+c")
-  assert.equal(await app.waitExit(), 0)
-  assertOnlyDismissed()
-})
-
-test("creating stops if the reviewed parent was replaced", async (t) => {
+test("creating stops if the reviewed parent was replaced, and what was typed is still there", async (t) => {
   const { base, open } = launcher(t)
   fs.mkdirSync(base("parent"))
   const app = await open()
   await choosePreset(app, "dev")
-  app.write("parent/new")
+  app.write("~/sou/par/new")
   await highlighted(app, "Create ~/sources/parent/new")
   fs.renameSync(base("parent"), base("moved"))
   fs.mkdirSync(base("parent"))
   app.press("enter")
   await app.waitFor((lines) => lines.join(" ").includes(`Parent directory changed; review the path before creating: ${base("parent/new")}`))
   app.press("b")
+  await folder(app, "~/sou/par/new")
   await highlighted(app, "Create ~/sources/parent/new")
   assert.deepEqual([fs.readdirSync(base("parent")), fs.readdirSync(base("moved"))], [[], []])
 })
@@ -230,49 +209,37 @@ test("a directory made while browsing, a preset and a name launch one session, s
   assert.deepEqual(fs.readdirSync(source), [])
 })
 
-test("a directory the draft created is refused once another one is in its place, on a Retry too, and nothing is saved", async (t) => {
-  for (const retried of [false, true]) {
-    const { fx, base, open } = launcher(t)
-    const source = base("fresh")
-    const app = await open()
-    await choosePreset(app, "dev")
-    app.write("fresh")
-    await highlighted(app, "Create ~/sources/fresh")
-    app.press("enter")
-    await named(app, "fresh")
-    if (retried) {
-      fx.setFlag("create-error", "Error: session limit reached (status=409 code=conflict)\n")
-      app.press("enter")
-      await app.waitFor("r retry | ↵ esc dismiss")
-      fx.clearFlag("create-error")
-    }
-    fs.renameSync(source, base("moved"))
-    fs.mkdirSync(source)
-    fs.writeFileSync(base("fresh", "theirs"), "")
-    app.press(retried ? "r" : "enter")
-    const shown = (await app.waitFor("Created directory was replaced")).filter(Boolean).join("\n")
-    // No Retry or Back: neither could bring back the directory that was reviewed.
-    assert.equal(shown, `!  Couldn't launch from ${source} with layout dev.\nDirectory created: ${source}\n` +
-      `Created directory was replaced: ${source}\nNo session creation was requested this time.\n↵ esc dismiss`)
-    app.write("rb")
-    app.press("esc")
-    assert.equal(await app.waitExit(), 1)
-    const requests = fx.calls().map(({ args }) => (args[2] === "session.create" ? "create" : args))
-    assert.deepEqual(requests, retried ? [LIST, LIST, "create", FOCUS] : [LIST, FOCUS])
-    assert.equal(fx.sessions().some(({ request }) => request !== undefined), false)
-    assert.deepEqual(fs.readdirSync(fx.path("state")), [])
-    assert.deepEqual([fs.readdirSync(source), fs.readdirSync(base("moved"))], [["theirs"], []])
-  }
+test("a directory the draft created is refused once another one is in its place, and nothing is saved", async (t) => {
+  const { base, open, assertOnlyDismissed } = launcher(t)
+  const source = base("fresh")
+  const app = await open()
+  await choosePreset(app, "dev")
+  app.write("fresh")
+  await highlighted(app, "Create ~/sources/fresh")
+  app.press("enter")
+  await named(app, "fresh")
+  fs.renameSync(source, base("moved"))
+  fs.mkdirSync(source)
+  fs.writeFileSync(base("fresh", "theirs"), "")
+  app.press("enter")
+  const shown = (await app.waitFor("Created directory was replaced")).filter(Boolean).join("\n")
+  // No Retry or Back: neither could bring back the directory that was reviewed.
+  assert.equal(shown, `!  Couldn't launch from ${source} with layout dev.\nDirectory created: ${source}\n` +
+    `Created directory was replaced: ${source}\nNo session creation was requested this time.\n↵ esc dismiss`)
+  app.write("rb")
+  app.press("esc")
+  assert.equal(await app.waitExit(), 1)
+  assertOnlyDismissed()
+  assert.deepEqual([fs.readdirSync(source), fs.readdirSync(base("moved"))], [["theirs"], []])
 })
 
-// ---- Zoxide, and narrow panes ----------------------------------------------------
+// ---- Zoxide ----------------------------------------------------------------------
 
-test("a missing, empty or failing zoxide says so, and the screen works", async (t) => {
-  const { open, zoxide, zoxideLists } = launcher(t)
+test("a missing or failing zoxide says so, and the screen works", async (t) => {
+  const { open, zoxide } = launcher(t)
   for (const [prepare, reason] of [
     [() => {}, "zoxide not found on PATH."],
-    [() => zoxideLists(), "zoxide returned no directories."],
-    [() => zoxide("echo 'broken database' >&2; exit 1"), "zoxide query failed (exit 1). broken database"],
+    [() => zoxide("printf 'broken \\033[31mdatabase\\n' >&2; exit 1"), "zoxide query failed (exit 1). broken database"],
   ] as const) {
     prepare()
     const app = await open()
@@ -285,26 +252,16 @@ test("a missing, empty or failing zoxide says so, and the screen works", async (
   }
 })
 
-test("a folder that has gone since it was found is refused, and what was typed is still there", async (t) => {
-  const { fx, open, zoxideLists } = launcher(t)
-  const gone = fx.path("far/gone")
-  fs.mkdirSync(gone, { recursive: true })
-  zoxideLists(gone)
+test("without layouts, Alt-Z explains itself and Esc returns to home", async (t) => {
+  const { definitions, open } = launcher(t)
+  definitions.presets = {}
   const app = await open()
-  await choosePreset(app, "dev")
-  app.write("far/go")
-  await highlighted(app, gone)
-  fs.rmdirSync(gone)
-  app.press("enter")
-  await app.waitFor(`Directory not found: ${gone}`)
-  app.press("enter")
-  await folder(app, "~/sources/far/go")
-  assert.equal(fs.existsSync(gone), false)
-  app.press("ctrl+u")
-  app.write("~/sour")
-  await highlighted(app, "sources")
-  app.press("enter")
-  await named(app, "sources") // the layout is still the one chosen on home
+  app.press("alt+z")
+  await app.waitFor("No layouts are defined. A folder alone cannot launch a session.")
+  app.press("esc")
+  await app.waitFor(READY)
+  app.press("esc")
+  assert.equal(await app.waitExit(), 0)
 })
 
 test("a zoxide that hangs is stopped when the launcher closes, on the folder screen or after it", async (t) => {
@@ -328,28 +285,4 @@ n=0; while [ $((n += 1)) -le 1500 ]; do /bin/sleep 0.02; done`)
     await until(() => fs.existsSync(file("stopped")), "its end")
     for (const name of ["started", "stopped"]) fs.rmSync(file(name))
   }
-})
-
-test("without presets, Alt-Z explains itself and Esc returns to home", async (t) => {
-  const { definitions, open } = launcher(t)
-  definitions.presets = {}
-  const app = await open()
-  app.press("alt+z")
-  await app.waitFor("No layouts are defined. A folder alone cannot launch a session.")
-  app.press("esc")
-  await app.waitFor(READY)
-  app.press("esc")
-  assert.equal(await app.waitExit(), 0)
-})
-
-test("a narrow pane clips the rows, and the details have the whole path", async (t) => {
-  const { base, open } = launcher(t)
-  const deep = base("a-long-directory-name", "and-a-long-child")
-  fs.mkdirSync(deep, { recursive: true })
-  const app = await open({ cols: 44, rows: 30 })
-  await choosePreset(app, "dev")
-  app.write("a-long-directory-name/new")
-  await app.waitFor(/Create …\/a-long-directory-name\/new/)
-  await app.waitFor((lines) => lines.join("").replace(/\s/g, "").includes("~/sources/a-long-directory-name/new"))
-  await app.waitFor(/↵ {2}Create and start in .*esc back/)
 })

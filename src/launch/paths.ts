@@ -243,11 +243,6 @@ export function createDirectory(
 
 export type CreatedCheck = { ok: true } | { ok: false; reason: string }
 
-/** Whether a directory this launcher created is still the one at its path (B20). */
-export function verifyCreatedDirectory(path: string, identity: DirIdentity): CreatedCheck {
-  return checkCreated(path, () => matches(lstatSync(path), identity))
-}
-
 function matches(info: Stats, { dev, ino, birthtimeMs }: DirIdentity): boolean {
   return info.dev === dev && info.ino === ino && (birthtimeMs === undefined || info.birthtimeMs === birthtimeMs)
 }
@@ -301,10 +296,6 @@ export function pinCreatedDirectory(
     return pinned.dev === found.dev && pinned.ino === found.ino
   })
   return { ok: true, pin: { verify, close } }
-}
-
-export function sameDirectory(path: string, identity: DirIdentity): boolean {
-  return verifyCreatedDirectory(path, identity).ok
 }
 
 const MOST_OUTPUT = 64 * 1024 * 1024

@@ -1,12 +1,10 @@
 // The list screen that home, Edit MRU and most screens of a draft are made with, in the launcher's frame: A46 (blank lines
 // between categories), A47/A48/A49 (clipped rows, highlighted matches, wrapped and scrolled details, narrow and short
-// panes), A54 (Enter), A59 (movement, wrapping, double-click); and A61 (confirmation). What each of those screens says
-// has a test file of its own, such as home-ui.test.ts. The frame's own cases are in frame.test.ts.
+// panes), A54 (Enter) and A59 (movement, wrapping, double-click). What each of those screens says has a test file of its
+// own, such as home-ui.test.ts. The frame's own cases are in frame.test.ts.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { createTestApp } from "tui"
-import { createConfirm } from "../../src/ui/confirm.ts"
-import { markMatches, wrapLine } from "../../src/ui/draw.ts"
 import { createList } from "../../src/ui/list.ts"
 import type { ListFrame, ListOptions, ListResult } from "../../src/ui/list.ts"
 
@@ -338,14 +336,6 @@ test("a small pane keeps the field, the highlighted row, what Enter does, and de
   }
 })
 
-test("a match keeps its line's text and other styles, and an accent stays with its letter", () => {
-  const dim = { dim: true }
-  assert.deepEqual(markMatches([{ text: "a cafe\u0301", style: dim }, { text: "s b" }], new Set([5, 7, 9])), [
-    { text: "a caf", style: dim }, { text: "e\u0301", style: dim, matched: true },
-    { text: "s", matched: true }, { text: " " }, { text: "b", matched: true },
-  ])
-})
-
 test("the end of a long text stays in view while typing", () => {
   const { app, list } = open({}, { columns: 20 })
   const bar = () => app.screen().find((line) => line.includes("⚡"))!
@@ -358,24 +348,12 @@ test("the end of a long text stays in view while typing", () => {
 })
 
 test("wrapping keeps each part's style", () => {
-  const rows = wrapLine([{ text: "Path ", style: { dim: true } }, { text: "one two\tthree" }], 9)
-  assert.deepEqual(rows, [
-    [{ text: "Path ", style: { dim: true } }, { text: "one" }], [{ text: "two three" }],
-  ])
+  const ink = [{ text: "plain ".repeat(5) }, { text: "bold ".repeat(8) + "the\tend", bold: true }]
+  const { app } = open({ facts: () => [{ label: "Text", ink }] })
+  const { y } = app.find("Text ")!
+  const cells = (row: number) => Array.from({ length: 56 }, (_, x) => app.cell(DETAILS_X + 10 + x, y + row)!)
+  const [first, second] = [cells(0), cells(1)].map((line) => [false, true].map((heavy) =>
+    line.filter(({ bold }) => bold === heavy).map(({ text }) => text).join("").trim()))
+  assert.deepEqual(first, ["plain plain plain plain plain", "bold bold"])
+  assert.deepEqual(second, ["", "bold bold bold bold bold bold the end"])
 })
-
-test("a confirmation picks its first choice or the one that was moved to, and Esc picks none", () => {
-  const answer = (...presses: string[]) => {
-    let value: string | undefined = "no answer"
-    const confirm = createConfirm("Sure?", [{ value: "keep", label: "Keep" }, { value: "clear", label: "Clear" }])
-    confirm.open((chosen) => (value = chosen))
-    const app = createTestApp({ view: confirm.view, keys: confirm.keys })
-    assert.ok(app.screen().some((line) => line.includes("Sure?")))
-    for (const press of presses) app.press(press)
-    return value
-  }
-  assert.equal(answer("enter"), "keep")
-  assert.equal(answer("down", "enter"), "clear")
-  assert.equal(answer("down", "escape"), undefined)
-})
-

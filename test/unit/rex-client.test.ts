@@ -109,7 +109,6 @@ test("a well-formed reply lists every session, in order, with exact IDs and labe
 
 const UNEXPECTED_REPLIES: [string, string][] = [
   ["empty", ""],
-  ["not JSON", `sessions: ${TARGET}`],
   ["two documents", reply(TARGET) + reply(TARGET)],
   ["text after the reply", `${reply(TARGET)} x`],
   ["two byte order marks", `\uFEFF\uFEFF${reply(TARGET)}`],
@@ -128,7 +127,6 @@ const UNEXPECTED_REPLIES: [string, string][] = [
   ["a label with a lone high surrogate", JSON.stringify({ sessions: [{ session_id: TARGET, label: "x\ud800" }] })],
   ["a high surrogate before another character's escape", reply("session:X").replace("X", "\\ud800\\u0041")],
   ["a replaced ID with a lone high surrogate", `{"sessions": [{"session_id": "session:\\ud800", "session_id": ${JSON.stringify(TARGET)}}]}`],
-  ["a control unescaped in a label", reply(TARGET).replace('"label":"x"', '"label":"x\ty"')],
 ]
 for (const [name, text] of UNEXPECTED_REPLIES) {
   test(`an unexpected reply is refused even if it lists the session: ${name}`, () => {

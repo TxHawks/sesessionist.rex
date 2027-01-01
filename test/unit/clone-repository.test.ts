@@ -17,7 +17,7 @@ import fs, {
 import { syncBuiltinESMExports } from "node:module"
 import { basename, dirname, join } from "node:path"
 import { pathToFileURL } from "node:url"
-import { ORIGIN_FETCH, inspectDestination, parseAddress, prepareClone, verifiedBare } from "../../src/clone/repository.ts"
+import { inspectDestination, parseAddress, prepareClone, verifiedBare } from "../../src/clone/repository.ts"
 import { Refusal } from "../../src/git/run.ts"
 import { ScratchGit, isRunning, waitFor } from "../support/git-fixture.ts"
 
@@ -300,7 +300,6 @@ for (const [way, options] of WAYS) test(`a new clone is a private bare container
     [`worktree ${join(source, ".bare")}`])
   git("fetch", "-q", "origin")
   assert.equal(git("rev-parse", "refs/remotes/origin/main"), tip)
-  assert.equal(ORIGIN_FETCH, git("config", "remote.origin.fetch"))
 
   assert.deepEqual(await inspect(source), { source, action: "open" })
 })

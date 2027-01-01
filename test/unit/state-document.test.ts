@@ -2,9 +2,9 @@
 // Covers A65 (path), A66 (schema), A67 (read statuses, reading
 // never writes), A68 (other versions), A69 (saving, damage backups), A70 as
 // changed by D2 (atomic writes; symbolic links are refused, review-core
-// finding 2), A71 (the four operations and their refusals),
-// A72 (launch), A73 (switch), A74 (remove, clear), A75 (capacity), A76
-// (associations are kept). Also review-final, core finding 2 (a save stays in the
+// finding 2), A71 (the four operations and their refusals), A72 (launch), A74
+// (remove, clear), A75 (capacity), A76 (associations are kept). A73 (what a switch
+// saves) is in switch-job.test.ts. Also review-final, core finding 2 (a save stays in the
 // directory that was checked, or is refused), with what review-round3 found left
 // of it: the directory itself must be held, and be the one that was seen. A79 is
 // covered as far as this module goes: reading isn't a use, and a refused
@@ -15,9 +15,7 @@ import { spawn } from "node:child_process"
 import fs from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import {
-  applyOp, CAPACITY, defaultStatePath, originsEqual, parseStrictJson, readState, saveOp, validateDocument,
-} from "../../src/state/document.ts"
+import { CAPACITY, defaultStatePath, readState, saveOp, validateDocument } from "../../src/state/document.ts"
 import type { StateOp } from "../../src/state/document.ts"
 import type { AdhocOrigin, Association, Origin, ProjectOrigin, StateDoc } from "../../src/types.ts"
 
@@ -88,24 +86,6 @@ test("the state lives in the state home", () => {
   assert.equal(defaultStatePath({}), join(homedir(), ".local/state/rex/sesessionist/mru.json"))
 })
 
-// ---- Strict JSON ----
-
-test("strict JSON returns what JSON.parse does when every key is unique", () => {
-  const text = ' {"a": [1.5, {"a": "x\\"}{,:[]"}, {"a": null}], "b" : {"a": -2e3, "": true}, "c\\\\": "a", "d": []}\n'
-  assert.deepEqual(parseStrictJson(text), JSON.parse(text))
-  assert.equal(parseStrictJson('"a"'), "a")
-})
-
-test("strict JSON rejects a repeated key at any depth, however it is escaped", () => {
-  for (const text of [
-    '{"a": 1, "a": 1}',
-    '{"a": {"x": 1}, "b": 2, "a": 3}',
-    '[{"b": [{"a": "a", "c": {}, "a": []}]}]',
-    '{"a": 1, "\\u0061": 2}',
-  ]) assert.throws(() => parseStrictJson(text), /duplicate key "a"/, text)
-  assert.throws(() => parseStrictJson('{"a": 1,}'), SyntaxError)
-})
-
 // ---- Schema ----
 
 test("a full valid document is accepted unchanged", () => {
@@ -173,17 +153,6 @@ test("session IDs never collide with Object.prototype members", () => {
   assert.equal(readState(path).doc.sessions["toString"], undefined)
 })
 
-test("origins are compared by every field", () => {
-  const twin = adhoc("dev", "/src", "twins")
-  assert.equal(originsEqual(twin, { base_name: "twins", source_dir: "/src", preset_id: "dev", kind: "adhoc" }), true)
-  assert.equal(originsEqual(project("a"), project("a")), true)
-  for (const other of [adhoc("gone", "/src", "twins"), adhoc("dev", "/src2", "twins"), adhoc("dev", "/src", "twin"), project("dev")]) {
-    assert.equal(originsEqual(twin, other), false, JSON.stringify(other))
-    assert.equal(originsEqual(other, twin), false, JSON.stringify(other))
-  }
-  assert.equal(originsEqual(project("a"), project("b")), false)
-})
-
 // ---- Reading ----
 
 test("a missing file or directory is absent, and reading creates nothing", () => {
@@ -192,6 +161,16 @@ test("a missing file or directory is absent, and reading creates nothing", () =>
   assert.equal(read.path, path)
   assert.deepEqual(plain(read.doc), document())
   assert.deepEqual(fs.readdirSync(tmp), [])
+})
+
+test("strings may hold what JSON is made of, and other objects the same keys", () => {
+  const odd = 'x"}{,:[]\\'
+  const origin = adhoc("preset_id", `/${odd}`, odd)
+  const value = document([project("version"), origin], { [odd]: record(`/${odd}`, "root", origin), entries: record("/src", odd, project(odd)) })
+  write(path, `\n${JSON.stringify(value, null, "\t")} `)
+  const read = readState(path)
+  assert.equal(read.status, "valid", read.error)
+  assert.deepEqual(plain(read.doc), value)
 })
 
 const damaged: Record<string, string | Buffer> = {
@@ -204,6 +183,9 @@ const damaged: Record<string, string | Buffer> = {
   "invalid UTF-8": Buffer.from('{"version":1,"sessions":{},"entries":[{"kind":"project","project_id":"\xff"}]}\r\n', "latin1"),
   "byte order mark": '\ufeff{"version":1,"entries":[],"sessions":{}}',
   "duplicate key": '{"version":1,"entries":[],"sessions":{},"entries":[]}',
+  "escaped duplicate key": '{"version":1,"entries":[],"sessions":{},"entrie\\u0073":[]}',
+  "nested duplicate key": '{"version":1,"entries":[],"sessions":{"s":{"root":"/src","origin":{"kind":"project","project_id":"a"},"preset_id":"dev","root":"/src"}}}',
+  "duplicate key in an entry": '{"version":1,"entries":[{"kind":"project","project_id":"a","project_id":"b"}],"sessions":{}}',
   "duplicate origin": JSON.stringify(document([project("example"), project("example")])),
   "escaped lone surrogate": '{"version":1,"entries":[{"kind":"project","project_id":"\\ud800"}],"sessions":{}}',
   "deep nesting": "[".repeat(200_000) + "]".repeat(200_000),
@@ -248,39 +230,25 @@ test("what can't be read is unreadable, never absent, and is not replaced", (t) 
 
 // ---- Operations ----
 
-test("a launch promotes its origin and records the session, without changing its input", () => {
-  const before = document([project("a"), project("b")], { old: record("/old", "p", project("a")) })
-  const doc = validateDocument(structuredClone(before))
-  const after = applyOp(doc, launch("new", project("b"), "base", "/b"))
-  assert.deepEqual(plain(after), document([project("b"), project("a")],
-    { old: record("/old", "p", project("a")), new: record("/b", "base", project("b")) }))
-  assert.deepEqual(plain(doc), before)
-})
-
-test("a switch only promotes, and can bring back an evicted origin", () => {
-  const newer = Array.from({ length: CAPACITY }, (_, i) => project(String(i)))
-  const sessions = { beta: record("/src/atlas", "base", project("atlas")) }
-  const after = applyOp(validateDocument(document(newer, sessions)), { op: "switch", session_id: "beta", origin: project("atlas") })
-  assert.deepEqual(plain(after), document([project("atlas"), ...newer.slice(0, -1)], sessions))
-})
-
 test("a sixteenth launch evicts only the least recently used entry and no association", () => {
-  for (let i = 0; i < CAPACITY; i++) assert.equal(saveOp(path, launch(`s${i}`, project(String(i)))).ok, true)
-  saveOp(path, launch("again", project("0"))) // now 1 is the oldest
-  saveOp(path, launch("s15", project("15")))
+  const launched = (id: string, i: number) => assert.equal(saveOp(path, launch(id, project(String(i)))).ok, true)
+  for (let i = 0; i < CAPACITY - 1; i++) launched(`s${i}`, i)
+  launched("again", 0) // now 1 is the oldest; the list isn't full, so a second 0 would stay in it
+  for (const i of [14, 15]) launched(`s${i}`, i)
   const doc = readState(path).doc
-  assert.deepEqual(doc.entries, ["15", "0", "14", "13", "12", "11", "10", "9", "8", "7", "6", "5", "4", "3", "2"].map(project))
+  assert.deepEqual(doc.entries, ["15", "14", "0", "13", "12", "11", "10", "9", "8", "7", "6", "5", "4", "3", "2"].map(project))
   assert.equal(Object.keys(doc.sessions).length, 17)
   assert.deepEqual(doc.sessions.s1, record("/workspace", "dev", project("1")))
 })
 
 test("remove deletes the exact origin and clear only the entries, both keeping associations", () => {
-  const keep = adhoc("dev", "/base", "twins")
-  const remove = adhoc("gone", "/base", "twins")
-  const sessions = { other: record("/base", "gone", remove) }
-  write(path, document([keep, remove, project("oldest")], sessions))
-  assert.equal(saveOp(path, { op: "remove", origin: remove }).ok, true)
-  assert.deepEqual(saved(), document([keep, project("oldest")], sessions))
+  const remove = adhoc("dev", "/base", "twins")
+  const [first, ...rest] = [adhoc("gone", "/base", "twins"), adhoc("dev", "/base2", "twins"), adhoc("dev", "/base", "twin"),
+    project("dev"), project("oldest")]
+  const sessions = { other: record("/base", "dev", remove) }
+  write(path, document([first, remove, ...rest], sessions))
+  assert.equal(saveOp(path, { op: "remove", origin: { base_name: "twins", source_dir: "/base", preset_id: "dev", kind: "adhoc" } }).ok, true)
+  assert.deepEqual(saved(), document([first, ...rest], sessions))
   assert.equal(saveOp(path, { op: "clear" }).ok, true)
   assert.deepEqual(saved(), document([], sessions))
 })

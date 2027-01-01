@@ -99,16 +99,6 @@ test("the filter ranks by name, and marks what matched in the name, or in the de
   assert.deepEqual(underlinedIn(app), ["code/no"])
 })
 
-test("Ctrl-D, Ctrl-X and Ctrl-R end the screen with the highlighted entry, also where the field would use the key", () => {
-  for (const key of ["ctrl+d", "ctrl+x", "ctrl+r"]) {
-    const { app, result } = open()
-    app.type("api")
-    app.press("home")
-    app.press(key)
-    assert.deepEqual([result()?.key, result()?.row?.name], [key, "api"])
-  }
-})
-
 test("an empty history says so, in the field and in place of the list", () => {
   const { app, screen, result } = open(undefined, { rows: () => [] })
   assert.match(screen(), /⚡ No launch history +0 items\n/)

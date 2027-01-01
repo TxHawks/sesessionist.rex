@@ -17,7 +17,6 @@ import type { Hooks } from "../../src/app/hooks/index.ts"
 import type { SwitchRequest } from "../../src/app/hooks/switch.ts"
 import type { WorktreeChoice } from "../../src/app/hooks/worktree.ts"
 import { verifiedBare } from "../../src/clone/repository.ts"
-import { TRACKING_NOTE } from "../../src/git/branches.ts"
 import type { BranchRow, SelectedSnapshot } from "../../src/git/branches.ts"
 import { listClonedBranches } from "../../src/git/origin.ts"
 import { Refusal } from "../../src/git/run.ts"
@@ -771,11 +770,11 @@ test("Continue offline keeps the last fetched commit, through a moving ref and a
   app.press("enter")
   await waitFor("New branch topic")
   assert.equal(details().Start, `origin/topic (last fetched) at ${cached}`)
-  assert.ok(details().Branch!.endsWith(TRACKING_NOTE), details().Branch)
+  assert.match(details().Branch!, /does not map this branch to its origin ref, so plain Git @\{upstream\} may not resolve\.$/)
   mkdirSync(join(source, "topic"))
   app.press("enter")
   await waitFor(directory("topic"))
-  assert.ok(details().Branch!.endsWith(TRACKING_NOTE), details().Branch)
+  assert.match(details().Branch!, /does not map this branch to its origin ref, so plain Git @\{upstream\} may not resolve\.$/)
   git("fetch", "-q", originPath, "refs/heads/topic:refs/remotes/origin/topic")
   app.press("ctrl+u")
   app.type("review")
@@ -959,10 +958,10 @@ test("in a clone, a failed refresh and an unusual fetch mapping are pointed out"
   assert.match(lines.join(" "), /Showing local branches and last known \(cached\) origin refs\./)
   app.type("login")
   assert.match(details().Branch!, /^login {2}Last known \(cached\) origin\/login · Create local tracking branch/)
-  assert.ok(details().Branch!.endsWith(TRACKING_NOTE), details().Branch)
+  assert.match(details().Branch!, /does not map this branch to its origin ref, so plain Git @\{upstream\} may not resolve\.$/)
   app.press("enter")
   await waitFor(directory("login"))
-  assert.ok(details().Branch!.endsWith(TRACKING_NOTE), details().Branch)
+  assert.match(details().Branch!, /does not map this branch to its origin ref, so plain Git @\{upstream\} may not resolve\.$/)
   await cancelled()
 })
 

@@ -3,10 +3,10 @@
 import assert from "node:assert/strict"
 import { existsSync, readFileSync, symlinkSync } from "node:fs"
 import { test } from "node:test"
-import { setTimeout as sleep } from "node:timers/promises"
 import type { Preset } from "../../src/types.ts"
 import { scratch, shown } from "../support/folders.ts"
 import type { Scratch } from "../support/folders.ts"
+import { isRunning, waitFor } from "../support/git-fixture.ts"
 
 const preset = (base_dir?: string): Preset => ({ tabs: [], ...(base_dir !== undefined && { base_dir }) })
 /** Everything in the index with this name. */
@@ -61,7 +61,7 @@ test("the walk passes over hidden folders, build output, links, loops and what i
   assert.deepEqual([...named(found, fx, "up"), ...named(found, fx, "loop"), ...named(found, fx, "gone")], [])
 })
 
-test("a used folder's children come before what's deep below a base directory, and files don't count", async (t) => {
+test("no more than 12,000 folders are kept: a used folder's children before what's deep below a base directory, and no files", async (t) => {
   const fx = scratch(t)
   const { at, make, zoxide, finder } = fx
   for (let outer = 0; outer < 41; outer++) make(...Array.from({ length: 300 }, (_, inner) => `code/d${outer}/e${inner}/`))
@@ -69,7 +69,7 @@ test("a used folder's children come before what's deep below a base directory, a
   zoxide([at("used")])
   const found = finder({ presets: { code: preset(at("code")) } })
   await found.look(() => {})
-  assert.equal(found.index().folders, 12_000)
+  assert.deepEqual(found.index(), { folders: 12_000, done: true })
   assert.deepEqual(named(found, fx, "child"), ["~/used/child"])
 })
 
@@ -84,21 +84,6 @@ test("the order of the presets and projects in the definitions means nothing", a
     await found.look(() => {})
     assert.deepEqual(named(found, fx, "code"), ["~/a/code", "~/b/code"])
     assert.deepEqual(found.places().map(({ path }) => path), [fx.home, at("a"), at("b"), at("a/code"), at("b/code")])
-  }
-})
-
-test("no more than 12,000 folders are kept", async (t) => {
-  const fx = scratch(t)
-  const { at, make, finder } = fx
-  for (let outer = 0; outer < 41; outer++) make(...Array.from({ length: 300 }, (_, inner) => `code/d${outer}/e${inner}/`))
-  const found = finder({ presets: { code: preset(at("code")) } })
-  await found.look(() => {})
-  assert.deepEqual([found.index().folders, found.index().done], [12_000, true])
-  for (const text of ["e", "d/e", "de12", "e/new"]) {
-    const start = performance.now()
-    found.search({ folder: at("code"), text })
-    const took = performance.now() - start
-    assert.ok(took < 250, `${text}: ${Math.round(took)} ms`) // about 10 ms, unless the machine is loaded
   }
 })
 
@@ -124,7 +109,7 @@ for (const [script, problem] of [
   })
 }
 
-test("looking stops when aborted, also while zoxide hangs, and reports nothing after that", async (t) => {
+test("aborted while zoxide hangs, looking reports nothing and leaves no zoxide behind", async (t) => {
   const fx = scratch(t)
   const { at, make, zoxide, finder } = fx
   make("code/a/b/")
@@ -133,38 +118,26 @@ test("looking stops when aborted, also while zoxide hangs, and reports nothing a
   const abort = new AbortController()
   let reports = 0
   const looking = found.look(() => reports++, abort.signal)
-  const pidOf = () => existsSync(at("pid")) ? Number(readFileSync(at("pid"), "utf8")) : 0
-  for (let tries = 0; !pidOf() && tries < 1000; tries++) await sleep(10)
-  const pid = pidOf()
-  assert.ok(pid, "zoxide was started")
+  const pid = await waitFor("zoxide", () => existsSync(at("pid")) && (Number(readFileSync(at("pid"), "utf8")) || undefined))
   abort.abort()
   await looking
   assert.deepEqual([reports, found.index().done, found.index().folders], [0, false, 0])
-  const runs = () => {
-    try {
-      return process.kill(pid, 0)
-    } catch {
-      return false
-    }
-  }
-  for (let tries = 0; runs() && tries < 500; tries++) await sleep(10)
-  assert.equal(runs(), false, "zoxide was stopped")
+  await waitFor("zoxide's end", () => !isRunning(pid))
+})
 
-  const second = finder({ presets: { code: preset(at("code")) } })
-  const again = new AbortController()
+test("aborted at the first report, looking makes no second one and adds nothing more", async (t) => {
+  const { at, make, zoxide, finder } = scratch(t)
+  make("code/a/b/")
   zoxide([at("code")])
-  await second.look(() => again.abort(), again.signal)
-  assert.deepEqual([second.index().done, second.index().folders], [false, 1])
-  // Aborted at the first report, there's no second one, and nothing more is added.
-  for (const presets of [{}, { code: preset(at("code/a")) }] as Record<string, Preset>[]) {
-    const third = finder({ presets })
-    const last = new AbortController()
-    let calls = 0
-    await third.look(() => {
-      calls++
-      last.abort()
-    }, last.signal)
-    assert.deepEqual([calls, third.index().done, third.index().folders], [1, false, 1])
+  for (const presets of [{}, { code: preset(at("code")) }, { code: preset(at("code/a")) }] as Record<string, Preset>[]) {
+    const found = finder({ presets })
+    const abort = new AbortController()
+    let reports = 0
+    await found.look(() => {
+      reports++
+      abort.abort()
+    }, abort.signal)
+    assert.deepEqual([reports, found.index().done, found.index().folders], [1, false, 1])
   }
 })
 

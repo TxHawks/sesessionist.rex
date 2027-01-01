@@ -17,7 +17,7 @@ import type { LaunchRequest } from "../../src/app/hooks/launch.ts"
 import type { Definitions } from "../../src/types.ts"
 import type { Step } from "../../src/ui/draft.ts"
 import { frontOf } from "../support/sheet.ts"
-import { clickRail, detailsOf, folderOf, markedIn, railOf, rowsOf, settle, underlinedIn } from "../support/screen.ts"
+import { clickRail, detailsOf, folderOf, markedIn, railOf, rowsOf, settle } from "../support/screen.ts"
 
 interface Cleanup { after(fn: () => void): void }
 
@@ -432,7 +432,7 @@ test("⌥ Z starts in the base directory of the layout with the ID code, or else
   }
 })
 
-test("presets are sorted by display name, and found by name or ID but not by their help text", async (t) => {
+test("presets are sorted by display name, and the literal ID is launched", async (t) => {
   const { home, base, context } = scratch(t)
   rmdirSync(base()) // the source is chosen, so dev's missing base directory is no concern
   context.definitions.presets = {
@@ -441,20 +441,10 @@ test("presets are sorted by display name, and found by name or ID but not by the
   const ui = await launcher(context)
   await ui.press("alt+z", "enter") // home is empty, so it's home itself
   assert.deepEqual(ui.rows(), ["a b | 1 tab, 1 pane", "B | 1 tab, 1 pane", "editor | dev · 1 tab, 1 pane"])
-  ui.app.type("tab")
-  assert.match(ui.screen(), /No matches$/m)
-  await ui.retype("dev")
-  assert.equal(detailsOf(ui.app).Layout, "editor (dev)  1 tab, 1 pane")
-  assert.deepEqual(underlinedIn(ui.app), ["dev"])
-  await ui.retype("e") // a name that matches decides; its ID stays as it is
-  assert.deepEqual(ui.rows(), ["editor | dev · 1 tab, 1 pane"])
-  assert.deepEqual(underlinedIn(ui.app), ["e"])
-  await ui.press("enter", "enter")
+  await ui.press("up", "enter", "enter")
   assert.deepEqual(ui.launches, [request("dev", home(), "home")])
-  await ui.press("escape")
-  await ui.retype("a b")
-  await ui.press("enter", "enter")
-  assert.deepEqual(ui.launches[1], request("a\tb", home(), "home"), "the literal ID")
+  await ui.press("escape", "down", "enter", "enter")
+  assert.deepEqual(ui.launches[1], request("a\tb", home(), "home"))
 })
 
 test("Back returns to the chosen layout and folder, and keeps the name of an unchanged source", async (t) => {

@@ -11361,7 +11361,7 @@ function validateName(name, what = "Session base name") {
   return { ok: true, value };
 }
 function finalSessionName(base, worktreeLeaf) {
-  return worktreeLeaf === void 0 ? base : `${base} · ${worktreeLeaf}`;
+  return `${base} · ${worktreeLeaf}`;
 }
 function foldCase(text2) {
   let folded2 = "";
@@ -14636,16 +14636,14 @@ function encode(value) {
 // src/rex/create.ts
 var TERMINAL = "com.superlogical.terminal.shell";
 var DIRECTION = { columns: "horizontal", rows: "vertical" };
-function sessionCreateRequest(name, preset2, root, idempotencyKey) {
-  const request = {
+function sessionCreateRequest(name, preset2, root) {
+  return {
     label: name,
     initial_windows: preset2.tabs.map((tab, index) => ({
       window_label: tab.label ?? `Tab ${index + 1}`,
       layout: rexLayout(tab.layout, root)
     }))
   };
-  if (idempotencyKey !== void 0) request.idempotency_key = idempotencyKey;
-  return request;
 }
 function rexLayout(node, root) {
   if ("split" in node) {

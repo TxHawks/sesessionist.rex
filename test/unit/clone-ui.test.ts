@@ -241,46 +241,19 @@ test("Back returns to the form and the folder as they were left; another reposit
   assertNothingLaunched()
 })
 
-test("the layout is the one chosen before on home, else the one whose ID is exactly code, else the first", async (t) => {
+test("the layout that was chosen before on home is the form's, and stays", async (t) => {
   const { scratch, open } = fixture(t)
-  const lookalikes = { '"code"': { tabs: TABS }, Code: { label: "Alpha", tabs: TABS }, "code ": { label: "Beta", tabs: TABS } }
-  const presets = { ...lookalikes, ...PRESETS, dev: { base_dir: scratch.home, tabs: TABS } }
-  const browsed = await open({ presets })
-  browsed.app.type("dev")
-  await browsed.waitFor("Choose a folder for dev")
-  await browsed.press("enter", FOLDER)
-  await browsed.press("alt+g", FORM)
-  assert.equal(detailsOf(browsed.app).Layout, "dev  1 tab, 1 pane")
-  await browsed.enter(ID, FOLDER)
-  assert.equal(enterOf(browsed.app), "Clone into ~/code/widget with dev")
-  await browsed.press("escape", FORM)
-  await browsed.press("escape", "New session")
-  await browsed.cancelled()
-
-  for (const [defined, layout] of [[presets, "Workspace (code)"], [lookalikes, '"code"']] as const) {
-    const { app, press, cancelled } = await open({ presets: defined })
-    await press("alt+g", FORM)
-    assert.equal(detailsOf(app).Layout, `${layout}  1 tab, 1 pane`)
-    await cancelled()
-  }
-})
-
-test("an address that isn't GitHub's, or no layout at all, goes no further than the form", async (t) => {
-  const { code, origin, open } = fixture(t)
-  const { form, press, enter, cancelled, assertNothingLaunched } = await open()
+  const { app, waitFor, press, enter, cancelled } = await open({ presets: { ...PRESETS, dev: { base_dir: scratch.home, tabs: TABS } } })
+  app.type("dev")
+  await waitFor("Choose a folder for dev")
+  await press("enter", FOLDER)
   await press("alt+g", FORM)
-  await enter("https://other.invalid/acme/widget", "Enter a GitHub.com HTTPS or SSH clone address, or owner/repo.")
-  assert.deepEqual(form().slice(0, 2), ["Repository | Not a GitHub address", "▎github.com/https://other.invalid/acme/widget"])
+  assert.equal(detailsOf(app).Layout, "dev  1 tab, 1 pane")
+  await enter(ID, FOLDER)
+  assert.equal(enterOf(app), "Clone into ~/code/widget with dev")
+  await press("escape", FORM)
+  await press("escape", "New session")
   await cancelled()
-  assertNothingLaunched()
-
-  const none = await open({ presets: {} })
-  await none.press("alt+g", FORM)
-  assert.ok(none.flat().includes("No layouts are defined. Clone from GitHub needs a layout to launch."))
-  await none.enter(ID, "●  Layout")
-  assert.match(none.screen(), new RegExp(FORM))
-  await none.cancelled()
-  assert.deepEqual([origin.contacts(), readdirSync(code)], [[], []])
 })
 
 test("a click on a step that's done goes back to it, or to its field, from the folders and from the branches", async (t) => {

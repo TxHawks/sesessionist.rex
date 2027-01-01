@@ -30,8 +30,8 @@ export function validateName(name: string, what = "Session base name"): NameChec
  * the chosen checkout's path. The suffix counts towards the limit, so check the
  * result again: `validateName(final, "Final session name")`.
  */
-export function finalSessionName(base: string, worktreeLeaf?: string): string {
-  return worktreeLeaf === undefined ? base : `${base} · ${worktreeLeaf}`
+export function finalSessionName(base: string, worktreeLeaf: string): string {
+  return `${base} · ${worktreeLeaf}`
 }
 
 /**
