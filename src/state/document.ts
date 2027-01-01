@@ -125,7 +125,7 @@ function isBaseName(value: unknown): value is string {
   return isText(value) && !CONTROLS.test(value) && !SPACE_AT_END.test(value) && [...value].length <= 128
 }
 
-function isOrigin(value: unknown): value is Origin {
+export function isOrigin(value: unknown): value is Origin {
   if (hasExactKeys(value, ["kind", "project_id"])) return value.kind === "project" && isText(value.project_id)
   return hasExactKeys(value, ["kind", "preset_id", "source_dir", "base_name"]) && value.kind === "adhoc"
     && isText(value.preset_id) && isAbsolutePath(value.source_dir) && isBaseName(value.base_name)

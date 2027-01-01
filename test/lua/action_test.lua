@@ -1,9 +1,10 @@
 -- The Lua actions (lua/sesessionist/init.lua): the launcher, with its ownership
 -- records (libexec/ownership), and the last session, with the order that the
 -- launcher keeps too (test/unit/recent.test.ts) and the record of uses that
--- replaces it. Against test/lua/rex_stub.lua: fixture evidence, not native Rex.
--- The ownership helper runs for real, in a scratch TMPDIR, and the order and the
--- record are real files in a scratch XDG_STATE_HOME.
+-- replaces it (test/unit/uses.test.ts). Against test/lua/rex_stub.lua: fixture
+-- evidence, not native Rex. The ownership helper runs for real, in a scratch
+-- TMPDIR, and the order and the record are real files in a scratch
+-- XDG_STATE_HOME.
 local rex_stub = require("rex_stub")
 
 local TITLE = "SE/SESSION/IST"
