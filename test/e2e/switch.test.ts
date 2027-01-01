@@ -1,6 +1,5 @@
-// Switching from home: the bundle in a PTY, its detached job, the stand-in rex, a real state file.
-// Covers A13, A36, A63, A73, A79, A81-A90 and B49-B51. More of the flow: test/unit/switch-*.test.ts. Fixture
-// evidence only: "accepted" is the stand-in's exit status, and no app switches.
+// Switching from home: the bundle in a PTY, its detached job, the stand-in rex, a real state file. More of the flow:
+// test/unit/switch-*.test.ts. Fixture evidence only: "accepted" is the stand-in's exit status, and no app switches.
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"

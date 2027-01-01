@@ -83,7 +83,7 @@ function M.new(options)
 	local stub = setmetatable({
 		tmpdir = options.tmpdir,
 		instance = "11111111-aaaa",
-		-- As in docs/native-evidence.md (N1). Older servers send no list.
+		-- As Rex 1.1.0-preview.4 sends it. Older servers send no list.
 		listeners = { {
 			endpoint = "unix:///tmp/x/rex.sock", addresses = { "/tmp/x/rex.sock" },
 			transport = "unix", admission = "peer_credentials", primary = true,

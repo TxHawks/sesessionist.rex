@@ -1,8 +1,7 @@
 // The switch flow in the real controller on a test screen, with real detached jobs (this program from source) and a
-// stand-in rex. test/e2e/switch.test.ts has the flows from home; here are the parts that home doesn't reach. What a job
-// leaves behind is told to a scripted user instead, line by line.
-// Covers A80-A82, A87-A89, B38 (the re-verification), B49/B51 (the launcher's half of the startup handoff), and that a
-// job's files that can't be removed are said (review-round3, Core #3).
+// stand-in rex. test/e2e/switch.test.ts has the flows from home; here are the parts that home doesn't reach: a checkout that's
+// verified first, the Startup command's receipt, and what a job or a save leaves to say. What a job leaves behind is told to a
+// scripted user instead, line by line.
 import assert from "node:assert/strict"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"

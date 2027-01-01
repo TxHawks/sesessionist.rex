@@ -1,4 +1,4 @@
-// The detached half of a launch (B8–B12), started with startJob("launch", payload, app.context.jobs).
+// The detached half of a launch, started with startJob("launch", payload, app.context.jobs).
 //
 // It runs in its own process, without a terminal, and may outlive the launcher: a request that was sent takes its
 // course, and a session that Rex reports late is still recorded, once. It never decides what comes next: the launcher
@@ -13,7 +13,7 @@ import { saveOp } from "../state/document.ts"
 import type { SaveResult } from "../state/document.ts"
 import type { Origin } from "../types.ts"
 
-/** Create the session. If Rex returns its ID, record the launch before anything else happens to it (B10). */
+/** Create the session. If Rex returns its ID, record the launch before anything else happens to it. */
 export interface CreatePayload {
   kind: "create"
   rex: RexEnv

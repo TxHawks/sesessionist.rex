@@ -1,5 +1,4 @@
-// Covers B8 (session.create request), B9 (reply classification), B12 (focus and
-// switch arguments, first pane), B13 (handoff reply classification), A83.
+// The session.create request, and what Rex's replies to it and to the handoff's requests mean (src/rex/create.ts).
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import {

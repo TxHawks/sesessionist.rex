@@ -1,4 +1,4 @@
-// Clone repo's form (B23–B25): what to clone, with which layout, and the session's name, on one screen. It contacts and
+// Clone repo's form: what to clone, with which layout, and the session's name, on one screen. It contacts and
 // creates nothing.
 //
 //   const form = createCloneForm(app, presetId)

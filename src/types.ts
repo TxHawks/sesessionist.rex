@@ -1,4 +1,4 @@
-// Shared types. Only the coordinator changes this file.
+// Shared types.
 
 export type ProjectOrigin = { kind: "project"; project_id: string }
 export type AdhocOrigin = { kind: "adhoc"; preset_id: string; source_dir: string; base_name: string }
@@ -18,7 +18,7 @@ export interface Definitions {
   version: 1
   presets: Record<string, Preset>
   projects: Record<string, Project>
-  project_order?: string[]          // present only for the list form (A23/A24)
+  project_order?: string[]          // present only for the list form
 }
 export interface RunningSession { session_id: string; label: string }
 export interface RunResult { code: number; stdout: string; stderr: string }

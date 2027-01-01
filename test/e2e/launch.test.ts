@@ -1,6 +1,6 @@
 // Launching as the Rex action's pane does it: the bundle in a PTY, detached jobs, the stand-in rex, a real state file.
-// Covers B1, B5, B6, B8-B11, B13, B14, B20, B21 and A13. The handoff and the history's warnings are in launch-handoff.test.ts, the other
-// refusals and the checkouts in test/unit/launch-flow.test.ts and its neighbours. Fixture evidence only: no real Rex is involved.
+// The handoff and the history's warnings are in launch-handoff.test.ts, the other refusals and the checkouts in
+// test/unit/launch-flow.test.ts and its neighbours. Fixture evidence only: no real Rex is involved.
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"

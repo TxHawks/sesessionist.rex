@@ -1,6 +1,5 @@
-// The worktree chooser's rows (src/worktrees/choices.ts) for real registered checkouts in scratch repositories.
-// Covers B35 (one checkout is still a choice), B36 (rows, order, summary, running sessions matched by session
-// root, SEVERAL_RUNNING, the highlighted row), B37 (each row binds its exact destination) and B42 (final names).
+// The worktree chooser's rows (src/worktrees/choices.ts) for real registered checkouts in scratch repositories: their order,
+// the highlighted one, running sessions, and the exact directory that each row binds.
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { mkdirSync, renameSync, rmSync } from "node:fs"

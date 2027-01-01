@@ -1,7 +1,7 @@
-// Covers B43-B51: bin/sesessionist-startup as Rex's Startup command, in a real pseudo-terminal with
-// the stand-in rex. The test plays the launcher pane: it sends the receipt and ends the pane. How it comes to the shell when
-// it's interrupted or something fails is in startup-shell.test.ts. The session checks in detail:
-// test/unit/startup-session.test.ts. Fixture evidence, not native Rex.
+// bin/sesessionist-startup as Rex's Startup command, in a real pseudo-terminal with the stand-in rex. The test plays the
+// launcher pane: it sends the receipt and ends the pane. How it comes to the shell when it's interrupted or something fails
+// is in startup-shell.test.ts. The session checks in detail: test/unit/startup-session.test.ts. Fixture evidence, not native
+// Rex.
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
 import fs from "node:fs"
@@ -92,7 +92,7 @@ test("closing the pane while the launcher is open leaves no process or socket be
 })
 
 // A wrapper as in the README: exec keeps the terminal's process, and libexec/startup keeps
-// the name */startup while the launcher is open (B43).
+// the name */startup while the launcher is open.
 test("a wrapper can exec it, and still recognises it while the launcher is open", async (t) => {
   const host = startupFixture(t)
   const log = host.fx.path("watched")

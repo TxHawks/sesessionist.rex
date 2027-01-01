@@ -1,5 +1,5 @@
 // The launch flow in a checkout or a repository, with a scripted user instead of screens.
-// Covers B34, B35, B37 and B42, and B27 for a clone. Fixture evidence only: no real Rex is involved.
+// Fixture evidence only: no real Rex is involved.
 import assert from "node:assert/strict"
 import { mkdirSync, renameSync, rmSync, symlinkSync } from "node:fs"
 import { basename, join } from "node:path"

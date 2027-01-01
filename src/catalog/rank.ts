@@ -1,6 +1,6 @@
-// Filtering and ranking of home and Edit MRU rows (A52, A53): fzf's matching,
-// with name tiers of our own, except fzf's
-// extended-search operators (' ^ $ ! |), which are ordinary characters here (D3).
+// Filtering and ranking of home and Edit MRU rows: fuzzy matching like fzf's,
+// with name tiers of our own, and without fzf's extended-search operators
+// (' ^ $ ! |), which are ordinary characters here.
 import type { Category, Row } from "./rows.ts"
 
 const GROUPS: readonly Category[] = ["running", "project", "preset", "adhoc"]
@@ -133,7 +133,7 @@ const GAP = 2
 const WORD_START = 8
 const ADJACENT = 4
 
-/** The offsets of a term's best match in `text`, which is (but for rare ties) fzf's: at word starts, with few and short gaps. */
+/** The offsets of a term's best match in `text`, at word starts if it can be, with few and short gaps. */
 function bestMatch(term: Term, text: string): number[] {
   const chars: { char: string; offset: number; bonus: number }[] = []
   let offset = 0

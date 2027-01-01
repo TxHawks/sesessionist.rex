@@ -1,4 +1,4 @@
-// Covers B45-B51 with a model of Rex's replies: who is offered the launcher, which hosts may be closed,
+// The Startup command's checks with a model of Rex's replies: who is offered the launcher, which hosts may be closed,
 // and what must still hold after the switch. The real terminal and processes are in test/e2e/startup.test.ts.
 import assert from "node:assert/strict"
 import { test } from "node:test"

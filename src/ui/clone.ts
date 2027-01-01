@@ -1,10 +1,10 @@
-// Clone repo's screens once its folder is chosen (B26–B31). The draft before them is in src/app/hooks/clone.ts.
+// Clone repo's screens once its folder is chosen. The draft before them is in src/app/hooks/clone.ts.
 //
 //   openDestination(app, address, destination)   use the repository that's there already, or clone into a new one
 //   chooseCheckout(app, clone)                   refresh a new clone's branches, and take one's checkout
 //
 // Both return "back" for the folder screen, and the second one the draft's step that was clicked, too. A finished clone and
-// its checkouts stay on disk then, as they do after a cancellation or a failure (B33): at the same destination, the next
+// its checkouts stay on disk then, as they do after a cancellation or a failure: at the same destination, the next
 // Enter finds a repository that already exists.
 import type { AppApi } from "../app/api.ts"
 import type { WorktreeChoice } from "../app/hooks/worktree.ts"

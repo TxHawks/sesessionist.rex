@@ -1,6 +1,5 @@
 // What follows a created session: the focus and the switch to it, and a history that couldn't be saved. The bundle in a PTY,
-// detached jobs, the stand-in rex, a real state file.
-// Covers B10, B12-B14 and A13. Fixture evidence only: no real Rex is involved.
+// detached jobs, the stand-in rex, a real state file. Fixture evidence only: no real Rex is involved.
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"

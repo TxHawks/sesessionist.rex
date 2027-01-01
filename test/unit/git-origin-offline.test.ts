@@ -1,5 +1,5 @@
 // "Continue offline" with a typed branch name (src/git/origin.ts), against scratch repositories with an origin that they
-// can't reach, or don't ask. Covers B40: the tip last fetched, how it's recognised as origin's, and the local start.
+// can't reach, or don't ask: the tip last fetched, how it's recognised as origin's, and the local start.
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { mkdirSync, readdirSync, rmSync, unlinkSync } from "node:fs"

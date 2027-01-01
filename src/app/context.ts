@@ -1,4 +1,4 @@
-// What the launcher knows before its first screen: tools, server, definitions and state paths (A29, A30).
+// What the launcher knows before its first screen: tools, server, definitions and state paths.
 import { homedir } from "node:os"
 import { parseDefinitionsJson } from "../definitions.ts"
 import { privateDirectory } from "../launch/lock.ts"
@@ -9,7 +9,7 @@ import type { LauncherArgs } from "./args.ts"
 
 /**
  * The PATH to search for rex, git and zoxide. A server started by the macOS app may not have Homebrew on its PATH;
- * the server's own entries stay first (A30). SESESSIONIST_PATH replaces it all.
+ * the server's own entries stay first. SESESSIONIST_PATH replaces it all.
  */
 export function toolPath(env: NodeJS.ProcessEnv): string {
   return env.SESESSIONIST_PATH || `${env.PATH || "/usr/bin:/bin"}:/opt/homebrew/bin:/usr/local/bin`
@@ -19,7 +19,7 @@ export function toolPath(env: NodeJS.ProcessEnv): string {
  * `env` is process.env, whose PATH must already be toolPath's: the helpers that start a tool read it there.
  * `argv0` runs this program again, for detached jobs.
  *
- * The server is `--server`, else REX_SERVER, which not every Rex server sets in its panes (A29). The one in use is put
+ * The server is `--server`, else REX_SERVER, which not every Rex server sets in its panes. The one in use is put
  * back into `env` as REX_SERVER, for the tools and jobs that inherit it.
  */
 export function createContext(args: LauncherArgs, env: NodeJS.ProcessEnv, argv0: string[]):

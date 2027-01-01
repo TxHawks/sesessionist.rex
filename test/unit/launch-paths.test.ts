@@ -1,6 +1,5 @@
-// Covers A25 and B3 (project roots), B16 (creating a directory), B17 (zoxide),
-// B20 (created-directory identity) and B21's source recheck. Temp directories and a
-// stand-in zoxide only.
+// Source directories (src/launch/paths.ts): project roots, typed paths, creating a directory and holding on to it, and
+// zoxide's list. Temp directories and a stand-in zoxide only.
 
 import assert from "node:assert/strict"
 import {

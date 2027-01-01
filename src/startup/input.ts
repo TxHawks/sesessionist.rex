@@ -1,5 +1,5 @@
-// The Startup command's own terminal: its size (B48), whether it's idle (B46,
-// D7), and keeping the Ctrl-C typed there away from the commands it runs (B44).
+// The Startup command's own terminal: its size, whether it's idle, and keeping
+// the Ctrl-C typed there away from the commands it runs.
 import { spawnSync } from "node:child_process"
 
 /**

@@ -1,7 +1,6 @@
-// The branch list in the launcher: filtering, the rows, the way back, panes of any size.
-// Covers B30's rows and B33 (what Back leaves), and how docs/briefs/columns/3-lists.md shows them. What Enter does on a branch is in
-// branches-ui-checkout.test.ts, a new name in branches-ui-new.test.ts, a clone's list in branches-ui-clone.test.ts. Git's
-// side is tested in worktree-create.test.ts and git-origin.test.ts.
+// The branch list in the launcher: filtering, the rows, the row for a new branch, where the highlight starts, the way back,
+// panes of any size. What Enter does on a branch is in branches-ui-checkout.test.ts, a new name in branches-ui-new.test.ts, a
+// clone's list in branches-ui-clone.test.ts. Git's side is tested in worktree-create.test.ts and git-origin.test.ts.
 import assert from "node:assert/strict"
 import { existsSync, mkdirSync, renameSync } from "node:fs"
 import { join } from "node:path"

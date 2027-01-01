@@ -1,6 +1,6 @@
 // The way from bin/sesessionist-startup to the user's shell: keys and Ctrl-C meanwhile, what can't be done and is said, and
-// which shell it is, with which environment. In a real pseudo-terminal with the stand-in rex.
-// Covers B43-B51 with startup.test.ts. Fixture evidence, not native Rex.
+// which shell it is, with which environment. In a real pseudo-terminal with the stand-in rex. What happens while the launcher
+// is open is in startup.test.ts. Fixture evidence, not native Rex.
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
 import fs from "node:fs"

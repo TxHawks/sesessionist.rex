@@ -1,4 +1,4 @@
-// The creation lock (B5, D4): one launch at a time per Rex server checks the
+// The creation lock: one launch at a time per Rex server checks the
 // running names and creates its session. Launches on other servers don't wait.
 //
 // The lock is a directory holding one uniquely named owner file. Each contender

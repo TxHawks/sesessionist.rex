@@ -1,4 +1,4 @@
-// The worktree chooser: a source's registered checkouts, creation, and what Enter does on each (B36).
+// The worktree chooser: a source's registered checkouts, creation, and what Enter does on each.
 import type { AppApi, Screen } from "../app/api.ts"
 import { stepBack } from "../app/steps.ts"
 import { matchPositions } from "../catalog/rank.ts"

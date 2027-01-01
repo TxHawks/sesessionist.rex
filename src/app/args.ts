@@ -1,4 +1,4 @@
-// The command line: what the Lua action, a detached job and the Startup command pass (A28).
+// The command line: what the Lua action, a detached job and the Startup command pass.
 
 export const USAGE = `Usage: sesessionist --client ID --host-session ID [--return-block ID] --definitions JSON
                         [--server ENDPOINT] [--startup [--notify-socket PATH]]

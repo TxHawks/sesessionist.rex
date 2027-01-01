@@ -1,6 +1,6 @@
-// Covers B5 with D4: launches on one Rex server take turns, whatever spelling of
+// The creation lock (src/launch/lock.ts): launches on one Rex server take turns, whatever spelling of
 // REX_SERVER and whatever TMPDIR they use; other servers don't wait; a dead
-// launch never blocks. And the lock's part of A63 and B11: dismissal stops the wait.
+// launch never blocks; and dismissal stops the wait.
 // The owner file's contents are only touched to stand in for a reused PID and for
 // crash damage.
 import assert from "node:assert/strict"

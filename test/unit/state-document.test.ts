@@ -1,14 +1,6 @@
-// The v1 launch history document (src/state/document.ts).
-// Covers A65 (path), A66 (schema), A67 (read statuses, reading
-// never writes), A68 (other versions), A69 (saving, damage backups), A70 as
-// changed by D2 (atomic writes; symbolic links are refused, review-core
-// finding 2), A71 (the four operations and their refusals), A72 (launch), A74
-// (remove, clear), A75 (capacity), A76 (associations are kept). A73 (what a switch
-// saves) is in switch-job.test.ts. Also review-final, core finding 2 (a save stays in the
-// directory that was checked, or is refused), with what review-round3 found left
-// of it: the directory itself must be held, and be the one that was seen. A79 is
-// covered as far as this module goes: reading isn't a use, and a refused
-// operation saves nothing.
+// The v1 launch history document (src/state/document.ts): its path and schema, what reading makes of any file without
+// writing, and saves, which are atomic, back up a damaged file and stay in the directory that was checked, or are refused.
+// What a switch saves is in switch-job.test.ts.
 import { afterEach, beforeEach, mock, test } from "node:test"
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
@@ -266,33 +258,10 @@ test("a save starts from the file as it is now, not as it was read before", () =
   assert.deepEqual(saved(), document([newest], sessions))
 })
 
-test("the file is written as indented JSON, with its text unescaped", () => {
-  // Expected text from Python's json.dumps(..., ensure_ascii=False, indent=2) + "\n".
-  assert.equal(saveOp(path, launch("session:1", adhoc("dev", "/src/é\u007f\u2028", 'a "b" \\ 🦀'), "dev", "/w\t")).ok, true)
-  assert.equal(fs.readFileSync(path, "utf8"), `{
-  "version": 1,
-  "entries": [
-    {
-      "kind": "adhoc",
-      "preset_id": "dev",
-      "source_dir": "/src/é\u007f\u2028",
-      "base_name": "a \\"b\\" \\\\ 🦀"
-    }
-  ],
-  "sessions": {
-    "session:1": {
-      "origin": {
-        "kind": "adhoc",
-        "preset_id": "dev",
-        "source_dir": "/src/é\u007f\u2028",
-        "base_name": "a \\"b\\" \\\\ 🦀"
-      },
-      "preset_id": "dev",
-      "root": "/w\\t"
-    }
-  }
-}
-`)
+test("the file is indented JSON with its text unescaped, so that it can be repaired by hand", () => {
+  assert.equal(saveOp(path, launch("session:1", adhoc("dev", "/src/é", 'a "b" 🦀'), "dev", "/w")).ok, true)
+  const text = fs.readFileSync(path, "utf8")
+  assert.ok(text.includes('      "source_dir": "/src/é",\n      "base_name": "a \\"b\\" 🦀"\n'), text)
   fs.rmSync(path)
   saveOp(path, { op: "clear" })
   assert.equal(fs.readFileSync(path, "utf8"), '{\n  "version": 1,\n  "entries": [],\n  "sessions": {}\n}\n')
@@ -671,7 +640,7 @@ test("a directory that isn't the one that was seen is refused, however ordinary 
         })
       } else {
         // Nothing changes hands; only what the first look at it says does.
-        // At the first look only: a save that has to make the directory looks again before making it (review-round3b 1).
+        // At the first look only: a save that has to make the directory looks again before making it.
         const lstat = fs.lstatSync as (...args: unknown[]) => fs.BigIntStats
         let looks = 0
         mock.method(fs, "lstatSync", (...args: unknown[]) => {

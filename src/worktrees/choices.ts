@@ -1,4 +1,4 @@
-// Checkout choices: what Enter on a displayed checkout does (B36, B42).
+// Checkout choices: what Enter on a displayed checkout does.
 //
 //   chooserRows(destinations, baseName, associations, running, source)   the worktree chooser's rows
 //   checkoutChoice(destination, roots)   one destination's choice, for the branch and clone screens too
@@ -8,7 +8,7 @@
 // switches to the one running session whose recorded root is that target, or explains why it can't. The
 // match is on the session root, never on the displayed branch or directory name.
 //
-// Difference from the plan's interface sketch: chooserRows takes the source, which the "Create worktree…" and
+// chooserRows takes the source, which the "Create worktree…" and
 // "Open this folder directly" rows show. The latter binds the directory that discover() listed.
 import { basename } from "node:path"
 import type { Association, RunningSession } from "../types.ts"

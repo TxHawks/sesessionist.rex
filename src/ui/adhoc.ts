@@ -1,12 +1,12 @@
-// The screens of an ad hoc draft after the folder screen (B18, B19): the layout list and the name field. Clone repo's form
+// The screens of an ad hoc draft after the folder screen: the layout list and the name field. Clone repo's form
 // (src/ui/clone-form.ts) offers the same layouts, and checks a name in the same way.
 //
 // Each screen is made anew when it's shown, from what the draft remembers. A list opens unfiltered, with the last
 // choice highlighted; a field opens with its last text.
 import type { AppApi } from "../app/api.ts"
 import { matchPositions } from "../catalog/rank.ts"
-import { caseFold, compareCodePoints, sanitize } from "../catalog/text.ts"
-import { nameKey, validateName } from "../launch/fields.ts"
+import { compareCodePoints, sanitize } from "../catalog/text.ts"
+import { foldCase, nameKey, validateName } from "../launch/fields.ts"
 import type { Preset } from "../types.ts"
 import { BACK, viewDraft } from "./draft.ts"
 import type { Draft } from "./draft.ts"
@@ -25,7 +25,7 @@ export interface PresetRow { id: string; name: string; shownId?: string }
 export function presetRows(presets: Record<string, Preset>): PresetRow[] {
   const nameOf = (id: string) => presets[id]!.label ?? id
   return Object.keys(presets)
-    .sort((a, b) => compareCodePoints(caseFold(nameOf(a)), caseFold(nameOf(b))) || compareCodePoints(a, b))
+    .sort((a, b) => compareCodePoints(foldCase(nameOf(a)), foldCase(nameOf(b))) || compareCodePoints(a, b))
     .map((id) => ({ id, name: sanitize(nameOf(id)), ...(nameOf(id) !== id && { shownId: sanitize(id) }) }))
 }
 

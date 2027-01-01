@@ -1,6 +1,6 @@
-// A typed name that's a branch of origin's (src/git/origin.ts), against scratch repositories whose origin is a local bare one.
-// Covers B40 (origin's fresh tip with tracking, a tip that moves or vanishes meanwhile, Retry after a failure, the time
-// limit, a cancel) and B41's ref safety for it. No contact with origin runs a hook of this machine (B40).
+// A typed name that's a branch of origin's (src/git/origin.ts), against scratch repositories whose origin is a local bare one:
+// its fresh tip with tracking, a tip that moves or vanishes meanwhile, Retry after a failure, the time limit, a cancel. No
+// contact with origin runs a hook of this machine.
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { existsSync, readFileSync } from "node:fs"

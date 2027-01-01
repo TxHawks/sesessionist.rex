@@ -1,4 +1,4 @@
-// Handoff policy (B13, A86): given what Rex has acknowledged, what may this
+// Handoff policy: given what Rex has acknowledged, what may this
 // launcher do next? The UI passes a step and its observed status and renders the
 // action; it never decides about retries itself. This module does no I/O.
 //

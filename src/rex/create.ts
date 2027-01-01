@@ -1,4 +1,4 @@
-// The session.create request (B8) and what Rex's replies mean (B9, B12, B13).
+// The session.create request and what Rex's replies mean.
 //
 // Only Rex's documented server error suffix, "(status=NNN code=…)", proves that
 // a request had no effect. An exit status, a timeout or any other text doesn't.

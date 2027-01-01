@@ -1,6 +1,5 @@
-// The refresh of a clone's branches (src/git/origin.ts) from a local bare repository in GitHub's place.
-// Covers B29: without pruning, its time limit, "last known" refs and notice after a failure, order. It runs no hook of
-// this machine.
+// The refresh of a clone's branches (src/git/origin.ts) from a local bare repository in GitHub's place: it prunes nothing, has
+// a time limit, and offers the refs last known after a failure. It runs no hook of this machine.
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"

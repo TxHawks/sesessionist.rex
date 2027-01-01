@@ -1,6 +1,6 @@
 // What's on display: the screen that takes the keys, the sheets over it, the waits, and what's typed meanwhile.
 //
-// Display and AppApi (api.ts) are classes for the sake of the native build (AGENTS.md, "The native build"). There, a
+// Display and AppApi (api.ts) are classes for the sake of the native build (see CODING_STANDARDS.md). There, a
 // generic function that's called through an interface, or made inside another one, hands over a copy of its result, and a
 // copied row isn't the one in its list any more. For the same reason a screen is told apart by its `#turn`, not by `===`.
 import { setImmediate as nextTurn } from "node:timers/promises"

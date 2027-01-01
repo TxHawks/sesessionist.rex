@@ -1,9 +1,4 @@
 -- The definitions validator (lua/sesessionist/definitions.lua), run with LuaJIT.
--- Covers A15 (no definitions: the empty catalog), A16 (top level), A17 (plain
--- tables, unknown fields), A18 (strict UTF-8, NUL), A19 (labels), A20 (presets,
--- base_dir), A21 (tabs, layouts, ratio, cycles), A22 (lists), A23 (project list,
--- project_order), A24 (keyed projects), A25 (project roots, load-time part), A26 (a missing
--- preset is not an error) and A27 (unused presets checked; error paths).
 local defs = require("sesessionist.definitions")
 
 local HOME = "/home/me"

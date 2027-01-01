@@ -1,5 +1,5 @@
-// The folder finder's index and places: zoxide (B17), then a walk below the base directories. Temporary directories and a
-// stand-in zoxide only.
+// The folder finder's index and places: zoxide, then a walk below the base directories. Temporary directories and a stand-in
+// zoxide only.
 import assert from "node:assert/strict"
 import { existsSync, readFileSync, symlinkSync } from "node:fs"
 import { test } from "node:test"

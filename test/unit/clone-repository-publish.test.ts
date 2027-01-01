@@ -1,6 +1,6 @@
-// Clone repo's clone (src/clone/repository.ts) with the real Git and scratch repositories.
-// Covers B28 (clone without hooks, publication without replacing anything (D6), failure, cancellation) and the part of B33
-// that is Git's. Publication has two ways (see the module's header). Off macOS both variants of a test take the fallback.
+// Clone repo's clone (src/clone/repository.ts) with the real Git and scratch repositories: no hooks, publication without
+// replacing anything, failure and cancellation. Publication has two ways (see the module's header). Off macOS both variants of
+// a test take the fallback.
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import {

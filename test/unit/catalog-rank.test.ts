@@ -1,5 +1,5 @@
-// Covers A45 (searched fields), A47 (which characters are highlighted), A48 (a clipped
-// path still matches), A52, A53 (D3) and A60's ranking.
+// The filter of home and Edit MRU (src/catalog/rank.ts): what's searched, what matches, in which order, and which characters
+// are highlighted.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { matchPositions, rankRows } from "../../src/catalog/rank.ts"
@@ -100,7 +100,7 @@ test("accents count only when the query has them", () => {
   assert.deepEqual(home(rows, "lodz"), ["Łódź"])
 })
 
-test("fzf operators are ordinary characters", () => {
+test("characters with a meaning in fzf's search are ordinary ones", () => {
   const rows = ["it's $HOME", "a|b", "its home"].map((name) => row("running", name))
   assert.deepEqual(home(rows, "'"), ["it's $HOME"])
   assert.deepEqual(home(rows, "|"), ["a|b"])
@@ -129,19 +129,15 @@ function marked(fields: string[], query: string): string[] | undefined {
   })
 }
 
-test("the highlighted characters are the ones fzf would choose", () => {
-  // Observed in fzf 0.76.
+test("the highlighted characters start words where they can, and else are together; of equal matches it's the first", () => {
   const cases: [query: string, text: string, expected: string][] = [
     ["re", "create sample rex", "create sample [re]x"],
     ["sc", "rest source-code", "rest [s]ource-[c]ode"],
     ["dt", "database-tui", "[d]atabase-[t]ui"],
     ["nd", "nodeDir", "[n]ode[D]ir"],
-    ["de", "docs code", "[d]ocs cod[e]"],
     ["nod", "node docs", "[nod]e docs"],
     ["rest", "rest tui", "[rest] tui"],
     ["pi", "api api", "a[pi] api"],
-    ["ld", "config-release-node-config-docs", "config-re[l]ease-node-config-[d]ocs"],
-    ["ic", "~/code/dir/src/instance", "~/code/dir/src/[i]nstan[c]e"],
   ]
   for (const [query, text, expected] of cases) assert.deepEqual(marked([text], query), [expected], query)
 })

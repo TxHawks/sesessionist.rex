@@ -1,7 +1,6 @@
-// Clone repo's address and destination (src/clone/repository.ts) with the real Git and scratch repositories.
-// Covers B24 (addresses), B26 (destination inspection) and B27's recheck of the repository. The clone itself is in
-// clone-repository-publish.test.ts, and what others do to its directories meanwhile in clone-repository-staging.test.ts. Branch
-// listing and refresh are W2b's.
+// Clone repo's address and destination (src/clone/repository.ts) with the real Git and scratch repositories, and the recheck
+// of an existing repository. The clone itself is in clone-repository-publish.test.ts, what others do to its directories
+// meanwhile in clone-repository-staging.test.ts, and its branches' refresh in git-origin-refresh.test.ts.
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { mkdirSync, readFileSync, readdirSync, renameSync, symlinkSync, writeFileSync } from "node:fs"

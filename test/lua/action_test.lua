@@ -1,8 +1,6 @@
 -- The Lua action (lua/sesessionist/init.lua) and its ownership records
 -- (libexec/ownership), against test/lua/rex_stub.lua: fixture evidence, not
 -- native Rex. The ownership helper runs for real, in a scratch TMPDIR.
--- Covers A1, A3, A5–A12, A14, A29 (action half), B47 (action half), Q2 (no
--- definitions) and D1.
 local rex_stub = require("rex_stub")
 
 local TITLE = "SE/SESSION/IST"

@@ -1,11 +1,10 @@
-// Covers A34 (rows only), A35, A36, A37, A38, A39, A40, A41, A42, A43, the row
-// data for A44, A46 and A49, and A60 (rows only).
+// The rows of home and Edit MRU (src/catalog/rows.ts): which there are, in which order, what they say, and which home hides.
 // The file system is a fake probe.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { catalogRows } from "../../src/catalog/rows.ts"
 import type { CatalogInput, FsProbe, Row } from "../../src/catalog/rows.ts"
-import { caseFold, sanitize } from "../../src/catalog/text.ts"
+import { sanitize } from "../../src/catalog/text.ts"
 import type { AdhocOrigin, Association, Origin, Preset, Project, ProjectOrigin } from "../../src/types.ts"
 
 const HOME = "/home/u"
@@ -87,20 +86,10 @@ test("home orders running sessions, projects as declared, presets by label, then
   assert.deepEqual([...new Set(rows.map((row) => row.glyph.codePointAt(0)))], [0xebc8, 0xf0f8d, 0x2c96, 0xf017])
 })
 
-test("keyed projects are ordered by ID, case-folded as Python's str.casefold does it, then by code point", () => {
-  // Values from Python: [hex(ord(c)) for c in char.casefold()].
-  const folds: [string, string][] = [
-    ["\u1e9e", "ss"], ["\u00df", "ss"], ["\u03c2", "\u03c3"], ["\u0130", "i\u0307"], ["\u0131", "\u0131"], ["\u00b5", "\u03bc"],
-    ["\ufb01", "fi"], ["\u0149", "\u02bcn"], ["\u0390", "\u03b9\u0308\u0301"], ["\u01c4", "\u01c6"],
-    ["\u13a0", "\u13a0"], ["\uab70", "\u13a0"], ["\u13f8", "\u13f0"], // Cherokee folds to its capitals
-  ]
-  for (const [char, folded] of folds) assert.equal(caseFold(`A${char}`), `a${folded}`, char)
-
-  const ids = ["\u{f0493} blog", "\u{e5ff} home", "zz", "Ma\u1e9e", "\u4e2d", "Mass", "Mast", "\uab70", "Ma\u00df", "masse", "\u13a0", "10", "2"]
+test("projects that aren't in a list are ordered by ID, whatever its case, with names before icons", () => {
+  const ids = ["\u{f0493} blog", "\u{e5ff} home", "zz", "Mast", "masse", "Maße", "MASSE", "中", "10", "2"]
   const rows = homeRows(input({ projects: Object.fromEntries(ids.map((id) => [id, project(`/p/${id}`)])) }))
-  // sorted(ids, key=lambda id: (id.casefold(), id)) in Python
-  assert.deepEqual(names(rows), ["10", "2", "Mass", "Ma\u00df", "Ma\u1e9e", "masse", "Mast", "zz", "\u13a0", "\uab70", "\u4e2d",
-    "\u{e5ff} home", "\u{f0493} blog"])
+  assert.deepEqual(names(rows), ["10", "2", "MASSE", "Maße", "masse", "Mast", "zz", "中", "\u{e5ff} home", "\u{f0493} blog"])
 })
 
 test("presets with the same folded label are ordered by ID", () => {
@@ -121,14 +110,14 @@ test("the current session is left out by ID, not by label, and hides nothing", (
   ])
 })
 
-test("running rows sort by A–Z-insensitive label, and equal labels stay separate", () => {
+test("running rows sort by label, whatever its case, and equal labels stay separate", () => {
   const rows = homeRows(input({
-    running: [["s:icon2", "\u{f0493} x"], ["s:icon1", "\u{e5ff} x"], ["s:É", "État"], ["s:é", "éa"],
-      ["s:twin1", "twin"], ["s:b", "beta"], ["s:twin2", "Twin"], ["s:none", ""], ["s:ctl", "a\tb\u009bc"]],
+    running: [["s:icon2", "\u{f0493} x"], ["s:icon1", "\u{e5ff} x"],
+      ["s:É", "École"], ["s:é", "éclair"], ["s:twin1", "twin"], ["s:b", "beta"], ["s:twin2", "Twin"], ["s:none", ""], ["s:ctl", "a\tb\u009bc"]],
   }))
   assert.deepEqual(rows.map((row) => [row.id, row.name]), [
-    ["s:ctl", "a b c"], ["s:b", "beta"], ["s:twin1", "twin"], ["s:twin2", "Twin"], ["s:É", "État"], ["s:é", "éa"],
-    ["s:none", "—"], ["s:icon1", "\u{e5ff} x"], ["s:icon2", "\u{f0493} x"],
+    ["s:ctl", "a b c"], ["s:b", "beta"], ["s:twin1", "twin"], ["s:twin2", "Twin"],
+    ["s:é", "éclair"], ["s:É", "École"], ["s:none", "—"], ["s:icon1", "\u{e5ff} x"], ["s:icon2", "\u{f0493} x"],
   ])
   assert.equal(new Set(rows.map((row) => row.key)).size, rows.length)
 })

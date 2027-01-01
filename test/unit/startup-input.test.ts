@@ -1,5 +1,5 @@
-// Covers B46's terminal checks with D7 (foreground group, unread typed input), B48's terminal size and
-// B44's Ctrl-C rule, in a real pseudo-terminal.
+// The Startup command's own terminal (src/startup/input.ts), in a real pseudo-terminal: whether it's idle, its size, and that
+// Ctrl-C doesn't reach the commands it runs.
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
 import { writeFileSync } from "node:fs"

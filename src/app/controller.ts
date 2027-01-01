@@ -98,7 +98,7 @@ export function createController(context: AppContext, options: ControllerOptions
     return true
   }
 
-  /** Read the state and build both screens' rows from it and the listed sessions. `notice` is a save's (A74). */
+  /** Read the state and build both screens' rows from it and the listed sessions. `notice` is a save's. */
   async function buildRows(notice?: string): Promise<void> {
     const state = readState(context.state.path)
     const running = sessions.filter(({ session_id }) => session_id !== context.hostSession)
@@ -129,7 +129,7 @@ export function createController(context: AppContext, options: ControllerOptions
     }).catch((error: unknown) => fail(["Couldn't prepare Home.", errorText(error)]))
   }
 
-  /** Ctrl-R, and the first load: sessions, state and associations, but never the definitions (A57). */
+  /** Ctrl-R, and the first load: sessions, state and associations, but never the definitions. */
   const refresh = () => reload(async () => {
     const listed = await listSessions(context.rex)
     if (!listed.ok) throw new Error(listed.message)
@@ -138,7 +138,7 @@ export function createController(context: AppContext, options: ControllerOptions
   })
 
   /**
-   * Remove or Clear. It's applied to the latest file, not to the snapshot, and doesn't list the sessions again (A74).
+   * Remove or Clear. It's applied to the latest file, not to the snapshot, and doesn't list the sessions again.
    * The `removed` row goes at once, so that Ctrl-D again is for the row that's highlighted by then.
    */
   async function editHistory(op: StateOp, removed?: Row): Promise<void> {
@@ -167,7 +167,7 @@ export function createController(context: AppContext, options: ControllerOptions
   const home = createHome({ ...lists, rows: () => rows.home, ...(context.startup !== undefined && { startup: context.startup }) })
   const history = createHistory({ ...lists, rows: () => rows.history })
 
-  // The ad hoc draft belongs to the last thing chosen on home or in Edit MRU (B15).
+  // The ad hoc draft belongs to the last thing chosen on home or in Edit MRU.
   let draft: { choice: string; slot: { draft?: unknown } } = { choice: "", slot: {} }
   function slotFor(choice: string) {
     if (draft.choice !== choice) draft = { choice, slot: {} }
@@ -188,7 +188,7 @@ export function createController(context: AppContext, options: ControllerOptions
       case "preset":
         return app.hooks.startAdhoc(app, { route: "preset", presetId: selection.preset_id, slot })
       case "adhoc": {
-        // The saved inputs, verbatim (B21).
+        // The saved inputs, verbatim.
         const { preset_id: presetId, source_dir: sourceDir, base_name: baseName } = selection.origin
         const heading = `Couldn't replay ${baseName} from ${displayPath(sourceDir)} with layout ${presetId}.`
         return app.hooks.launch(app, { kind: "adhoc", presetId, sourceDir, baseName, heading })
@@ -209,7 +209,7 @@ export function createController(context: AppContext, options: ControllerOptions
           break
         case "escape":
           if (list === home) return dismiss()
-          list = home // as it was left, and without a refresh (A60)
+          list = home // as it was left, and without a refresh
           break
         case "ctrl+r":
           refresh()
@@ -274,7 +274,7 @@ function stateWarning({ status, path }: StateRead): string[] {
 
 /**
  * Home and Edit MRU from one look at the file system. The only Git query is whether a source that is also a
- * running session's root is one with checkouts to choose from: such a row stays on home (A38, A44).
+ * running session's root is one with checkouts to choose from: such a row stays on home.
  */
 async function loadCatalog(definitions: Definitions, running: RunningSession[], state: StateRead,
                            { home, hostSession }: AppContext): Promise<{ home: Row[]; history: Row[] }> {

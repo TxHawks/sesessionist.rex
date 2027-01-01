@@ -1,4 +1,4 @@
-// Clone repo's draft (B23–B27, B32): what to clone, the layout and the session's name, and then where.
+// Clone repo's draft: what to clone, the layout and the session's name, and then where.
 //
 //   form → Folder → Repository (it's there already) → launch in its directory
 //                 → cloning → Branch                → launch in the branch's checkout

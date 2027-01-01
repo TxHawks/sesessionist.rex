@@ -1,5 +1,5 @@
 // The `startup` subcommand, run by bin/sesessionist-startup in a terminal
-// that Rex has just started (B44-B51). That script decides whether to run this
+// that Rex has just started. That script decides whether to run this
 // and always ends as the user's shell; this offers the launcher in between.
 import { rexServerArgv, checkServer, runArgv } from "../rex/client.ts"
 import { ignoringInterrupts, starterIsIdle, terminalSize } from "./input.ts"

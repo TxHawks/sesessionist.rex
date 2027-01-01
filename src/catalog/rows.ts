@@ -1,14 +1,15 @@
 // Home and Edit MRU rows, built from the definitions, the running sessions and
-// the state document (A34–A43, A60). Pure: the file system is asked only
+// the state document. Pure: the file system is asked only
 // through `FsProbe`, and nothing here runs Git.
 //
-// Every display field (`glyph` … `hidden`) is already sanitised (A43). `folder`, `worktree`,
+// Every display field (`glyph` … `hidden`) is already sanitised. `folder`, `worktree`,
 // `selection` and `origin` hold the literal identities; never use display text as one.
 import { isAbsolute } from "node:path"
 import type {
   AdhocOrigin, Association, Definitions, Origin, Preset, Project, ProjectOrigin, RunningSession, StateDoc,
 } from "../types.ts"
-import { asciiLower, caseFold, compareCodePoints, sanitize } from "./text.ts"
+import { foldCase } from "../launch/fields.ts"
+import { compareCodePoints, sanitize } from "./text.ts"
 
 export type Category = "running" | "project" | "preset" | "adhoc"
 
@@ -26,7 +27,7 @@ export interface WorktreeSource { source: string; root?: string }
 export interface Row {
   /** Unique in its list, and the same after a refresh even if availability changed. */
   key: string
-  /** Leave a blank line between adjacent visible rows whose category differs (A46, home only). */
+  /** Leave a blank line between adjacent visible rows whose category differs (home only). */
   category: Category
   glyph: string
   name: string
@@ -42,7 +43,7 @@ export interface Row {
   presetId?: string
   /** The session's name, if that isn't `name`: a project's. */
   session?: string
-  /** What to ask Git about, lazily and for the highlighted row only (A44). Absent: nothing is asked.
+  /** What to ask Git about, lazily and for the highlighted row only. Absent: nothing is asked.
    *  With `root`, describe that session root as a checkout of `source`; otherwise preview `source`. */
   worktree?: WorktreeSource
   /** Absent for ad hoc rows, which have none. */
@@ -62,7 +63,7 @@ export interface FsProbe {
   /** Asked only for presets with a `base_dir`. */
   presetBaseUsable(preset: Preset): boolean
   /** Whether Enter on this source would offer a choice of checkouts. Asked only for a usable
-   *  source that equals a running session's root, the one eager Git check (A44). Default false. */
+   *  source that equals a running session's root, the one eager Git check. Default false. */
   isWorktreeSource?(root: string): boolean
 }
 
@@ -85,8 +86,8 @@ const GLYPHS: Record<Category, string> = {
 
 /**
  * Home and Edit MRU with no query, from one pass over the file system, so that both show the same snapshot. Home has the
- * running sessions, projects, presets, then ad hoc launches by recency (A41); Edit MRU every entry by recency, with the
- * reason if home hides it (A60).
+ * running sessions, projects, presets, then ad hoc launches by recency; Edit MRU every entry by recency, with the
+ * reason if home hides it.
  */
 export function catalogRows(input: CatalogInput): { home: Row[]; history: Row[] } {
   const { definitions, state, fs } = input
@@ -150,7 +151,7 @@ function runningRows(input: CatalogInput, associations: Map<string, Association>
       }
       return row
     })
-    .sort((a, b) => compareCodePoints(asciiLower(a.name), asciiLower(b.name)))
+    .sort((a, b) => compareCodePoints(foldCase(a.name), foldCase(b.name)))
 }
 
 function projectOrder({ projects, project_order }: Definitions): string[] {
@@ -158,7 +159,7 @@ function projectOrder({ projects, project_order }: Definitions): string[] {
 }
 
 function sortedBy(ids: string[], label: (id: string) => string): string[] {
-  return ids.sort((a, b) => compareCodePoints(caseFold(label(a)), caseFold(label(b))) || compareCodePoints(a, b))
+  return ids.sort((a, b) => compareCodePoints(foldCase(label(a)), foldCase(label(b))) || compareCodePoints(a, b))
 }
 
 function projectRow(id: string, { definitions, home, fs }: CatalogInput): { row: Row; root: string } {
@@ -233,7 +234,7 @@ function projectHistoryRow(origin: ProjectOrigin, current: Row | undefined): Row
   }
 }
 
-/** A row that launches from a source directory, or explains why it can't (A42). */
+/** A row that launches from a source directory, or explains why it can't. */
 function launchRow(fields: {
   key: string; category: "project" | "adhoc"; name: string; id?: string; source?: string; presetId?: string; session?: string
   selection: Selection; reason: string | undefined

@@ -1,4 +1,4 @@
-// Checkout creation for the branch screens (B31, B39, B41).
+// Checkout creation for the branch screens.
 //
 //   createLocalCheckout(source, identity, branch, child)    a listed local branch, at its tip as listed again now
 //   createClonedCheckout(source, identity, branch, child)   Clone repo's: a local branch, or a new one tracking origin
@@ -293,7 +293,7 @@ export async function createClonedCheckout(source: string, identity: string, bra
 }
 
 /**
- * Recheck the directory and the repository and branch constraints of the screen that offered it (B37). It also
+ * Recheck the directory and the repository and branch constraints of the screen that offered it. It also
  * takes the worktree chooser's plain snapshots, so a launch needs only this one check. verifyBare is needed for
  * Clone repo's.
  */

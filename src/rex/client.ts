@@ -1,4 +1,4 @@
-// The rex CLI: argv, running it, and reading its session list (A29, A33, A34).
+// The rex CLI: argv, running it, and reading its session list.
 //
 // Every request is an argv array handed to the kernel, never a shell line, so
 // labels, paths and IDs can't be evaluated.
@@ -141,7 +141,7 @@ export function usableId(value: unknown): value is string {
  * IDs are never cleaned into other identities.
  *
  * A session without a label is listed with an empty one. The creation name
- * check (B6) can't work that way: `requireLabels` refuses the reply instead.
+ * check can't work that way: `requireLabels` refuses the reply instead.
  */
 export function parseSessionList(stdout: string, opts: { requireLabels?: boolean } = {}): RunningSession[] {
   const text = stdout.startsWith("\uFEFF") ? stdout.slice(1) : stdout
@@ -203,7 +203,7 @@ export async function listSessions(
   }
 }
 
-/** Why rex couldn't be started, with the PATH that was searched for a bare name (B4). */
+/** Why rex couldn't be started, with the PATH that was searched for a bare name. */
 export function missingRexMessage(env: Pick<RexEnv, "bin">, spawnError: string): string {
   if (env.bin.includes("/")) return `Couldn't run ${env.bin}: ${spawnError}`
   return `Required tool not found: ${env.bin}\nPATH=${process.env.PATH ?? ""}`

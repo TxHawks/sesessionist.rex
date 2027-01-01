@@ -1,7 +1,6 @@
 // Edit MRU, which the launcher shows as "History", in the launcher's frame: what the rail, the rows, the details and the
-// footer say. The rows are the catalog's own (src/catalog/rows.ts), over a file system that is made up.
-// Covers A60 (every launch by recency, why home hides it, the keys), A56 (the empty history), A48 and A53 (what the filter
-// matched), and docs/briefs/columns/3-lists.md. What the keys do to the history is in app-controller.test.ts.
+// footer say. The rows are the catalog's own (src/catalog/rows.ts), over a file system that is made up. What the keys do to
+// the history is in app-controller.test.ts.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { createTestApp } from "tui"

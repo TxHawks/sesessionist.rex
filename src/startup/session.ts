@@ -1,6 +1,6 @@
 // Offer the launcher from a quiet terminal that Rex has just started, and close
-// that terminal's session once the launcher has switched to another one
-// (B45-B50). The app's half of the handoff is receipt.ts.
+// that terminal's session once the launcher has switched to another one.
+// The app's half of the handoff is receipt.ts.
 import { parseSessionList } from "../rex/client.ts"
 import type { RexResult } from "../rex/client.ts"
 import type { TerminalSize } from "./input.ts"

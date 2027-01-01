@@ -1,7 +1,6 @@
 // The ad hoc draft on a test screen, opened from the real home: real directories, stand-ins for rex and zoxide, and
-// recorders in place of the launch and the clone. The folder screen itself is in folders-ui.test.ts.
-// Covers B15-B20 and B22 (the draft's part: what it asks to launch, with which created directory), and B7 as far as the
-// field hands the name over as typed. What the layout and the name screens say is in draft-ui.test.ts.
+// recorders in place of the launch and the clone. It's about what the draft asks to launch, with which created directory. The
+// folder screen itself is in folders-ui.test.ts, and what the layout and the name screens say in draft-ui.test.ts.
 import assert from "node:assert/strict"
 import {
   existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync,

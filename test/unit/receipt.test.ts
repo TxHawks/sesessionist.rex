@@ -1,4 +1,4 @@
-// Covers B49 with D5: the startup handoff receipt over a private stream socket.
+// The startup handoff receipt (src/startup/receipt.ts) over a private stream socket.
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs"

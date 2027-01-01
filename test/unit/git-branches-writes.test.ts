@@ -1,5 +1,5 @@
-// Local writes to a repository (src/git/branches.ts): what Git may run, and refs that stay locked meanwhile.
-// Covers B41 (locked ref changes, also when cancelled or stalled) and the hooks and filters that B39 rules out.
+// Local writes to a repository (src/git/branches.ts): which hooks and filters Git may not run, and refs that stay locked
+// meanwhile, also when it's cancelled or stalls.
 import { test } from "node:test"
 import type { TestContext } from "node:test"
 import assert from "node:assert/strict"

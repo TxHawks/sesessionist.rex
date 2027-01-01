@@ -1,8 +1,6 @@
-// Clone repo's form (src/ui/clone-form.ts), on its own: what to clone, the layout and the session's name on one screen. What
-// Enter on it leads to is in clone-ui.test.ts. A stand-in for what the controller offers.
-// Covers B23 (which layout it starts with), B24 (the forms of an address, and that anything else is explained), B25 (the
-// name is checked before the clone), A48, A49 and A59 (size and mouse) for this screen, and
-// docs/briefs/columns/6-clone-form.md.
+// Clone repo's form (src/ui/clone-form.ts), on its own: what to clone, the layout and the session's name on one screen, moving
+// between its three fields, and a name that follows the repository until it's edited. What Enter on it leads to is in
+// clone-ui.test.ts. A stand-in for what the controller offers.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { createTestApp } from "tui"

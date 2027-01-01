@@ -1,4 +1,4 @@
-// Choose a checkout of a Git source (B35–B38).
+// Choose a checkout of a Git source.
 import { verifySelectedCheckout } from "../../git/worktree-create.ts"
 import { createWorktreeChooser } from "../../ui/worktree.ts"
 import { chooserRows } from "../../worktrees/choices.ts"

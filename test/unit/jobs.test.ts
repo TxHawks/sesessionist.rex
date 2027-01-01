@@ -1,9 +1,8 @@
-// Covers the detached-job part of B9–B11, A83 and A87: a submitted request
-// outlives the launcher, and dismissal stops only the waiting. And of A33: a
-// job's files are where nobody else can reach them, and only its own are read,
-// written or removed, whatever takes the name of its directory. What can't be
-// removed is said (review-round3, Core #3): by the flows, in switch-flow.test.ts
-// and launch-flow-answers.test.ts.
+// Detached jobs (src/jobs/detached.ts): a submitted request outlives the launcher,
+// and dismissal stops only the waiting. A job's files are where nobody else can
+// reach them, and only its own are read, written or removed, whatever takes the
+// name of its directory. That the flows say what can't be removed is in
+// switch-flow.test.ts and launch-flow-answers.test.ts.
 import assert from "node:assert/strict"
 import childProcess, { spawn, spawnSync } from "node:child_process"
 import { once } from "node:events"

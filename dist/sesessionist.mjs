@@ -7691,6 +7691,37 @@ import { basename as basename15 } from "node:path";
 // src/catalog/rows.ts
 import { isAbsolute as isAbsolute2 } from "node:path";
 
+// src/launch/fields.ts
+var NAME_LIMIT = 128;
+var CONTROLS2 = /[\u0000-\u001f\u007f-\u009f]/;
+var SPACE3 = "[ \\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]+";
+var OUTER_SPACE = new RegExp(`^${SPACE3}|${SPACE3}$`, "g");
+function defaultBaseName(path) {
+  return path.slice(path.lastIndexOf("/") + 1);
+}
+function validateName(name, what = "Session base name") {
+  if (CONTROLS2.test(name)) return { ok: false, reason: `${what} contains controls.` };
+  const value = name.replace(OUTER_SPACE, "");
+  if (!value || [...value].length > NAME_LIMIT) {
+    return { ok: false, reason: `${what} must be 1 to ${NAME_LIMIT} characters after trimming.` };
+  }
+  return { ok: true, value };
+}
+function finalSessionName(base, worktreeLeaf) {
+  return `${base} · ${worktreeLeaf}`;
+}
+function foldCase(text2) {
+  let folded2 = "";
+  for (const char of text2) {
+    if (char === "ı") folded2 += char;
+    else folded2 += char.toLowerCase().toUpperCase().toLowerCase();
+  }
+  return folded2;
+}
+var STRIPPED = "[\\t-\\r\\x1c-\\x20\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]+";
+var OUTER_STRIPPED = new RegExp(`^${STRIPPED}|${STRIPPED}$`, "g");
+var nameKey = (name) => foldCase(name.replace(OUTER_STRIPPED, ""));
+
 // src/catalog/text.ts
 function sanitize(text2) {
   return text2.replace(/[\u0000-\u001f\u007f-\u009f]/g, " ");
@@ -7704,18 +7735,6 @@ function compareCodePoints(a, b) {
     if (difference !== 0) return difference;
   }
   return left.length - right.length;
-}
-function asciiLower(text2) {
-  return text2.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
-}
-function caseFold(text2) {
-  let folded2 = "";
-  for (const char of text2) {
-    if (char === "ı") folded2 += char;
-    else if (new RegExp("\\p{Script=Cherokee}", "u").test(char)) folded2 += char.toUpperCase();
-    else folded2 += char.toLowerCase().toUpperCase().toLowerCase();
-  }
-  return folded2;
 }
 
 // src/catalog/rows.ts
@@ -7782,13 +7801,13 @@ function runningRows(input, associations) {
       if (origin.kind === "adhoc" && origin.source_dir !== root) row.worktree = { source: origin.source_dir, root };
     }
     return row;
-  }).sort((a, b) => compareCodePoints(asciiLower(a.name), asciiLower(b.name)));
+  }).sort((a, b) => compareCodePoints(foldCase(a.name), foldCase(b.name)));
 }
 function projectOrder2({ projects, project_order }) {
   return project_order ?? sortedBy(Object.keys(projects), (id) => id);
 }
 function sortedBy(ids, label) {
-  return ids.sort((a, b) => compareCodePoints(caseFold(label(a)), caseFold(label(b))) || compareCodePoints(a, b));
+  return ids.sort((a, b) => compareCodePoints(foldCase(label(a)), foldCase(label(b))) || compareCodePoints(a, b));
 }
 function projectRow(id, { definitions, home, fs: fs4 }) {
   const project2 = definitions.projects[id];
@@ -11097,7 +11116,7 @@ var AppApi = class {
     this.#display.redraw();
   }
   /**
-   * Wait for a request, with a hint once it takes a while (A63). A lone Esc or Ctrl-C stops the
+   * Wait for a request, with a hint once it takes a while. A lone Esc or Ctrl-C stops the
    * waiting, not the request. Text typed meanwhile is for the next screen (see the top), unless the
    * wait is dismissed. Rejects if the task does. What a dismissal means is up to you: usually
    * `return app.dismiss()`.
@@ -11122,12 +11141,12 @@ var AppApi = class {
   }
   /**
    * From here on, dismissing the launcher doesn't focus the opening block again. Call it before
-   * sending a request that changes the focus, because it may take effect later (A87).
+   * sending a request that changes the focus, because it may take effect later.
    */
   releaseFocus() {
     this.#parts.releaseFocus();
   }
-  /** The user is leaving: focus the opening block, unless released, and exit (A13). Default code 0. */
+  /** The user is leaving: focus the opening block, unless released, and exit. Default code 0. */
   dismiss(exitCode = 0) {
     return this.#parts.end(exitCode, true);
   }
@@ -11136,7 +11155,7 @@ var AppApi = class {
     return this.#parts.end(exitCode, false);
   }
   /**
-   * Send a desktop notification that the session state was damaged, once per damaged file (A50, A80). Call it when a
+   * Send a desktop notification that the session state was damaged, once per damaged file. Call it when a
    * save returned `damaged`. Returns false if the user had already been told, on home or before.
    */
   notifyDamage() {
@@ -11344,34 +11363,6 @@ var editing2 = createTextEditing();
 var isTyping = (key2) => MOVES.some((name) => matchesShortcut(key2, name)) || editing2.edit({ value: "a b", cursor: 1 }, key2) !== null;
 var isCommand = (key2) => !isTyping(key2) && (key2.ctrl || key2.alt || ["enter", "newline", "escape", "tab"].includes(key2.name));
 
-// src/launch/fields.ts
-var NAME_LIMIT = 128;
-var CONTROLS2 = /[\u0000-\u001f\u007f-\u009f]/;
-var SPACE3 = "[ \\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]+";
-var OUTER_SPACE = new RegExp(`^${SPACE3}|${SPACE3}$`, "g");
-function defaultBaseName(path) {
-  return path.slice(path.lastIndexOf("/") + 1);
-}
-function validateName(name, what = "Session base name") {
-  if (CONTROLS2.test(name)) return { ok: false, reason: `${what} contains controls.` };
-  const value = name.replace(OUTER_SPACE, "");
-  if (!value || [...value].length > NAME_LIMIT) {
-    return { ok: false, reason: `${what} must be 1 to ${NAME_LIMIT} characters after trimming.` };
-  }
-  return { ok: true, value };
-}
-function finalSessionName(base, worktreeLeaf) {
-  return `${base} · ${worktreeLeaf}`;
-}
-function foldCase(text2) {
-  let folded2 = "";
-  for (const char of text2) folded2 += char === "ı" ? char : char.toLowerCase().toUpperCase().toLowerCase();
-  return folded2;
-}
-var STRIPPED = "[\\t-\\r\\x1c-\\x20\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]+";
-var OUTER_STRIPPED = new RegExp(`^${STRIPPED}|${STRIPPED}$`, "g");
-var nameKey = (name) => foldCase(name.replace(OUTER_STRIPPED, ""));
-
 // src/ui/draft.ts
 import { basename as basename5 } from "node:path";
 
@@ -11478,7 +11469,7 @@ function viewDraft(app, draft) {
 // src/ui/adhoc.ts
 function presetRows2(presets) {
   const nameOf2 = (id) => presets[id].label ?? id;
-  return Object.keys(presets).sort((a, b) => compareCodePoints(caseFold(nameOf2(a)), caseFold(nameOf2(b))) || compareCodePoints(a, b)).map((id) => ({ id, name: sanitize(nameOf2(id)), ...nameOf2(id) !== id && { shownId: sanitize(id) } }));
+  return Object.keys(presets).sort((a, b) => compareCodePoints(foldCase(nameOf2(a)), foldCase(nameOf2(b))) || compareCodePoints(a, b)).map((id) => ({ id, name: sanitize(nameOf2(id)), ...nameOf2(id) !== id && { shownId: sanitize(id) } }));
 }
 function createPresetList(app, { draft, highlight }) {
   const { presets } = app.context.definitions;

@@ -1,4 +1,4 @@
-// The home screen (A36–A51), in the launcher's frame, and what Edit MRU's list of the same rows shares with it.
+// The home screen, in the launcher's frame, and what Edit MRU's list of the same rows shares with it.
 import { matchesShortcut } from "tui"
 import { matchPositions, rankRows } from "../catalog/rank.ts"
 import type { Category, Row } from "../catalog/rows.ts"
@@ -30,7 +30,7 @@ export interface CatalogListOptions {
 }
 
 export interface HomeOptions extends CatalogListOptions {
-  /** Whether the Startup command opened the launcher, and can hear of a switch (A51). */
+  /** Whether the Startup command opened the launcher, and can hear of a switch. */
   startup?: { notifySocket?: string }
 }
 

@@ -1,4 +1,4 @@
-// The folder finder: the new folder a typed text would make (B16: only the last part can be new, and createDirectory gets a
+// The folder finder: the new folder a typed text would make (only the last part can be new, and createDirectory gets a
 // reviewed parent), whole names that go in at once, and what Tab writes out. Temporary directories only.
 import assert from "node:assert/strict"
 import { existsSync, readdirSync, renameSync, rmdirSync, symlinkSync } from "node:fs"

@@ -1,7 +1,8 @@
-// The launch history's directory, held open so that a save stays in the directory that was checked (review-final,
-// core finding 2). Node has no openat. Instead, a path leads to the open directory itself, whatever its name stands for
-// by now: `/.vol/<device>/<inode>` on macOS and `/proc/self/fd/<fd>` on Linux. Some file systems don't have one, and
-// then the directory isn't `pinned`: it can still be read by its name (`look`), but nothing in it can be changed (`at`).
+// The launch history's directory, held open so that a save stays in the directory that was checked, even if another
+// process gives its name to something else meanwhile. Node has no openat. Instead, a path leads to the open directory
+// itself, whatever its name stands for by now: `/.vol/<device>/<inode>` on macOS and `/proc/self/fd/<fd>` on Linux. Some
+// file systems don't have one, and then the directory isn't `pinned`: it can still be read by its name (`look`), but
+// nothing in it can be changed (`at`).
 //
 // It's bound when it's opened. Whether that's the directory that was seen before is for the caller to ask (`is`).
 import fs from "node:fs"

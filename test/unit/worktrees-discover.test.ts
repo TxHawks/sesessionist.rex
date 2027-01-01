@@ -1,8 +1,6 @@
-// Checkout discovery (src/worktrees/discover.ts) against real Git registries in scratch repositories.
-// Covers B34 (detection by fixed path, ordinary directories launch directly, no Git without a marker, stripped
-// environment, no transport), B36 (states, usability, the source's checkout highlighted, its subdirectory kept),
-// B37 (revalidation on every attempt, an empty bare source bound by directory identity), A37/A44 (worktree
-// preview and description) and A38's worktree-source exception.
+// Checkout discovery (src/worktrees/discover.ts) against real Git registries in scratch repositories: which sources have
+// checkouts, which of those are usable, that a choice still holds at each attempt, and what home says of a source's
+// worktrees. It runs Git only where there's a marker, without redirecting variables or a transport.
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import {
@@ -76,7 +74,7 @@ async function assertUnavailable(source: string, first: string, reason: string |
   }
 }
 
-// --- Detection (B34) ---
+// --- Detection ---
 
 test("ordinary directories, clones, loose children of a container and a bare repository's insides are ordinary", async (t) => {
   const { scratch, bare, source } = withFirst(t)
@@ -167,7 +165,7 @@ test("a failed or malformed listing is refused", async (t) => {
   }
 })
 
-// --- Listing (B36) ---
+// --- Listing ---
 
 test("checkouts are listed in Git's order with their state, branch and commit", async (t) => {
   const { scratch, bare, source, first } = withFirst(t)
@@ -325,7 +323,7 @@ test("a registered path that isn't UTF-8 is listed with the reason", async (t) =
     [[first + "\ufffd", "Its path is not valid UTF-8."]])
 })
 
-// --- Selection binding (B37) ---
+// --- Selection binding ---
 
 test("a snapshot survives JSON and binds an exact path with controls and a trailing newline", async (t) => {
   const { scratch, bare, source, first } = withFirst(t)
@@ -414,7 +412,7 @@ exec "$real_git" "$@"`)
   await assert.rejects(revalidateEmptySource(source, identity), refusal(`Selected directory was replaced: ${source}`))
 })
 
-// --- Home details (A37, A38, A44) ---
+// --- Home details ---
 
 test("the preview counts usable destinations for this source, and describes a running session's checkout", async (t) => {
   const { scratch, bare, source, first } = withFirst(t)

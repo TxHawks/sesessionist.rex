@@ -1,5 +1,4 @@
-// A new branch's name in the launcher: asked for, looked up, reviewed and made.
-// Covers B40 (a new name, Origin, the review) with B32's switch and B33's Back for it.
+// A new branch's name in the launcher: asked for, looked up at origin, reviewed and made, and the way back.
 import assert from "node:assert/strict"
 import { mkdirSync, readdirSync, renameSync, rmSync } from "node:fs"
 import { join } from "node:path"

@@ -1,4 +1,4 @@
-// Create a session and hand the app over to it (B1–B14, B20, B21). src/launch/flow.ts does it.
+// Create a session and hand the app over to it. src/launch/flow.ts does it.
 import { launchSession } from "../../launch/flow.ts"
 import type { DirIdentity } from "../../launch/paths.ts"
 import type { Back, Step } from "../../ui/draft.ts"
@@ -10,7 +10,7 @@ export type LaunchRequest = {
   heading: string
   /**
    * The checkout to launch in, already chosen (by the branch or clone screens). Without one, a source with
-   * checkouts goes through app.hooks.chooseWorktree. Verified again on every attempt, Retry included (B37).
+   * checkouts goes through app.hooks.chooseWorktree. Verified again on every attempt, Retry included.
    */
   destination?: WorktreeChoice
 } & (
@@ -24,9 +24,9 @@ export type LaunchRequest = {
       sourceDir: string
       /** The base name as typed. The launch validates it; a refusal's Back returns to the field. */
       baseName: string
-      /** The draft created this directory, with this identity. Launch only in that very directory (B20). */
+      /** The draft created this directory, with this identity. Launch only in that very directory. */
       created?: DirIdentity
-      /** Clone repo: the repository that sourceDir must still hold, as `owner/repo` (B26). */
+      /** Clone repo: the repository that sourceDir must still hold, as `owner/repo`. */
       repository?: string
       /** The draft's steps, for the screens that follow. See Draft in src/ui/draft.ts. */
       asked?: readonly Step[]

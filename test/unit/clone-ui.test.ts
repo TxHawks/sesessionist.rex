@@ -1,8 +1,7 @@
-// Clone repo's draft in the launcher, an occupied destination, and a clone that fails or is cancelled.
-// Covers B23 (the steps and Back, as docs/briefs/columns/6-clone-form.md has them), B24 and B25 as the screens use them, B26 and B27
-// (what is asked to launch), B28 (the announcement, a failure, Ctrl-C), B29 (Ctrl-C during the refresh) and B33 (what stays on
-// disk). What follows a finished clone is in clone-ui-branches.test.ts. The form's own cases are in clone-form.test.ts, the folder
-// screen's in folders-ui.test.ts, the repository's side in clone-repository.test.ts and git-origin-refresh.test.ts.
+// Clone repo's draft in the launcher: its steps and the way back through them, an occupied destination, a clone that fails or
+// is cancelled, and what stays on disk. What follows a finished clone is in clone-ui-branches.test.ts. The form's own cases
+// are in clone-form.test.ts, the folder screen's in folders-ui.test.ts, the repository's side in clone-repository.test.ts and
+// git-origin-refresh.test.ts.
 import assert from "node:assert/strict"
 import fs, {
   chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync,

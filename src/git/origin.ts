@@ -1,4 +1,4 @@
-// The branch screens' contacts with origin (B29, B40).
+// The branch screens' contacts with origin.
 //
 //   listClonedBranches(source, identity, opts)   Clone repo's branch list, after refreshing origin's branches
 //   previewNamedBranch(source, name, opts)       "Enter branch name…": the listed local branch of that name, or a
@@ -55,7 +55,7 @@ export interface OriginOptions {
 const FETCH = ["fetch", "--no-prune", "--no-prune-tags", "--no-tags", "--no-recurse-submodules",
   "--no-auto-maintenance", "--refmap="]
 
-// --- Clone repo's branches (B29) ---
+// --- Clone repo's branches ---
 
 /** The branches of the cloned repository at source. Refuses only if it isn't GitHub's `identity` any more. */
 export async function listClonedBranches(source: string, identity: string, opts: OriginOptions): Promise<BranchListing> {
@@ -201,7 +201,7 @@ async function rememberFetchedTip(common: string, ref: string, previous: Tip | n
   return ref === mapped ? "" : TRACKING_NOTE
 }
 
-// --- Named branches (B40) ---
+// --- Named branches ---
 
 /** A new branch, for the user to confirm. All text is literal: show it through display(). */
 export interface NewBranch {

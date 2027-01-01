@@ -1,5 +1,5 @@
-// The branch list of a clone in the launcher, as a round of Clone repo has it.
-// Covers B30-B32 for origin's branches: tracking, the recheck of origin's address, a cancel, and the notes after a refresh.
+// The branch list of a clone in the launcher, as a round of Clone repo has it: tracking, the recheck of origin's address, a
+// cancel, and the notes after a refresh.
 import assert from "node:assert/strict"
 import { existsSync, mkdirSync, readFileSync } from "node:fs"
 import { basename, join } from "node:path"

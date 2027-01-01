@@ -1,8 +1,6 @@
 // The folder screen (src/ui/folders.ts) on a test screen: the columns, what's typed and found, the Create line, every key
-// and click, and what the screen ends with. Real temporary directories, and a stand-in zoxide or none. What a text finds is
-// in folders-*.test.ts, and what a draft makes of the result in adhoc-ui.test.ts.
-// Covers B16 (browsing, only the last part can be new) and B17 (zoxide's folders and its messages) as
-// docs/briefs/columns/5-folder-screen.md has them, and A48, A49 and A59 (size, wrapping, mouse) for this screen.
+// and click, what the screen ends with, and choosing where to clone. Real temporary directories, and a stand-in zoxide or
+// none. What a text finds is in folders-*.test.ts, and what a draft makes of the result in adhoc-ui.test.ts.
 import assert from "node:assert/strict"
 import { existsSync, readdirSync, rmSync, symlinkSync } from "node:fs"
 import { test } from "node:test"

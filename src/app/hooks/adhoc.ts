@@ -1,4 +1,4 @@
-// The ad hoc draft: folder, layout and name, then a launch (B15–B22). Its screens are in src/ui/folders.ts and adhoc.ts.
+// The ad hoc draft: folder, layout and name, then a launch. Its screens are in src/ui/folders.ts and adhoc.ts.
 //
 //   a layout chosen on home   Folder → Name
 //   ⌥ Z on home               Folder → Layout → Name
@@ -20,7 +20,7 @@ export type AdhocRequest = {
   /**
    * Where the draft lives between calls. The controller hands over the same slot as long as the user keeps choosing
    * the same thing on home, and an empty one after they chose anything else, so Back to home and Enter resume the
-   * draft (B15). Its contents are private to this file.
+   * draft. Its contents are private to this file.
    */
   slot: { draft?: unknown }
 } & (
@@ -38,9 +38,9 @@ interface Draft {
   folder: FoldersState
   /** The accepted source, canonical. */
   source?: string
-  /** The Name field, as typed. It belongs to the source: another one resets it (B19). */
+  /** The Name field, as typed. It belongs to the source: another one resets it. */
   name: string
-  /** The directories this draft created, by canonical path. A launch must find the same ones there (B20). */
+  /** The directories this draft created, by canonical path. A launch must find the same ones there. */
   created: Map<string, DirIdentity>
 }
 

@@ -1,9 +1,6 @@
 // The worktree chooser in the launcher: the real controller, home and Git on scratch repositories, with a stand-in
 // rex that only lists sessions. The launch, switch and creation features are replaced: "launch" discovers the
 // project's checkouts and calls the chooser, as the real one does, and records its answer.
-// Covers B35 (always an explicit choice), B36 (rows, summary, details, the highlighted checkout, unavailable ones), and how
-// docs/briefs/columns/3-lists.md shows them,
-// B37 (what a choice binds), B38 (a switch by ID, with a recheck of the displayed directory), B42 (final names).
 // What happens after the choice (creation, history, a vanished session) belongs to the launch and switch tests.
 import assert from "node:assert/strict"
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"

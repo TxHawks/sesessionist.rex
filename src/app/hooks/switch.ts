@@ -1,4 +1,4 @@
-// Switch the app to a running session (A81–A90). Implemented in src/switch/flow.ts.
+// Switch the app to a running session. Implemented in src/switch/flow.ts.
 export interface SwitchRequest {
   /** The exact ID. Labels aren't unique. */
   sessionId: string
@@ -14,6 +14,6 @@ export interface SwitchRequest {
  * that a running session already uses.
  *
  * Never returns: it ends in app.exit(), app.dismiss() or app.fail(). An accepted switch promotes the launch origin
- * in `app.snapshot.associations`; a session without one there leaves history as it is (A85, A90).
+ * in `app.snapshot.associations`; a session without one there leaves history as it is.
  */
 export { switchToRunning } from "../../switch/flow.ts"

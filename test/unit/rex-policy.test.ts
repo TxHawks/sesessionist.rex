@@ -1,4 +1,4 @@
-// Covers B13 and A86: the handoff policy's safety rules, not a copy of its table.
+// The handoff policy's safety rules (src/rex/policy.ts), not a copy of its table.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { decide } from "../../src/rex/policy.ts"

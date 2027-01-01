@@ -1,7 +1,6 @@
-// The Git runner (src/git/run.ts) against the real Git and scratch repositories.
-// Covers the Git side of B34 (runs from "/", repository-redirecting variables stripped, transports
-// disabled), and the runner rules B28/B29/B40 rely on: explicit transports, no prompts, a timeout, and
-// cancellation that takes the ssh/helper processes with it but leaves no lock file (B41).
+// The Git runner (src/git/run.ts) against the real Git and scratch repositories: it runs from "/", without the variables that
+// redirect to another repository, with no transport unless it's allowed and no prompts, for a limited time, and a cancellation
+// takes the ssh and helper processes with it but leaves no lock file.
 import { test } from "node:test"
 import type { TestContext } from "node:test"
 import assert from "node:assert/strict"

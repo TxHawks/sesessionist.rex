@@ -1,8 +1,7 @@
 // A typed branch name (src/git/origin.ts) against scratch repositories: what it stands for, and the branch and checkout
-// made of it. Covers B40 (a local branch, or a new one that starts locally; creation at the confirmed commit), with B31's
-// refusals and B41's ref safety for named branches. How origin's branch is fetched is in git-origin-fetch.test.ts, how it
-// goes on without origin in git-origin-offline.test.ts, and Clone repo's refresh in git-origin-refresh.test.ts. Screens
-// and sessions belong to W6a and W6b.
+// made of it. How origin's branch is fetched is in git-origin-fetch.test.ts, how it goes on without origin in
+// git-origin-offline.test.ts, and Clone repo's refresh in git-origin-refresh.test.ts. The screens are in
+// branches-ui-new.test.ts.
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
@@ -12,7 +11,7 @@ import { createNamedCheckout, previewNamedBranch } from "../../src/git/origin.ts
 import { refusal } from "../support/refusal.ts"
 import { ADDRESS, SHOWN, final, atlas } from "../support/origin.ts"
 
-// --- Named branches (B40) ---
+// --- Named branches ---
 
 test("the name of a local branch gives its row, online and offline, without contacting origin", async (t) => {
   const { connect, git, main, source, original, origin, identityOf } = atlas(t)
@@ -90,7 +89,7 @@ test("a start that can't be resolved is explained", async (t) => {
   await assert.rejects(propose("topic"), final(/^fatal: ref HEAD is not a symbolic ref/))
 })
 
-// --- Creation at the confirmed commit (B40, B41) ---
+// --- Creation at the confirmed commit ---
 
 test("a component missing from the fetched commit is refused before anything is created", async (t) => {
   const { git, connect, feature, publish, propose, create, registry, assertNoBranch } = atlas(t)

@@ -1,4 +1,4 @@
-// Detached jobs: requests that must outlive the launcher pane (B9–B11, A83, A87).
+// Detached jobs: requests that must outlive the launcher pane.
 //
 // Closing the pane hangs up its terminal, so a submitted creation or switch runs
 // in a second copy of this program, `… job KIND PAYLOAD_FILE`, in its own

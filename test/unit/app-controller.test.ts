@@ -1,6 +1,6 @@
 // The controller with home and Edit MRU, on a test screen: a real state file and directories in a scratch tree, and a
-// stand-in rex that answers session.list. The features (src/app/hooks) are replaced by recorders.
-// Covers A13, A34, A35, A42, A44, A48-A51, A54-A63, A74, A78-A80, B15 (the draft's slot) and B21.
+// stand-in rex that answers session.list. The features (src/app/hooks) are replaced by recorders. Also what becomes of keys
+// typed during waits, and what every feature gets from the controller: waits, messages, errors and the exit.
 import assert from "node:assert/strict"
 import fs, { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { join } from "node:path"

@@ -1,7 +1,5 @@
 // The launch flow after its request: what Rex answers, what the job leaves, what the history's save says, with a scripted
-// user instead of screens.
-// Covers B8, B10, B12 and B49, and that a job's files that can't be removed are said (review-round3, Core #3). Fixture evidence
-// only: no real Rex is involved.
+// user instead of screens. Fixture evidence only: no real Rex is involved.
 import assert from "node:assert/strict"
 import { mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { dirname } from "node:path"

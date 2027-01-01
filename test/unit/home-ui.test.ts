@@ -1,8 +1,6 @@
-// Home in the launcher's frame: what the rail, the bar, the list, the details and the footer say, and what a click does.
+// Home in the launcher's frame: what the rail, the bar, the list, the details and the footer say, what a click does, and what
+// gives way in a small pane.
 // The rows are the catalog's own (src/catalog/rows.ts), over a file system that is made up.
-// Covers A39 and A42 (marks and reasons), A44 (one lazy worktree look-up), A46 (groups), A48/A49 (details), A50/A51
-// (warnings, the Startup host's lines), A54 (busy), A56 (empty states), A59 (mouse), and
-// docs/briefs/columns/1-frame-and-home.md.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { createTestApp } from "tui"

@@ -1,10 +1,10 @@
-// Clone repo's repository preparation (B24, B26–B28).
+// Clone repo's repository preparation.
 //
 //   parseAddress(input, home)                   the "Repository" field → identity, SSH address, suggested destination
 //   inspectDestination(id, destination, home)   read-only: clone there, or open the repository already there
 //   prepareClone(id, source)                    clone into a new container (`.bare` + `.git`) and publish it at source
 //   verifiedBare(source, id)                    recheck an existing repository: for Clone repo's launch at the
-//                                               directory itself (B27), on every attempt, and for branch listing
+//                                               directory itself, on every attempt, and for branch listing
 //
 // Pass prepareClone and verifiedBare the `identity` and `source` that parseAddress and inspectDestination returned.
 // The last three take an optional trailing AbortSignal; an aborted call rejects with the signal's reason. Any other
@@ -38,7 +38,7 @@
 //
 // The clone runs no hook: not from a template, `core.hooksPath` or a configured `hook.*`.
 //
-// Publishing moves the finished container to the destination without replacing anything (D6):
+// Publishing moves the finished container to the destination without replacing anything:
 //   - macOS: one native no-replace rename (renameatx_np with RENAME_EXCL), called through
 //     /usr/bin/perl because Node doesn't offer it. Anything at the destination, even an empty directory, is kept.
 //   - Elsewhere, without that perl, or on a file system without such a rename: an exclusive mkdir claims the name and
@@ -327,7 +327,7 @@ function requireUnchanged(parent: HeldDirectory): void {
   if (!parent.inPlace) throw new Refusal(`Selected directory changed: ${displayPath(parent.shown)}`)
 }
 
-// --- Publication (D6) ---
+// --- Publication ---
 
 const PERL = "/usr/bin/perl"
 

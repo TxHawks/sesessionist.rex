@@ -1,4 +1,4 @@
-// Registered checkout discovery for a selected source directory (B34–B37, A37/A38/A44). Read-only.
+// Registered checkout discovery for a selected source directory. Read-only.
 //
 //   worktreeSource(source)                 the bare repository a source belongs to, or null
 //   discover(source)                       null for an ordinary directory (launch directly), [] when a bare
@@ -9,10 +9,10 @@
 //   destinationSnapshot(destination)       what a choice binds: JSON-safe, for revalidateCheckout's `snapshot`
 //   describe(source, sessionRoot)          Home's details of a running session's checkout, or null if unknown
 //   preview(source, sessionRoot?)          Home's lazy "Worktree" line for the highlighted row; never refuses
-//   HomeWorktreeSources                    A38's "unless that root is a registered worktree source"
+//   HomeWorktreeSources                    whether a source has checkouts to choose from, for home's rows
 //   registeredCheckouts, destination, bareCommonDir, checkoutContainer, directoryIdentity: for worktree creation
 //
-// Differences from the plan's interface sketch:
+// Notes for callers:
 // - Destination has its own `usable`/`reason` (a usable checkout can lack the source's subdirectory) and the
 //   `identity` of its target directory.
 // - WorktreeSource has no `container`; checkoutContainer(context) finds it, at the cost of more Git queries.
@@ -80,7 +80,7 @@ class Malformed extends Error {}
 
 // --- Directories ---
 
-/** Python's os.path.realpath: resolves symlinks and keeps missing components. Never changes letter case. */
+/** The path with its symlinks resolved. Keeps missing components, and never changes letter case. */
 function canonicalPath(path: string): string {
   const pending = path.split("/").reverse()
   let resolved = ""

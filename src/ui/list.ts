@@ -1,4 +1,4 @@
-// The launcher's one list screen: an optional text field, rows, and details of the highlighted one (A46–A49, A54, A59).
+// The launcher's one list screen: an optional text field, rows, and details of the highlighted one.
 // Home, Edit MRU and most screens of a draft are made with createList, which draws them in the launcher's frame
 // (src/ui/frame.ts). The folder screen (src/ui/folders.ts) and Clone repo's form (src/ui/clone-form.ts) use the frame
 // themselves. Messages, waits and confirmations are sheets over it: see src/ui/sheet.ts.

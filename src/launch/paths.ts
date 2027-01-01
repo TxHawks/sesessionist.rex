@@ -1,5 +1,5 @@
 // Source directories: project roots, typed paths, creating a directory and
-// zoxide (A25, B3, B16, B17, B20). The folder screen's search is in src/folders/.
+// zoxide. The folder screen's search is in src/folders/.
 //
 // Nothing here changes the filesystem except createDirectory.
 //
@@ -170,7 +170,7 @@ export function projectRoot(
   }
 }
 
-/** Check a canonical source again (B21, submission) without following it to a substitute. */
+/** Check a canonical source again, without following it to a substitute. */
 export function unchangedDirectory(source: string): PathResult {
   try {
     if (existingDirectory(source) !== source) {
@@ -201,7 +201,7 @@ function withoutTrailingSlashes(path: string): string {
   return path.replace(/\/+$/, "")
 }
 
-/** Python's os.path.split for an absolute path: "/a/b/" → "/a/b" and "". */
+/** The directory and the last component of an absolute path: "/a/b/" → "/a/b" and "". */
 function splitPath(path: string): { directory: string; name: string } {
   const cut = path.lastIndexOf("/") + 1
   return { directory: withoutTrailingSlashes(path.slice(0, cut)) || "/", name: path.slice(cut) }
@@ -273,7 +273,7 @@ export interface PinnedDirectory {
   close(): void
 }
 
-/** Open a directory this launcher created, if it's still the one at its path, for as long as it may be launched in (B20). */
+/** Open a directory this launcher created, if it's still the one at its path, for as long as it may be launched in. */
 export function pinCreatedDirectory(
   path: string, identity: DirIdentity,
 ): { ok: true; pin: PinnedDirectory } | { ok: false; reason: string } {

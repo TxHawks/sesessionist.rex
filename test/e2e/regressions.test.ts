@@ -1,7 +1,5 @@
-// Whole flows that only the final review had checked (docs/review-final.md), each across parts whose own cases are
-// elsewhere: a launch from the Startup command with a save warning, a named branch taken offline, and what a dismissed
-// creation leaves in history.
-// Covers B8-B12 with A13 (late replies), B33 (Retry, Continue offline) and B49-B51 (receipt after a launch).
+// Whole flows, each across parts whose own cases are elsewhere: a launch from the Startup command with a save warning,
+// a named branch taken offline, and what a dismissed creation leaves in history.
 // Fixture evidence only: the bundle in a PTY, scratch repositories with a local origin, and the stand-in rex, which
 // removes a session from its list where Rex would also hang up its terminal.
 import assert from "node:assert/strict"

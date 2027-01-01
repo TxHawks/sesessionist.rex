@@ -1,4 +1,4 @@
-// The branch screens (B30–B32, B39, B40), for "Create worktree…" and for Clone repo:
+// The branch screens, for "Create worktree…" and for Clone repo:
 //
 //   createBranchList(app, repository, { … })   the list. Its result is the chosen row, or where to go back to
 //   takeBranch(app, repository, row)           do what Enter on that row says: use its checkout, switch to the session

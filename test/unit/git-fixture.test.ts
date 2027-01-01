@@ -1,5 +1,5 @@
-// The containment of the scratch Git fixture: no path given to it may leave its tree. Covers no inventory ID; the tests
-// that do rely on it to stay out of the user's repositories.
+// The containment of the scratch Git fixture: no path given to it may leave its tree. The tests rely on it to stay out of the
+// user's repositories.
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import { tmpdir } from "node:os"

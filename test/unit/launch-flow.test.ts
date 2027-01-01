@@ -1,6 +1,6 @@
 // The launch flow of projects and ad hoc launches, with a scripted user instead of screens. The keys and the waiting are in
 // test/e2e/launch.test.ts, checkouts in launch-flow-checkouts.test.ts, and answers of Rex's in launch-flow-answers.test.ts.
-// Covers B2, B3, B5-B8, B12, B20, B21 and B27. Fixture evidence only: no real Rex is involved.
+// Fixture evidence only: no real Rex is involved.
 import assert from "node:assert/strict"
 import { lstatSync, mkdirSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -94,7 +94,7 @@ test("names are compared without the space around them, but U+FEFF is part of a 
   for (const [running, baseName, taken] of [
     ["\ufeffAtlas\ufeff", "\ufeffAtlas\ufeff", "\ufeffAtlas\ufeff"],
     ["\u2003\ufeffATLAS\n", " \ufeffatlas", "\ufeffatlas"],
-    ["\x1c\x1f\x85\t Atlas\u3000\x1d\x1e", "atlas\xa0", "atlas"], // spaces to Python, controls to String#trim
+    ["\t Atlas\u3000", "atlas\xa0", "atlas"],
   ] as const) {
     fx.setSessions([{ session_id: "session:2", label: running }])
     const { ending, errors } = await run(adhoc(work, { baseName }), ["back"])

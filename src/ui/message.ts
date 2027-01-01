@@ -1,4 +1,4 @@
-// Messages that stay until a key closes them (A62): errors with Back and Retry, retained warnings, and
+// Messages that stay until a key closes them: errors with Back and Retry, retained warnings, and
 // a draft's explanations.
 import type { MessageLines } from "../app/api.ts"
 import { createSheet } from "./sheet.ts"

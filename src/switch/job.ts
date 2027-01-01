@@ -1,4 +1,4 @@
-// The detached half of a switch (A83–A87), started with startJob("switch", payload, app.context.jobs).
+// The detached half of a switch, started with startJob("switch", payload, app.context.jobs).
 //
 // It runs in its own process, without a terminal, and may outlive the launcher: it makes the one request and
 // records the use that an accepted switch earns, however late Rex replies. It never retries or asks for focus.
@@ -12,7 +12,7 @@ import type { Origin } from "../types.ts"
 export interface SwitchPayload {
   rex: RexEnv
   sessionId: string
-  /** What launched the session, if it's known. Without it, history doesn't change (A85). */
+  /** What launched the session, if it's known. Without it, history doesn't change. */
   origin?: Origin
   state: { path: string }
 }

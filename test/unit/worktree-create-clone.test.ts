@@ -1,6 +1,5 @@
-// The checkout of a cloned repository's branch (src/git/worktree-create.ts), with faults injected at the Git boundary.
-// Covers B30–B33's cloned branches: tracking, the commit and the lock held from the listing to the launch, leftovers
-// named, no hooks.
+// The checkout of a cloned repository's branch (src/git/worktree-create.ts), with faults injected at the Git boundary:
+// tracking, the commit and the lock held from the listing to the launch, and naming what's left behind.
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs"

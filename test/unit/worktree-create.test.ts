@@ -1,6 +1,5 @@
-// Checkout creation (src/git/worktree-create.ts) against scratch repositories.
-// Covers B39 (creation at the local tip, the source's component kept, no remote contact), B31 (name conflicts are
-// editable, a missing component goes back to the chooser) and B37's recheck of a branch choice. Hooks and filters are in
+// Checkout creation (src/git/worktree-create.ts) against scratch repositories: at the local tip, in the source's
+// subdirectory, without contacting origin; names that are taken; and the recheck of a branch choice. Hooks and filters are in
 // worktree-create-hooks.test.ts, races in worktree-create-races.test.ts, a clone's branches in
 // worktree-create-clone.test.ts. The session and screen parts belong to the launch flow and the branch screens.
 import { test } from "node:test"
@@ -13,7 +12,7 @@ import { createLocalCheckout, verifySelectedCheckout } from "../../src/git/workt
 import { refusal } from "../support/refusal.ts"
 import { BRANCH, atlas, identityOf, create, final } from "../support/checkouts.ts"
 
-// --- Creation at the local tip (B39) ---
+// --- Creation at the local tip ---
 
 test("the first checkout goes into the container, on the branch at its local tip, without contacting origin", async (t) => {
   const { scratch, tip, bare, source, checkout, origin, registry, git } = atlas(t)
@@ -120,7 +119,7 @@ test("in a standalone bare repository a name that Git reserves is refused, and a
   assert.equal(scratch.git("-C", destination.path, "branch", "--show-current").trim(), "worktrees")
 })
 
-// --- Rechecking a branch choice (B37) ---
+// --- Rechecking a branch choice ---
 
 test("a branch choice is refused once its directory, branch or repository isn't the offered one", async (t) => {
   const { scratch, bare, source, git } = atlas(t)

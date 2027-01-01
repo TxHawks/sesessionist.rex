@@ -1,5 +1,5 @@
 // What a typed text means on the folder screen: the folders it finds and the new one it could make. `finder.ts` has the
-// interface. The rules are those of the prototype (docs/briefs/columns/design.md).
+// interface.
 import { basename, dirname, join } from "node:path"
 import { createDestination } from "../launch/paths.ts"
 import type { NewDirectory } from "../launch/paths.ts"

@@ -1,7 +1,6 @@
-// Messages, waits and confirmations, each a sheet: A62 (keys of an error), A61 (the choice whether to clear), A63 (the hint
-// and what dismisses a wait, the end of the terminal's input included, with A13, A87 and B11 for what that does to a
-// request), A59 (the mouse), "Sizes" in docs/briefs/columns/design.md, and the display of text from Rex and Git without its
-// escape sequences. What's under a sheet is in app-controller.test.ts.
+// Messages, waits and confirmations, each a sheet: their keys and the mouse, when a wait's hint appears, what dismisses a wait
+// (the end of the terminal's input included) and what that does to a request, "Space" in docs/design.md, and the display of
+// text from Rex and Git without its escape sequences. What's under a sheet is in app-controller.test.ts.
 import assert from "node:assert/strict"
 import { EventEmitter } from "node:events"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"

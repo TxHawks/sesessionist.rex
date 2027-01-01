@@ -1,4 +1,4 @@
-// A short choice, such as Keep or Clear history (A61): a sheet with a button for each.
+// A short choice, such as Keep or Clear history: a sheet with a button for each.
 import { matchesShortcut } from "tui"
 import { SCROLL_KEYS } from "./frame.ts"
 import { messageText } from "./message.ts"

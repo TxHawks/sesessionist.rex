@@ -1,5 +1,4 @@
-// What the creation of a checkout (src/git/worktree-create.ts) doesn't run or fetch.
-// Covers B39: no hooks, filters or remote contact.
+// What the creation of a checkout (src/git/worktree-create.ts) doesn't run or fetch: hooks, filters, missing objects.
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync } from "node:fs"

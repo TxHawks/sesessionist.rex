@@ -1,4 +1,4 @@
-// The detached jobs' dispatch (B9, A83): a job's result reaches waitJob, and one that fails leaves none.
+// The detached jobs' dispatch: a job's result reaches waitJob, and one that fails leaves none.
 import assert from "node:assert/strict"
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"

@@ -1,6 +1,5 @@
-// Covers B7 (name rules), B19 (default name) and the case folding B6 and B16
-// share. The worktree suffix and the comparison of names: launch-flow-checkouts.test.ts and
-// launch-flow.test.ts.
+// A session's name (src/launch/fields.ts): its default, its rules, and comparison without case. The worktree suffix and names
+// that are taken: launch-flow-checkouts.test.ts and launch-flow.test.ts.
 
 import assert from "node:assert/strict"
 import { test } from "node:test"
@@ -35,7 +34,7 @@ test("controls are refused anywhere, even where trimming would remove them", () 
   }
 })
 
-test("folding matches names Python's casefold treats as equal", () => {
+test("names that differ only in case are equal, in any script", () => {
   for (const [a, b] of [["ATLAS", "atlas"], ["Straße", "STRASSE"], ["ΟΔΟΣ", "οδος"], ["ΟΔΟΣ", "οδοσ"], ["ſ", "S"], ["ẞ", "ß"]] as const) {
     assert.equal(foldCase(a), foldCase(b), `${a} ${b}`)
   }

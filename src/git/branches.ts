@@ -1,5 +1,4 @@
-// Branch listing and ref helpers shared by worktree creation
-// (B29 rows, B31 directory names, B39, B41).
+// Branch listing, the names of new checkout directories, and ref helpers shared by worktree creation.
 //
 // For the branch screens:
 //   listLocalBranches(source, opts)       "Create worktree…": the local branches of the source's repository
@@ -210,7 +209,7 @@ function refConflict(name: string, local: ReadonlyMap<string, Tip>, directories:
   return directories.get(name)
 }
 
-// --- New checkout directories (B31) ---
+// --- New checkout directories ---
 
 /** The name of the directory for a branch's new checkout, unless another one is chosen. */
 export const checkoutName = (branch: string): string => branch.replaceAll("/", "-")
@@ -449,7 +448,7 @@ export async function creationRow(at: { container: string; common: string; scope
   return row
 }
 
-// --- Local writes (B41) ---
+// --- Local writes ---
 
 type WriteOptions = Pick<GitOptions, "cwd" | "cwdIdentity" | "signal">
 

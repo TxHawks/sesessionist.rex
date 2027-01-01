@@ -40,7 +40,7 @@ const hex = (color: Rgb): `#${string}` => `#${color.toString(16).padStart(6, "0"
 
 /**
  * What a text is, or how much it matters. `hot` is the launcher itself, and what's wrong; `live` is what runs. A `place`,
- * a `layout` and a `branch` have their colours only where docs/briefs/columns/design.md says so. `onHot` is for text on a
+ * a `layout` and a `branch` have their colours only where docs/design.md says so. `onHot` is for text on a
  * ground of `hot`.
  */
 export type Tone = "strong" | "text" | "soft" | "dim" | "faint" | "rule" | "hot" | "onHot" | "live" | "place" | "layout" | "branch"

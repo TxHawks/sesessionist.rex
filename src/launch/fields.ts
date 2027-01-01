@@ -1,4 +1,4 @@
-// Session names (B7, B19).
+// Session names.
 
 export type NameCheck = { ok: true; value: string } | { ok: false; reason: string }
 
@@ -35,14 +35,15 @@ export function finalSessionName(base: string, worktreeLeaf: string): string {
 }
 
 /**
- * Case-insensitive comparison key, close to Python's str.casefold (ß = ss,
- * ς = σ). Folding one code point at a time avoids JavaScript's contextual
- * final sigma. For comparing names, as the running-name collision check
- * (B6) does.
+ * Text without its case (ß = ss, ς = σ), for comparing and sorting names. Folding
+ * one code point at a time avoids JavaScript's contextual final sigma.
  */
 export function foldCase(text: string): string {
   let folded = ""
-  for (const char of text) folded += char === "ı" ? char : char.toLowerCase().toUpperCase().toLowerCase()
+  for (const char of text) {
+    if (char === "ı") folded += char // it isn't an i, though its capital is I
+    else folded += char.toLowerCase().toUpperCase().toLowerCase() // the first step is for ẞ, whose capital is itself
+  }
   return folded
 }
 
@@ -51,5 +52,5 @@ export function foldCase(text: string): string {
 const STRIPPED = "[\\t-\\r\\x1c-\\x20\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]+"
 const OUTER_STRIPPED = new RegExp(`^${STRIPPED}|${STRIPPED}$`, "g")
 
-/** Two sessions can't have names with the same key at the same time (B6). */
+/** Two sessions can't have names with the same key at the same time. */
 export const nameKey = (name: string): string => foldCase(name.replace(OUTER_STRIPPED, ""))

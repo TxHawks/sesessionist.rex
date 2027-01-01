@@ -1,7 +1,6 @@
-// Branch listing and directory names (src/git/branches.ts) against scratch repositories.
-// Covers B29's rows (default branch first, then newest; local and cached origin branches merged; the sole usable
-// branch), B30 (use, switch, create or explain), B31 (slash names hyphenated, reserved and occupied directory
-// names) and B39 (local listing without contacting origin). Changes are in git-branches-writes.test.ts.
+// Branch listing and directory names (src/git/branches.ts) against scratch repositories: the rows and their order, what each
+// offers, a clone's only branch, and names that are hyphenated, reserved or taken. Listing local branches doesn't contact
+// origin. Changes are in git-branches-writes.test.ts.
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import {
@@ -279,7 +278,7 @@ test("a listing is refused once its container, repository or checkout has been r
   assert.equal((await list(working, NONE, fromCheckout)).identity, fromCheckout)
 })
 
-// --- Directory names (B31) ---
+// --- Directory names ---
 
 test("a new directory name is one unused child, and not one that Git reserves", (t) => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "sst-child-")))

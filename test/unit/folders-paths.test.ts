@@ -1,6 +1,5 @@
-// The folder finder: what a typed text finds level by level, what goes in at once, and what Tab writes out. It takes over
-// from the directory browser's fragment filter (B16) and the zoxide list's (B17) once docs/briefs/columns/5-folder-screen.md
-// draws it. Temporary directories only.
+// The folder finder: what a typed text finds level by level, what goes in at once, and what Tab writes out. The screen that
+// draws it is in folders-ui.test.ts. Temporary directories only.
 import assert from "node:assert/strict"
 import { symlinkSync } from "node:fs"
 import { test } from "node:test"

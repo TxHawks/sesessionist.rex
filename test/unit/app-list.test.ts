@@ -1,7 +1,6 @@
-// The list screen that home, Edit MRU and most screens of a draft are made with, in the launcher's frame: A46 (blank lines
-// between categories), A47/A48/A49 (clipped rows, highlighted matches, wrapped and scrolled details, narrow and short
-// panes), A54 (Enter) and A59 (movement, wrapping, double-click). What each of those screens says has a test file of its
-// own, such as home-ui.test.ts. The frame's own cases are in frame.test.ts.
+// The list screen that home, Edit MRU and most screens of a draft are made with, in the launcher's frame: blank lines between
+// categories, moving, the mouse, Enter while it's busy, clipped rows, details that wrap and scroll, and small panes. What each
+// of those screens says has a test file of its own, such as home-ui.test.ts. The frame's own cases are in frame.test.ts.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { createTestApp } from "tui"

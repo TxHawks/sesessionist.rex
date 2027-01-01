@@ -1,6 +1,5 @@
-// A new clone's branches in the launcher: the only one is taken, several are listed, and what is launched.
-// Covers B29 (the refresh, the branch taken unasked), B30-B32 (back to which screen, what is launched) and B33 (what stays on
-// disk). The branch screens' own cases are in branches-ui.test.ts.
+// A new clone's branches in the launcher: the only one is taken, several are listed, what is launched, where Back leads, and
+// what stays on disk. The branch screens' own cases are in branches-ui.test.ts.
 import assert from "node:assert/strict"
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync } from "node:fs"
 import { dirname, join } from "node:path"

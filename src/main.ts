@@ -9,7 +9,7 @@ import { runStartup } from "./startup/main.ts"
 import { createMessage } from "./ui/message.ts"
 import { cancelAtInputEnd } from "./ui/wait.ts"
 
-// An Esc is the start of another key if a byte follows this soon (A63).
+// An Esc is the start of another key if a byte follows this soon.
 const keyDelays = { escapeDelay: 50 }
 const mouse = { motion: false }
 

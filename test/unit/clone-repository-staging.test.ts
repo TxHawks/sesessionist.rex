@@ -1,6 +1,6 @@
-// Clone repo's staging directory (src/clone/repository.ts) when others move, replace or delete it or its parent.
-// Covers B28 (cleanup of what is ours only (D6)) and the part of B33 that is Git's: where a kept clone is. Publication has two
-// ways (see the module's header). Off macOS both variants of a test take the fallback.
+// Clone repo's staging directory (src/clone/repository.ts) when others move, replace or delete it or its parent: only what is
+// ours is cleaned up, and the message says where a kept clone is. Publication has two ways (see the module's header). Off
+// macOS both variants of a test take the fallback.
 import { test } from "node:test"
 import type { TestContext } from "node:test"
 import assert from "node:assert/strict"

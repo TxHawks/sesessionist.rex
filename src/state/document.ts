@@ -1,5 +1,4 @@
-// The v1 launch history document: strict reading, validation and atomic saves
-// (A65-A76, A79, deviation D2).
+// The v1 launch history document: strict reading, validation and atomic saves.
 // No live-session lookup, no Rex request and no UI.
 //
 // Notes for callers:
@@ -11,7 +10,7 @@
 // - `saveOp` never throws. A notice can come with an error: the damaged file
 //   was backed up, but writing the new one failed. It can also come alone, with
 //   a save that worked: what it says still has to be shown.
-// - There is no lock (A70): two saves at the same moment are last-writer-wins,
+// - There is no lock: two saves at the same moment are last-writer-wins,
 //   except that a file created since it was read as absent isn't replaced.
 // - A state file or directory that is a symbolic link reads as `unreadable`, so
 //   nothing is saved there.
@@ -29,7 +28,7 @@
 // - A save is one step for whoever reads the file, but isn't synced to the disk
 //   after that step: a power failure can bring back the version before. A launcher
 //   that's stopped during a save can leave a temporary file, which nothing reads.
-// - Only used operations are saved (A79): callers must not save when a launcher
+// - Only used operations are saved: callers must not save when a launcher
 //   is opened or refreshed, or for a session without a known origin.
 import { randomBytes } from "node:crypto"
 import fs from "node:fs"
@@ -334,7 +333,7 @@ function load(path: string, directory: HeldDirectory | undefined): Loaded {
   }
 }
 
-/** Read the state without writing anything (A67). */
+/** Read the state without writing anything. */
 export function readState(path: string): StateRead {
   let directory: HeldDirectory | undefined
   try {
@@ -442,7 +441,7 @@ function replaceFile(directory: HeldDirectory, name: string, data: Uint8Array): 
   }
 }
 
-/** Re-read the state file, apply `op` and write the result (A69). */
+/** Re-read the state file, apply `op` and write the result. */
 export function saveOp(path: string, op: StateOp): SaveResult {
   const refused = refusal(op)
   if (refused !== undefined) return { ok: false, error: `${refused}\n${path}` }

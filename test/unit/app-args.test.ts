@@ -1,5 +1,5 @@
-// The command line and the launcher's context: A28 (arguments), A29 (server), A30 (PATH), A65 (state path, which only
-// the state home decides: review-final, core finding 2).
+// The command line and the launcher's context: its arguments, the Rex server, the PATH it searches, and where the history is,
+// which only the state home decides.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { parseArgs } from "../../src/app/args.ts"

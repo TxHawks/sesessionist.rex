@@ -172,7 +172,7 @@ async function createSession(text) {
 
 const leaves = (node) => (node.split ? leaves(node.split.before) + leaves(node.split.after) : 1)
 
-/** The parsed request, refused unless it has exactly the shape the launcher sends (B8). */
+/** The parsed request, refused unless it has exactly the shape the launcher sends. */
 function checkedCreateRequest(text) {
   const need = (condition, reason) => condition || refuse(`session.create: ${reason}`)
   const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value)
@@ -246,7 +246,7 @@ function selectSession(sessionId) {
   })
 }
 
-// ---- Startup calls (W4) -----------------------------------------------------
+// ---- Startup calls ----------------------------------------------------------
 // The Startup command's requests carry no -C. They are allowed only when the
 // test describes the starter's session in startup.json (test/support/startup.ts):
 //

@@ -1,4 +1,4 @@
-// Switch the app to a running session (A81–A90), and end the launcher after an accepted switch (A89, B49).
+// Switch the app to a running session, and end the launcher after an accepted switch.
 //
 // lookUp, completeHandoff and SWITCH_GUIDANCE are for the launch flow too, which hands the app over to the session it made.
 import type { AppApi, MessageLines } from "../app/api.ts"
@@ -82,7 +82,7 @@ export async function lookUp(rex: RexEnv, sessionId: string): Promise<{ status: 
  * End the launcher after an accepted switch to `target`, once `retained` lines, if any, were dismissed.
  *
  * In startup mode, the Startup command learns of a switch to another session through its socket. It then closes its
- * own session if the launcher exits with 0, so a retained warning doesn't change the exit code there (B49, B51).
+ * own session if the launcher exits with 0, so a retained warning doesn't change the exit code there.
  */
 export async function completeHandoff(app: AppApi, target: string, retained: MessageLines = []): Promise<never> {
   const { startup, hostSession: source, launcherBlock: sender } = app.context

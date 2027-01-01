@@ -1,6 +1,5 @@
-// Enter on a branch of the list in the launcher: its checkout is used or made, and what's launched or refused.
-// Covers B30 and B39 (what Enter does on each kind of branch), B31 (the directory edit, refusals) and B32 (a prepared
-// checkout launches at once, or asks before a switch).
+// Enter on a branch of the list in the launcher: its checkout is used or made, and what's launched or refused. Also the edit
+// of a directory name that's taken, and the question before a switch.
 import assert from "node:assert/strict"
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs"
 import { join } from "node:path"

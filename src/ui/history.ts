@@ -1,4 +1,4 @@
-// Edit MRU (A60): every saved launch, most recent first, including those that home doesn't show.
+// Edit MRU: every saved launch, most recent first, including those that home doesn't show.
 // On the screen it's "History".
 import { rankRows } from "../catalog/rank.ts"
 import type { Row } from "../catalog/rows.ts"

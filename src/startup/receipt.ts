@@ -1,4 +1,4 @@
-// The startup handoff receipt (B49, D5): proof that the launcher pane opened for
+// The startup handoff receipt: proof that the launcher pane opened for
 // this Startup command had its switch to another session accepted. The Startup
 // command listens on a private socket, passes its path to the launcher, and
 // closes its own session only after a matching receipt.

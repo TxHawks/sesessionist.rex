@@ -1,8 +1,7 @@
 // Clone repo in the bundled launcher, in a PTY, from home to the launched session. The screens' own cases are in
-// test/unit/clone-ui.test.ts. Covers B23, B26-B28, B32 and B33 with B7, B10 and A13. Fixture evidence only: the
-// stand-in rex, and scratch repositories. GitHub's address reaches only a local bare repository, through a transport
-// that logs each contact; Git is allowed no other protocol than it and local files. The suggested ~/code/widget is in
-// the fixture's HOME.
+// test/unit/clone-ui.test.ts. Fixture evidence only: the stand-in rex, and scratch repositories. GitHub's address reaches
+// only a local bare repository, through a transport that logs each contact; Git is allowed no other protocol than it and
+// local files. The suggested ~/code/widget is in the fixture's HOME.
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"
@@ -30,7 +29,7 @@ function launcher(t: Parameters<typeof createFixture>[0]) {
   const origin = scratch.hostedOrigin(remote, SSH)
   const { GIT_CONFIG_GLOBAL, GIT_ALLOW_PROTOCOL } = scratch.env as Record<string, string>
   fx.env.PATH += `:${scratch.env.PATH}`
-  fx.env.SESESSIONIST_PATH = fx.env.PATH! // without Homebrew's directory (A30)
+  fx.env.SESESSIONIST_PATH = fx.env.PATH! // without Homebrew's directory
   Object.assign(fx.env, { GIT_CONFIG_GLOBAL, GIT_ALLOW_PROTOCOL, GIT_SSH_COMMAND: "/usr/bin/false" })
 
   const definitions: Definitions = { version: 1, projects: {}, presets: {

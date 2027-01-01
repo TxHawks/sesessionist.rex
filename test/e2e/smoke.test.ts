@@ -1,7 +1,6 @@
 // The launcher's wrapper, and what the other tests with a fixture rely on without noticing when it breaks: that no
 // half-drawn frame is read (test/support/terminal.ts), that nothing of the user's is in reach (fixture.ts), and that a wrong
 // request or a label evaluated as shell is found out (fixture.ts and the stand-in rex).
-// The stand-in refuses all but the calls of A33/A34 (connection flags, session.list) and B8 (session.create), among others.
 // Fixture evidence only: no real Rex is involved.
 import assert from "node:assert/strict"
 import { test } from "node:test"

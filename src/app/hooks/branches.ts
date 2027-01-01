@@ -1,4 +1,4 @@
-// Create a worktree for a local or a new branch (B31, B32, B39–B41). The screens after the list are in src/ui/branches.ts.
+// Create a worktree for a local or a new branch. The screens after the list are in src/ui/branches.ts.
 import { listLocalBranches } from "../../git/branches.ts"
 import { Refusal } from "../../git/run.ts"
 import { createBranchList, gitWork, takeBranch, takeNewBranch } from "../../ui/branches.ts"

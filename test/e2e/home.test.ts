@@ -1,6 +1,5 @@
 // Home and Edit MRU as the Rex action opens them: the bundle in a PTY, the stand-in rex, a real state file.
-// Covers A3 (the launcher's half), A13, A28-A30, A33, A35, A42, A48, A50, A56, A57, A59-A62 and A74. Fixture evidence
-// only: no real Rex is involved.
+// Fixture evidence only: no real Rex is involved.
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"

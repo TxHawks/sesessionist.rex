@@ -1,8 +1,6 @@
 // The screens that ask for a new session's layout and name, in the launcher's frame, each on its own: what the rail's steps,
-// the details, the bar and the footer say. Real directories and Git; a stand-in for what the controller offers.
-// Covers B18 (presets by display name, found by name or ID), B19 (the name field), B6 and B7 as far as the field says them
-// before Enter, B35 (that a worktree will be asked for), and docs/briefs/columns/3-lists.md. The way through them is in
-// adhoc-ui.test.ts, and Clone repo's form in clone-form.test.ts.
+// the details, the bar and the footer say. Real directories and Git; a stand-in for what the controller offers. The way
+// through them is in adhoc-ui.test.ts, and Clone repo's form in clone-form.test.ts.
 import assert from "node:assert/strict"
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs"
 import { join } from "node:path"

@@ -1,4 +1,4 @@
-// The screen shown while a request is pending (A63). The display's wait() owns the request.
+// The screen shown while a request is pending. The display's wait() owns the request.
 import type { EventEmitter } from "node:events"
 import type { Key } from "tui"
 import { messageText } from "./message.ts"
@@ -55,11 +55,11 @@ const CTRL_C: Key = { name: "char", text: "c", base: "c", event: "press", ctrl: 
 const END_INTERVAL_MS = 50
 
 /**
- * Once the terminal has no more input, press Ctrl-C (A63): nobody can answer a screen any more, and tui doesn't tell.
+ * Once the terminal has no more input, press Ctrl-C: nobody can answer a screen any more, and tui doesn't tell.
  * As with the key, a request that was sent isn't cancelled, and work that unwinds is undone first.
  *
  * It's pressed again and again, for the screens that may follow, until the returned function is called. The first time
- * isn't at once: a closing pane ends the input too, and its SIGHUP, which asks nothing of Rex, must win (A13).
+ * isn't at once: a closing pane ends the input too, and its SIGHUP, which asks nothing of Rex, must win.
  */
 export function cancelAtInputEnd(input: Pick<EventEmitter, "on" | "off">, keys: (key: Key) => boolean): () => void {
   let timer: NodeJS.Timeout | undefined

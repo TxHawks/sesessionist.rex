@@ -1,4 +1,4 @@
-// The worktree chooser in the bundled launcher, in a PTY (B34-B38, B42, B10). Fixture evidence only.
+// The worktree chooser in the bundled launcher, in a PTY. Fixture evidence only.
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"

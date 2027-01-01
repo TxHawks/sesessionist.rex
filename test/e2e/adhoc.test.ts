@@ -1,6 +1,6 @@
 // Ad hoc drafts as the Rex action opens them, from home to the launched session: the bundle in a PTY, a stand-in rex and
 // a stand-in zoxide. More of the launch itself is in test/e2e/launch.test.ts.
-// Covers B8 and B10 for a draft, B15-B20 and B22. Fixture evidence only: no real Rex, and never the user's zoxide.
+// Fixture evidence only: no real Rex, and never the user's zoxide.
 // Some of this repeats unit tests, because only the e2e tests ever run against the native build.
 import assert from "node:assert/strict"
 import fs from "node:fs"

@@ -1,5 +1,5 @@
-// The folder finder: names and bits of any path, found here and in the index (B17: what zoxide knows). Temporary
-// directories and a stand-in zoxide only.
+// The folder finder: names and bits of any path, found here and in the index. Temporary directories and a stand-in zoxide
+// only.
 import assert from "node:assert/strict"
 import { existsSync, symlinkSync } from "node:fs"
 import { test } from "node:test"

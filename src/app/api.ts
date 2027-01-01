@@ -39,7 +39,7 @@ import type { Hooks } from "./hooks/index.ts"
 
 /** Set up once, before the first screen. */
 export interface AppContext {
-  /** process.env, with the PATH the launcher searches for tools (A30). */
+  /** process.env, with the PATH the launcher searches for tools. */
   env: NodeJS.ProcessEnv
   /** The user's home directory, for `~` and relative roots. */
   home: string
@@ -57,11 +57,11 @@ export interface AppContext {
   returnBlock?: string
   /** The launcher's own block, which a startup receipt names as its sender. */
   launcherBlock?: string
-  /** Opened by the Startup command. With a socket, an accepted switch to another session sends a receipt (B49). */
+  /** Opened by the Startup command. With a socket, an accepted switch to another session sends a receipt. */
   startup?: { notifySocket?: string }
 }
 
-/** The running sessions as home last listed them. The current session isn't in the first two (A35, A78). */
+/** The running sessions as home last listed them. The current session isn't in the first two. */
 export interface Snapshot {
   running: RunningSession[]
   /** What this launcher recorded about them, by session ID. A session it didn't start has no entry; never guess one. */
@@ -103,7 +103,7 @@ export interface WaitOptions<T> {
    * the user stops waiting: pass it to waitJob, or to Git.
    */
   task: (signal: AbortSignal) => Promise<T>
-  /** How long to wait before showing the hint. Default 500 ms (A63); 0 for work known to be slow. */
+  /** How long to wait before showing the hint. Default 500 ms; 0 for work known to be slow. */
   delayMs?: number
   /**
    * For work that must undo what it did, such as a clone. Only Ctrl-C stops it, its sheet says
@@ -159,7 +159,7 @@ export class AppApi {
   }
 
   /**
-   * Wait for a request, with a hint once it takes a while (A63). A lone Esc or Ctrl-C stops the
+   * Wait for a request, with a hint once it takes a while. A lone Esc or Ctrl-C stops the
    * waiting, not the request. Text typed meanwhile is for the next screen (see the top), unless the
    * wait is dismissed. Rejects if the task does. What a dismissal means is up to you: usually
    * `return app.dismiss()`.
@@ -188,13 +188,13 @@ export class AppApi {
 
   /**
    * From here on, dismissing the launcher doesn't focus the opening block again. Call it before
-   * sending a request that changes the focus, because it may take effect later (A87).
+   * sending a request that changes the focus, because it may take effect later.
    */
   releaseFocus(): void {
     this.#parts.releaseFocus()
   }
 
-  /** The user is leaving: focus the opening block, unless released, and exit (A13). Default code 0. */
+  /** The user is leaving: focus the opening block, unless released, and exit. Default code 0. */
   dismiss(exitCode = 0): Promise<never> {
     return this.#parts.end(exitCode, true)
   }
@@ -205,7 +205,7 @@ export class AppApi {
   }
 
   /**
-   * Send a desktop notification that the session state was damaged, once per damaged file (A50, A80). Call it when a
+   * Send a desktop notification that the session state was damaged, once per damaged file. Call it when a
    * save returned `damaged`. Returns false if the user had already been told, on home or before.
    */
   notifyDamage(): boolean {

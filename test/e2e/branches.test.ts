@@ -1,6 +1,5 @@
 // Create worktree… in the bundled launcher, in a PTY, from home to the launched session. The screens' own cases are in
-// test/unit/branches-ui.test.ts. Covers B31–B33, B39 and B40 with B10 and B42. Fixture evidence only: scratch
-// repositories with a local origin, and the stand-in rex.
+// test/unit/branches-ui.test.ts. Fixture evidence only: scratch repositories with a local origin, and the stand-in rex.
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"

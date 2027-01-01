@@ -1,6 +1,5 @@
-// Covers A29 (REX_SERVER), A33 (argv form, never a shell), A34 (strict session
-// list, its errors), B4 (missing rex), B6 (list failures, labels needed for the
-// name check). Fixture evidence only: `rex` is a stand-in script in a temp dir.
+// The rex CLI (src/rex/client.ts): the server's address, exact arguments and never a shell, a strict session list and its
+// errors, and a missing rex. Fixture evidence only: `rex` is a stand-in script in a temp dir.
 import assert from "node:assert/strict"
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"

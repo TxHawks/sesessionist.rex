@@ -1,5 +1,4 @@
 // The switch job: one request to a stand-in rex, and the history it earns in a real state file.
-// Covers A73, A83-A85 and A90.
 import assert from "node:assert/strict"
 import fs, { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"

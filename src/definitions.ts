@@ -1,16 +1,16 @@
 // Defensive shape check of the definitions snapshot that the Lua action passes
-// as `--definitions JSON`. The Lua validator (lua/sesessionist/definitions.lua,
-// A15–A27) does the real validation; this only makes sure the snapshot has the
+// as `--definitions JSON`. The Lua validator (lua/sesessionist/definitions.lua)
+// does the real validation; this only makes sure the snapshot has the
 // shape of `Definitions` before the app relies on it.
 //
 // - Error messages are "<path>: <reason>", with paths in the Lua validator's
-//   style (A27): `presets.code.tabs[1].layout.first: …`, `projects.api.root: …`.
-// - Unknown fields are rejected, as in the Lua validator (A17): both halves
+//   style: `presets.code.tabs[1].layout.first: …`, `projects.api.root: …`.
+// - Unknown fields are rejected, as in the Lua validator: both halves
 //   ship together, so an extra field means a bug.
 // - Lua JSON encoders can't tell an empty table from an empty list, so `[]` is
 //   accepted wherever the snapshot may hold an empty object: `presets`,
 //   `projects` and a layout leaf without a label.
-// - A missing preset is not an error here (A26: only that project's row is
+// - A missing preset is not an error here (only that project's row is
 //   unavailable).
 // - `presets` and `projects` are null-prototype objects, so a lookup such as
 //   `presets["toString"]` is undefined rather than an Object.prototype member.

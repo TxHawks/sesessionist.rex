@@ -76,7 +76,7 @@ function layoutInk(id: string, { label = id, tabs }: Preset): Ink {
  */
 export type WorktreePreview = (source: string, root: string | undefined, signal: AbortSignal) => Promise<string>
 
-/** What Git says of a row's source, asked for only while it's highlighted, and given up when the highlight moves (A44). */
+/** What Git says of a row's source, asked for only while it's highlighted, and given up when the highlight moves. */
 export function createWorktreeLine(preview: WorktreePreview, redraw: () => void) {
   let asked: WorktreeSource | undefined
   let text = ""

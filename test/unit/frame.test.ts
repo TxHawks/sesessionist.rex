@@ -1,7 +1,6 @@
 // The launcher's frame (src/ui/frame.ts) with the parts that home doesn't use: steps, a lead before the field, a body of its
 // own, a problem as the note. A made-up draft stands in for the screens that will. What home shows is in home-ui.test.ts.
-// Covers A48 and A49 (wrapped and scrolled details, narrow and short panes) and A59 (the mouse) for all that's drawn in it,
-// and "What it looks like" and "Sizes" in docs/briefs/columns/design.md.
+// Also the mouse, and "Space" and "What a screen says" in docs/design.md, for all that's drawn in it.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { createTestApp } from "tui"

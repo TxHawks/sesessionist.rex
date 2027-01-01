@@ -1,6 +1,5 @@
-// The folder finder's glance: what a folder is, from its files alone, and what macOS guards. It's new, and beside home's
-// Worktree line (A44), which asks Git; a container is what B34 calls one. Real Git repositories and temporary directories
-// only; the home whose folders are guarded is a temporary one, too.
+// The folder finder's glance: what a folder is, from its files alone, without asking Git, and what macOS guards. Real Git
+// repositories and temporary directories only; the home whose folders are guarded is a temporary one, too.
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import fs, { mkdirSync, readFileSync, symlinkSync, truncateSync, writeFileSync } from "node:fs"

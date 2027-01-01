@@ -1,5 +1,5 @@
 // Checkout creation (src/git/worktree-create.ts) while others change the branch or the directory, with faults injected at the
-// Git boundary. Covers B41 (the branch lock and the directory reservation), also when it's cancelled.
+// Git boundary: the branch lock and the directory reservation, also when it's cancelled.
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"

@@ -13,7 +13,7 @@
 // The tools on PATH are only the stand-in rex, node, and the two that
 // bin/sesessionist needs. Add others with linkTool, writeTool or useGit.
 // There is no real rex, git or zoxide unless a test adds it: SESESSIONIST_PATH
-// keeps the launcher from adding Homebrew's directory, where there may be real ones (A30).
+// keeps the launcher from adding Homebrew's directory, where there may be real ones.
 import assert from "node:assert/strict"
 import { execFile, execFileSync } from "node:child_process"
 import fs from "node:fs"

@@ -1,4 +1,4 @@
-// The launch flow: checks, one session.create, then focus and app switch (B1–B14, B20, B21, B37).
+// The launch flow: checks, one session.create, then focus and app switch.
 //
 // An attempt has two parts. The checks send nothing, so Back and Retry are always safe after a refusal; every Retry
 // repeats them all. Then a detached job (job.ts) sends the one session.create and records what it returned. What may
@@ -38,7 +38,7 @@ export async function launchSession(app: AppApi, request: LaunchRequest): Promis
 
   // The user should know about a directory that's there now, whatever becomes of the session.
   const notice = `Directory created: ${displayPath(request.sourceDir)}`
-  // Held open through every Retry, so that no replacement can pass for it (B20).
+  // Held open through every Retry, so that no replacement can pass for it.
   const opened = pinCreatedDirectory(request.sourceDir, request.created)
   if (!opened.ok) return app.fail([request.heading, notice, opened.reason])
   let end
@@ -61,7 +61,7 @@ async function untilSettled(app: AppApi, request: LaunchRequest, created?: Creat
   const { heading } = request
   const directory = created?.notice
   const back = async () => "back" as const
-  // Once chosen, a checkout is verified on every attempt, and never replaced by another one or by the source (B37).
+  // Once chosen, a checkout is verified on every attempt, and never replaced by another one or by the source.
   let chosen: Chosen | undefined = request.destination && { choice: request.destination }
   for (;;) {
     const outcome = await attempt(app, request, chosen, created)
@@ -100,7 +100,7 @@ interface Draft {
   baseName: string
   /** The canonical directory. */
   source: string
-  /** For history: the request's own inputs, never the checkout or the suffixed name (B10). */
+  /** For history: the request's own inputs, never the checkout or the suffixed name. */
   origin: Origin
 }
 
@@ -159,7 +159,7 @@ async function create({ jobs }: AppContext, payload: CreatePayload, signal: Abor
   }
 }
 
-/** The directory that this draft created is gone or isn't the same one, so no Retry can launch in it (B20). */
+/** The directory that this draft created is gone or isn't the same one, so no Retry can launch in it. */
 class LostDirectory extends Refusal {}
 
 /** Everything that must hold before a session is requested. `ready` keeps the creation lock; release it afterwards. */
@@ -233,14 +233,14 @@ async function launchTarget({ source, baseName }: Draft, request: LaunchRequest,
       return { root: target, name: name.value }
     }
     await revalidateEmptySource(source, choice.snapshot.identity, signal)
-  } else if (repository === undefined) { // "Use this folder" was the choice for a repository (B27)
+  } else if (repository === undefined) { // "Use this folder" was the choice for a repository
     const destinations = await discover(source, signal)
     if (destinations) return { destinations }
   }
   return { root: source, name: baseName }
 }
 
-/** Names are unique whatever their letter case, the launcher's own session included (B6). */
+/** Names are unique whatever their letter case, the launcher's own session included. */
 function refuseTakenName(name: string, sessions: RunningSession[], origin: Origin): void {
   const key = nameKey(name)
   if (!sessions.some(({ label }) => nameKey(label) === key)) return

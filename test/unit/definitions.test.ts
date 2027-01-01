@@ -1,9 +1,5 @@
-// parseDefinitionsJson: the TypeScript shape check of the snapshot the Lua action
-// sends (src/definitions.ts). Covers the snapshot side of A15 (empty catalog),
-// A16 (top level, version 1), A17 (unknown fields), A18 (NUL), A20 (preset,
-// nonempty tab list), A21 (tabs, layout nodes, ratio bounds), A23/A24 (list form
-// with project_order vs keyed form), A26 (a missing preset is not an error) and
-// A27 (error paths).
+// parseDefinitionsJson (src/definitions.ts): the shape check of the snapshot that the Lua action
+// sends. The real validation is the Lua side's, in test/lua/definitions_test.lua.
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { parseDefinitionsJson } from "../../src/definitions.ts"
