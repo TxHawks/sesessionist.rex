@@ -9,13 +9,13 @@ import { test } from "node:test"
 import type { TestContext } from "node:test"
 import { checkServer, listSessions, parseSessionList, rexArgv, runRex, usableId } from "../../src/rex/client.ts"
 import type { RexEnv } from "../../src/rex/client.ts"
+import { writeProgram } from "../support/stand-in.ts"
 
 const UNEXPECTED = "Rex returned an unexpected session list."
 const SERVER = "unix:///tmp/fixture's $(touch pwned).sock"
 
 // Answers every call with the files `stdout`, `stderr` and `code` beside it, after recording argv and stdin.
-const FAKE_REX = `#!/bin/sh
-here=\${0%/*}
+const FAKE_REX = `here=\${0%/*}
 printf '%s\\0' "$@" >"$here/argv"
 cat >"$here/stdin"
 [ ! -f "$here/kill" ] || kill -KILL $$
@@ -28,7 +28,7 @@ exit "$(cat "$here/code" 2>/dev/null || echo 0)"
 function fakeRex(t: TestContext, files: Record<string, string | Buffer> = {}): { dir: string; env: RexEnv } {
   const dir = mkdtempSync(join(tmpdir(), "sst client $HOME."))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
-  writeFileSync(join(dir, "rex"), FAKE_REX, { mode: 0o755 })
+  writeProgram(join(dir, "rex"), FAKE_REX)
   for (const [name, content] of Object.entries(files)) writeFileSync(join(dir, name), content)
   return { dir, env: { server: SERVER, client: "client:fixture", bin: join(dir, "rex") } }
 }

@@ -69,7 +69,7 @@ function fixture(t: Cleanup) {
       sessions: sessions.map((session_id) => ({ session_id, label: `${name} · review` })),
     }))
     writeFileSync(git.path("calls"), "")
-    git.command("rex", `#!/bin/sh\nshift 5\necho "$*" >>"$TMPDIR/calls"\ncat "$TMPDIR/list.json"\n`)
+    git.command("rex", `shift 5\necho "$*" >>"$TMPDIR/calls"\ncat "$TMPDIR/list.json"\n`)
     const associations = Object.fromEntries(Object.entries({ ...running, ...ended }).map(([id, root]): [string, Association] =>
       [id, { root, preset_id: "dev", origin: { kind: "project", project_id: "other" } }]))
     const state = JSON.stringify({ version: 1, entries: [], sessions: associations })

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Every stand-in program that a test writes is a link to this file, and has its own script beside the link: see writeProgram
+# in test/support/stand-in.ts. $0 is the link, and the rest is as if the script had been run itself.
+. "$0.body"

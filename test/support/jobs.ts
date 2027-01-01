@@ -1,7 +1,8 @@
 // Detached jobs whose directory isn't left as it should be, for tests of the flows that wait for them.
 import assert from "node:assert/strict"
-import { readdirSync, rmSync, writeFileSync } from "node:fs"
+import { readdirSync, rmSync } from "node:fs"
 import { join } from "node:path"
+import { writeProgram } from "./stand-in.ts"
 
 /**
  * A shell job (its payload file is $2) whose directory is replaced by one with this answer in it, and only then removed.
@@ -16,11 +17,9 @@ n=0; while [ -e '${running}' ] && [ $((n += 1)) -le 3000 ]; do /bin/sleep 0.02; 
 
 /** Write a rex to `file` that leaves a file in the directory of each job there is, so that none can be cleaned up, and runs `rex`. */
 export function writeUntidyRex(file: string, jobs: string, rex: string): string {
-  writeFileSync(file, `#!/bin/sh
-for job in '${jobs}'/job-*; do [ ! -d "$job" ] || : >"$job/theirs"; done
+  return writeProgram(file, `for job in '${jobs}'/job-*; do [ ! -d "$job" ] || : >"$job/theirs"; done
 exec '${rex}' "$@"
-`, { mode: 0o755 })
-  return file
+`)
 }
 
 /** These lines are the warnings about the job directories that are there now, which have only that file. Removes them. */

@@ -7,6 +7,7 @@ import fs from "node:fs"
 import { test } from "node:test"
 import type { Definitions, Origin } from "../../src/types.ts"
 import { CLIENT, HOST_SESSION, RETURN_BLOCK, createFixture, until } from "../support/fixture.ts"
+import { writeProgram } from "../support/stand-in.ts"
 import type { App } from "../support/terminal.ts"
 
 const LIST = ["api", "call", "session.list"]
@@ -23,7 +24,7 @@ function launcher(t: Parameters<typeof createFixture>[0]) {
     presets: { dev: { base_dir: base(), tabs: [{ layout: {} }] }, plain: { tabs: [{ layout: {} }] } },
   }
   const zoxide = (script: string) =>
-    fx.writeTool("zoxide", `#!/bin/sh\necho "$*" >>'${fx.path("zoxide-calls")}'\n${script}\n`)
+    writeProgram(fx.path("bin/zoxide"), `echo "$*" >>'${fx.path("zoxide-calls")}'\n${script}\n`)
   return {
     fx, home, base, definitions,
     stateFile: fx.path("state/rex/sesessionist/mru.json"),

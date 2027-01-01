@@ -1,0 +1,6 @@
+#!/usr/bin/perl
+# The rex of the Startup command's tests, which link to this file as `rex`: the stand-in, told whether it was started
+# with SIGINT ignored. See FIXTURE_IGNORES_INT there.
+$ENV{FIXTURE_IGNORES_INT} = 1 if ($SIG{INT} // "") eq "IGNORE";
+(my $rex = readlink $0) =~ s{[^/]+$}{bin/rex};
+exec $rex, @ARGV;

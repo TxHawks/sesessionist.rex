@@ -1,5 +1,6 @@
 // Covers B7 (name rules), B19 (default name) and the case folding B6 and B16
-// share. The worktree suffix and the comparison of names: launch-flow.test.ts.
+// share. The worktree suffix and the comparison of names: launch-flow-checkouts.test.ts and
+// launch-flow.test.ts.
 
 import assert from "node:assert/strict"
 import { test } from "node:test"

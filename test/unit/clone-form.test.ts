@@ -18,12 +18,13 @@ const PRESETS: Record<string, Preset> = {
   docs: { tabs: [{ layout: {} }] },
 }
 const SIZE = { columns: 130, rows: 40 }
+const HOME = "/Users/sst-nobody" // doesn't exist; below macOS's /home, an automounter takes 17 ms to say so
 
 function open({ presets = PRESETS, presetId, labels = [] as string[], size = SIZE }:
   { presets?: Record<string, Preset>; presetId?: string; labels?: string[]; size?: typeof SIZE } = {}) {
   const results: (CloneRequest | undefined)[] = []
   const api = {
-    context: { home: "/home/me", env: process.env, definitions: { version: 1, projects: {}, presets } },
+    context: { home: HOME, env: process.env, definitions: { version: 1, projects: {}, presets } },
     snapshot: { running: [], associations: {}, labels }, redraw: () => app.frame.redraw(),
   } as unknown as AppApi
   const form = createCloneForm(api, presetId)
@@ -68,7 +69,7 @@ test("a repository is all it needs: the layout is chosen already, and the name i
     Worktree: "a branch, once it's cloned",
   })
   ui.app.press("enter")
-  const address = { identity: "acme/widget", ssh: "git@github.com:acme/widget.git", destination: "/home/me/code/widget" }
+  const address = { identity: "acme/widget", ssh: "git@github.com:acme/widget.git", destination: `${HOME}/code/widget` }
   assert.deepEqual(ui.results, [{ address, presetId: "code", baseName: "widget" }])
 })
 

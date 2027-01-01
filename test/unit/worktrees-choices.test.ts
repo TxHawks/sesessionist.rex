@@ -15,10 +15,12 @@ import type { Cleanup } from "../support/git-fixture.ts"
 const ODD = "odd\t\x01\x1b[31m\x7f\u009b\n"   // tab, SOH, an escape sequence, DEL, a C1 CSI, a trailing newline
 const SHOWN_ODD = "odd   [31m   "
 
+const container = ScratchGit.template((scratch) => ({ bare: scratch.bareContainer("atlas"), source: scratch.path("atlas") }))
+
 function atlas(t: Cleanup) {
-  const scratch = ScratchGit.create(t)
-  scratch.install(t)
-  return { scratch, bare: scratch.bareContainer("atlas"), source: scratch.path("atlas") }
+  const at = container(t)
+  at.scratch.install(t)
+  return at
 }
 
 /** The chooser for source, with running sessions {session ID: recorded session root}. */

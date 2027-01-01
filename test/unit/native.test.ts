@@ -8,6 +8,7 @@ import path from "node:path"
 import { test } from "node:test"
 import type { TestContext } from "node:test"
 import { fileURLToPath } from "node:url"
+import { writeProgram } from "../support/stand-in.ts"
 
 const REPOSITORY = fileURLToPath(new URL("../..", import.meta.url))
 const NATIVE = "#!/bin/sh\necho native \"$@\"\n"
@@ -50,7 +51,7 @@ test("the build of the installed commit is downloaded, and used from then on", {
   program("tools/sesessionist", NATIVE)
   fs.utimesSync(at("tools/sesessionist"), OLDER, OLDER) // it's older than the checkout only if the archive's time stays
   execFileSync("tar", ["-czf", at("release.tar.gz"), "-C", at("tools"), "sesessionist"])
-  program("tools/curl", `#!/bin/sh\nfor last; do :; done\necho "$last" >'${at("asked")}'\nwhile [ "$1" != -o ]; do shift; done\ncp '${at("release.tar.gz")}' "$2"\n`)
+  writeProgram(at("tools/curl"), `for last; do :; done\necho "$last" >'${at("asked")}'\nwhile [ "$1" != -o ]; do shift; done\ncp '${at("release.tar.gz")}' "$2"\n`)
   const { status, stdout } = fetch()
   assert.deepEqual([status, stdout], [0, `Installed the native build of ${commit}.\n`])
   assert.equal(fs.readFileSync(at("asked"), "utf8").trim(),
@@ -71,7 +72,7 @@ test("without a build that runs, the bundle stays in use and Amber isn't told of
     [`while [ "$1" != -o ]; do shift; done; echo damaged >"$2"`, /The downloaded native build is damaged/],
     [archive("#!/bin/sh\nexit 1\n"), /The native build doesn't run here/],
   ] as const) {
-    program("tools/curl", `#!/bin/sh\n${curl}\n`)
+    writeProgram(at("tools/curl"), `${curl}\n`)
     const { status, stderr } = fetch()
     assert.equal(status, 0)
     assert.match(stderr, message)

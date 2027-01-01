@@ -18,6 +18,7 @@ import type { SwitchResult } from "../../src/switch/job.ts"
 import type { Origin } from "../../src/types.ts"
 import { runFeature } from "../support/app.ts"
 import { assertLeft, usurped, writeUntidyRex } from "../support/jobs.ts"
+import { writeProgram } from "../support/stand-in.ts"
 import { frontOf } from "../support/sheet.ts"
 import { movedDuringSave } from "../support/state.ts"
 
@@ -37,12 +38,11 @@ function scratch(t: { after(fn: () => void): void }) {
   const list = (...ids: string[]) =>
     writeFileSync(at("list.json"), JSON.stringify({ sessions: ids.map((session_id) => ({ session_id, label: "twin" })) }))
   list(HOST, TARGET, "session:2")
-  writeFileSync(at("rex"), `#!/bin/sh
-shift 5
+  writeProgram(at("rex"), `shift 5
 echo "$*" >>'${at("calls")}'
 [ "$1" != api ] || cat '${at("list.json")}'
 [ "$1" != do ] || [ ! -e '${at("refusal")}' ] || { cat '${at("refusal")}' >&2; exit 1; }
-`, { mode: 0o755 })
+`)
   mkdirSync(at("state"))
   const context: AppContext = {
     env: process.env, home: root, rex: { server: "unix:///x", client: "client:1", bin: at("rex") },

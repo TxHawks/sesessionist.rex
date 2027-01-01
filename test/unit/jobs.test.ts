@@ -3,7 +3,7 @@
 // job's files are where nobody else can reach them, and only its own are read,
 // written or removed, whatever takes the name of its directory. What can't be
 // removed is said (review-round3, Core #3): by the flows, in switch-flow.test.ts
-// and launch-flow.test.ts.
+// and launch-flow-answers.test.ts.
 import assert from "node:assert/strict"
 import childProcess, { spawn, spawnSync } from "node:child_process"
 import { once } from "node:events"

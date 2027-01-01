@@ -7,6 +7,7 @@ import { test } from "node:test"
 import { runSwitchJob } from "../../src/switch/job.ts"
 import type { SwitchPayload } from "../../src/switch/job.ts"
 import type { Origin, StateDoc } from "../../src/types.ts"
+import { writeProgram } from "../support/stand-in.ts"
 
 const TARGET = "session:☀ $(touch pwned) target"
 const project = (project_id: string): Origin => ({ kind: "project", project_id })
@@ -19,7 +20,7 @@ function scratch(t: { after(fn: () => void): void }, reply = "echo '{\"ignored\"
   const root = mkdtempSync("/tmp/sst-switch-")
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const at = (...parts: string[]) => join(root, ...parts)
-  writeFileSync(at("rex"), `#!/bin/sh\nprintf '%s\\n' "$@" >>'${at("calls")}'\n${reply}\n`, { mode: 0o755 })
+  writeProgram(at("rex"), `printf '%s\\n' "$@" >>'${at("calls")}'\n${reply}\n`)
   const state = { path: at("state/mru.json") }
   mkdirSync(at("state"))
   const payload: SwitchPayload = { rex: { server: "unix:///x", client: "client:1", bin: at("rex") }, sessionId: TARGET, origin: TOPIC, state }

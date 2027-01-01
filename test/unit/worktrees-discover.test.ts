@@ -18,18 +18,25 @@ import type { Destination } from "../../src/worktrees/discover.ts"
 import { ScratchGit } from "../support/git-fixture.ts"
 import type { Cleanup } from "../support/git-fixture.ts"
 
+const container = ScratchGit.template((scratch) => ({ bare: scratch.bareContainer("atlas"), source: scratch.path("atlas") }))
+
 /** An installed scratch tree with bare container "atlas". */
 function atlas(t: Cleanup) {
-  const scratch = ScratchGit.create(t)
-  scratch.install(t)
-  const bare = scratch.bareContainer("atlas")
-  return { scratch, bare, source: scratch.path("atlas") }
+  const at = container(t)
+  at.scratch.install(t)
+  return at
 }
+
+const containerWithFirst = ScratchGit.template((scratch) => {
+  const bare = scratch.bareContainer("atlas")
+  return { bare, source: scratch.path("atlas"), first: scratch.addCheckout(bare, "first", "first") }
+})
 
 /** The same with checkout "first" on an unborn branch of that name. */
 function withFirst(t: Cleanup) {
-  const base = atlas(t)
-  return { ...base, first: base.scratch.addCheckout(base.bare, "first", "first") }
+  const at = containerWithFirst(t)
+  at.scratch.install(t)
+  return at
 }
 
 function mkdir(...parts: string[]): string {

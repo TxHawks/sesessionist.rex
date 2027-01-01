@@ -7,6 +7,7 @@ import path from "node:path"
 import { test } from "node:test"
 import type { Origin } from "../../src/types.ts"
 import { CLIENT, HOST_SESSION, RETURN_BLOCK, SESSIONS, createFixture, until } from "../support/fixture.ts"
+import { writeProgram } from "../support/stand-in.ts"
 
 const CREATED = "session:created-1"
 const atlas: Origin = { kind: "project", project_id: "atlas" }
@@ -97,8 +98,7 @@ test("a name on origin becomes a tracking branch; a refused launch keeps its che
 test("closing the pane during a creation stops Git and leaves no empty directory", async (t) => {
   const { fx, git, container, branches } = launcher(t)
   const adding = fx.path("adding")
-  fx.writeTool("git", `#!/bin/sh
-case " $* " in *' worktree add '*) echo $$ >'${adding}'; exec /bin/sleep 60 ;; esac
+  writeProgram(fx.path("bin/git"), `case " $* " in *' worktree add '*) echo $$ >'${adding}'; exec /bin/sleep 60 ;; esac
 exec '${path.join(git("--exec-path"), "git")}' "$@"
 `)
   const app = await branches()

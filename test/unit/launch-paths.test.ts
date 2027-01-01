@@ -15,6 +15,7 @@ import {
   createDirectory, displayPath, expandHome, parseZoxide, pinCreatedDirectory, projectRoot, queryZoxide, resolveSource,
   unchangedDirectory, type NewDirectory,
 } from "../../src/launch/paths.ts"
+import { writeProgram } from "../support/stand-in.ts"
 import type { Preset, Project } from "../../src/types.ts"
 
 function scratch(t: TestContext): { home: string; base: string } {
@@ -272,7 +273,7 @@ test("a created directory that isn't at its path any more, or can't be opened, c
 function standIn(t: TestContext, script?: string): NodeJS.ProcessEnv {
   const { home } = scratch(t)
   if (script !== undefined) {
-    writeFileSync(join(home, "zoxide"), `#!/bin/sh\n[ "$*" = "query --list" ] || exit 9\n${script}\n`, { mode: 0o755 })
+    writeProgram(join(home, "zoxide"), `[ "$*" = "query --list" ] || exit 9\n${script}\n`)
   }
   return { PATH: home } // never the host's zoxide or its database
 }
@@ -290,8 +291,8 @@ for (const [script, message] of [
 }
 
 test("a zoxide file that can't be executed counts as missing", async (t) => {
-  const env = standIn(t, "echo /a")
-  chmodSync(join(env.PATH!, "zoxide"), 0o644)
+  const env = standIn(t)
+  writeFileSync(join(env.PATH!, "zoxide"), "#!/bin/sh\n[ \"$*\" = \"query --list\" ] || exit 9\necho /a\n", { mode: 0o644 })
   assert.deepEqual(parseZoxide(await queryZoxide({ env })), { ok: false, message: "zoxide not found on PATH." })
 })
 

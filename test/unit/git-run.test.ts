@@ -27,16 +27,15 @@ function timeLimit(t: TestContext): () => void {
 }
 
 /** A scratch tree with a one-commit local repository that ADDRESS reaches only through a logged transport. */
-function hosted(t: { after(fn: () => void): void }) {
-  const scratch = ScratchGit.create(t)
+const hosted = ScratchGit.template((scratch) => {
   const seed = scratch.init("seed")
   const commit = scratch.commit(seed, "seed", { "readme": "hello\n" })
   const origin = scratch.init("upstream.git", { bare: true })
   scratch.git("-C", seed, "push", "-q", origin, "main")
   scratch.git("-C", origin, "config", "uploadpack.allowFilter", "true")
   scratch.git("-C", origin, "config", "uploadpack.allowAnySHA1InWant", "true")
-  return { scratch, commit, origin: scratch.hostedOrigin(origin, ADDRESS) }
-}
+  return { commit, origin: scratch.hostedOrigin(origin, ADDRESS) }
+})
 
 test("the environment drops every variable Git calls repository-local except the config overrides", (t) => {
   const scratch = ScratchGit.create(t)

@@ -20,6 +20,7 @@ import { createMessage } from "../../src/ui/message.ts"
 import { scratch as scratchHome } from "../support/folders.ts"
 import { ScratchGit } from "../support/git-fixture.ts"
 import { folderOf } from "../support/screen.ts"
+import { writeProgram } from "../support/stand-in.ts"
 import { sheetOf } from "../support/sheet.ts"
 
 interface Cleanup { after(fn: () => void): void }
@@ -42,13 +43,12 @@ function scratch(t: Cleanup) {
     writeFileSync(at("list.json"), JSON.stringify({ sessions: sessions.map(([session_id, label]) => ({ session_id, label })) }))
   setSessions([HOST, "alpha"], ["session:1", "beta"], ["session:2", "gamma"])
   // Fails while a file named "fail" exists; waits while one named "hold" does, for a minute or two at most.
-  writeFileSync(at("rex"), `#!/bin/sh
-shift 5
+  writeProgram(at("rex"), `shift 5
 echo "$*" >>'${at("calls")}'
 n=0; while [ -e '${at("hold")}' ] && [ $((n += 1)) -le 5000 ]; do sleep 0.01; done
 [ -e '${at("fail")}' ] && { cat '${at("fail")}' >&2; exit 3; }
 [ "$1" = focus ] || cat '${at("list.json")}'
-`, { mode: 0o755 })
+`)
 
   const definitions: Definitions = {
     version: 1,

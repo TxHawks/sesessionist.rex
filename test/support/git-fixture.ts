@@ -13,6 +13,11 @@
 //   const next = scratch.addCheckout(bare, "next", "next", { start: commit })
 //   const hosted = scratch.hostedOrigin(bare, "git@github.com:acme/widget.git")   // logs; can fail or hang
 //
+// A file whose tests begin with the same repositories builds them once, and gives each test a copy, which starts no Git:
+//
+//   const withSeed = ScratchGit.template((scratch) => ({ seed: scratch.init("seed"), clock: 0 }))   // at the top level
+//   const { scratch, seed } = withSeed(t)   // like create(t); seed is the copy's
+//
 // Paths given to its methods are relative to the scratch root, or absolute ones in it, and are returned absolute. A path
 // that leaves the root, by "..", an absolute part or a symlink, throws before it is used. So does one whose symlinks lead
 // to a place that can't be told for certain. The arguments of git() and run() are passed on as they are.
@@ -20,11 +25,14 @@ import assert from "node:assert/strict"
 import { execFileSync, spawnSync } from "node:child_process"
 import type { SpawnSyncReturns } from "node:child_process"
 import {
-  accessSync, appendFileSync, chmodSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync,
+  accessSync, appendFileSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync,
   readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync,
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { delimiter, dirname, join, resolve } from "node:path"
+import { after } from "node:test"
+import { writeProgram } from "./stand-in.ts"
+import { copyTree } from "./tree-copy.ts"
 
 /** The part of node:test's TestContext (and of a `describe` block's hooks) that fixtures need. */
 export interface Cleanup { after(fn: () => void): void }
@@ -61,8 +69,7 @@ export function resolveGit(): string {
 // Logs its argument, then follows $TMPDIR/transport-mode: "serve" (or absent) serves the repository, "fail"
 // refuses, "hold" waits. Empty waits too: the file is being rewritten. Each held poll touches transport-held. A
 // contact that a killed test left held gives up after 1800 polls, at least 90 seconds.
-const HOSTED_TRANSPORT = `#!/bin/sh
-printf '%s\\n' "$1" >>"$TMPDIR/transport.log"
+const HOSTED_TRANSPORT = `printf '%s\\n' "$1" >>"$TMPDIR/transport.log"
 held=0
 while [ $((held += 1)) -le 1800 ]; do
 	mode=serve
@@ -133,6 +140,38 @@ export class ScratchGit {
     return scratch
   }
 
+  /**
+   * Build a tree once, at the first use, and give each test a copy of it. Call it at the top level of the test file.
+   * What `build` returns is given to each test with the paths of its own copy, so it can only be data and HostedOrigins:
+   * a function would still know the template. A test about how such a tree comes to be builds its own.
+   */
+  static template<T extends object>(build: (scratch: ScratchGit) => T): (t: Cleanup) => T & { scratch: ScratchGit } {
+    let template: { scratch: ScratchGit; made: T } | undefined
+    const trees: string[] = []
+    after(() => { for (const root of trees) rmSync(root, { recursive: true, force: true, maxRetries: 5 }) })
+    return (t) => {
+      if (!template) {
+        trees.push(mkdtempSync(join(tmpdir(), "sst-git-")))
+        const scratch = new ScratchGit(trees.at(-1)!)
+        template = { scratch, made: build(scratch) }
+      }
+      const scratch = ScratchGit.create(t)
+      rmSync(scratch.root, { recursive: true })
+      const moved = copyTree(template.scratch.root, scratch.root)
+      const own = (value: unknown): unknown => {
+        if (typeof value === "string") return moved(value)
+        if (value instanceof HostedOrigin) return new HostedOrigin(scratch, value.addresses)
+        if (Array.isArray(value)) return value.map(own)
+        assert.ok(typeof value !== "function", "a template's function would work on the template")
+        if (typeof value !== "object" || value === null) return value
+        assert.equal(Object.getPrototypeOf(value), Object.prototype, "a template returns plain data")
+        return Object.fromEntries(Object.entries(value).map(([name, part]) => [name, own(part)]))
+      }
+      scratch.env = own(template.scratch.env) as NodeJS.ProcessEnv
+      return { ...own(template.made) as T, scratch }
+    }
+  }
+
   /** Run undo (stop a process, restore a mode) before the tree is removed, even when the test fails. */
   beforeRemoval(undo: () => void): void {
     this.#removal.push(undo)
@@ -180,9 +219,12 @@ export class ScratchGit {
     return done
   }
 
-  /** The real Git, never an intercepted one; returns its stdout. */
+  /**
+   * The real Git, never an intercepted one; returns its stdout. It doesn't look for maintenance to do after a commit or a
+   * fetch, which takes two more processes. The Git of the code under test does, as nothing is configured.
+   */
   git(...args: string[]): string {
-    return this.run([resolveGit(), ...args]).stdout
+    return this.run([resolveGit(), "-c", "maintenance.auto=false", ...args]).stdout
   }
 
   /** Write files ({relative path: text}) under directory. */
@@ -268,19 +310,16 @@ export class ScratchGit {
     return hosted
   }
 
-  /** Install script (with its #! line) as command name, first on PATH. */
+  /** Install script (sh) as command name, first on PATH. It's a stand-in: see writeProgram. */
   command(name: string, script: string): string {
     const path = join(this.bin, name)
     assert.equal(dirname(path), this.bin, `not a command name: ${name}`)
-    rmSync(path, { force: true })   // never write through a link to a real binary
-    writeFileSync(path, script)
-    chmodSync(path, 0o755)
-    return path
+    return writeProgram(path, script)
   }
 
   /** Run script (sh) for every git the code under test starts; it runs the real Git as "$real_git". */
   interceptGit(script: string): void {
-    this.command("git", `#!/bin/sh\nreal_git='${resolveGit().replaceAll("'", "'\\''")}'\n${script}\n`)
+    this.command("git", `real_git='${resolveGit().replaceAll("'", "'\\''")}'\n${script}\n`)
   }
 
   /** Record every git the code under test starts, one line of arguments each; returns a reader of the lines. */

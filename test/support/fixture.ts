@@ -22,6 +22,7 @@ import path from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import { fileURLToPath } from "node:url"
 import type { RunResult } from "../../src/types.ts"
+import { writeProgram } from "./stand-in.ts"
 import { HANG_TIMEOUT_MS, spawnApp } from "./terminal.ts"
 import type { App, AppOptions } from "./terminal.ts"
 
@@ -105,7 +106,7 @@ export interface Fixture {
   clearFlag(name: string): void
   /** Hold the replies to op: "list", "create", "focus" or "switch". */
   hold(op: string): Hold
-  /** Put a tool on PATH: a link to an existing one, or a script starting with "#!". */
+  /** Put a tool on PATH: a link to an existing one, or a script starting with "#!". For sh, writeProgram starts faster. */
   linkTool(name: string, target: string): void
   writeTool(name: string, script: string): void
   /** Put the real git on PATH, and return a function that runs it on scratch repositories, from the scratch root. */
@@ -184,7 +185,7 @@ export function createFixture(
     assertNoUnsafeCalls() {
       const refused = fixture.calls().filter((call) => call.code === 2)
       assert.deepEqual(refused.map((call) => call.argv), [], "made calls the stand-in rex does not allow")
-      const evaluated = fs.readdirSync(root, { recursive: true, encoding: "utf8" })
+      const evaluated = listTree(root)
         .filter((name) => path.basename(name).startsWith("pwned"))
       assert.deepEqual(evaluated, [], "evaluated a session label as shell")
     },
@@ -210,7 +211,7 @@ export function createFixture(
     },
     linkTool(name, target) {
       // Git looks for its helpers, such as git-upload-pack, near the path it was started with, so a link won't do.
-      if (name === "git") fixture.writeTool(name, `#!/bin/sh\nexec '${target}' "$@"\n`)
+      if (name === "git") writeProgram(inRoot("bin", name), `exec '${target}' "$@"\n`)
       else fs.symlinkSync(target, inRoot("bin", name))
     },
     writeTool(name, script) {
@@ -289,6 +290,19 @@ syncBuiltinESMExports() // for "import { renameSync }" too
   for (const tool of ["dirname", "readlink"]) fixture.linkTool(tool, `/usr/bin/${tool}`)
   fixture.setSessions(SESSIONS)
   return fixture
+}
+
+/** Every path below root. A detached job may remove its directory while it's listed; then the list is made again. */
+function listTree(root: string): string[] {
+  const deadline = Date.now() + HANG_TIMEOUT_MS
+  for (;;) {
+    try {
+      return fs.readdirSync(root, { recursive: true, encoding: "utf8" })
+    } catch (error) {
+      const { code, path: gone } = error as NodeJS.ErrnoException
+      if (code !== "ENOENT" || gone === undefined || gone === root || fs.existsSync(gone) || Date.now() > deadline) throw error
+    }
+  }
 }
 
 /** Poll until check returns a true value, and return it. Only for what shows on no screen: files and processes. */

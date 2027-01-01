@@ -5,6 +5,7 @@ import { dirname, join } from "node:path"
 import type { TestContext } from "node:test"
 import { createFinder } from "../../src/folders/finder.ts"
 import type { Finder, FinderOptions, Search } from "../../src/folders/finder.ts"
+import { writeProgram } from "./stand-in.ts"
 
 export interface Scratch {
   home: string
@@ -52,7 +53,7 @@ export function scratch(t: TestContext): Scratch {
     zoxide(answer) {
       if (typeof answer !== "string") writeFileSync(join(bin, "answer"), answer.map((path) => `${path}\n`).join(""))
       const script = typeof answer === "string" ? answer : `/bin/cat '${join(bin, "answer")}'`
-      writeFileSync(join(bin, "zoxide"), `#!/bin/sh\n[ "$*" = "query --list" ] || exit 9\n${script}\n`, { mode: 0o755 })
+      writeProgram(join(bin, "zoxide"), `[ "$*" = "query --list" ] || exit 9\n${script}\n`)
     },
     finder: (definitions) => createFinder(context(definitions)),
   }

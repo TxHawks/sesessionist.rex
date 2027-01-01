@@ -1,0 +1,226 @@
+// Enter on a branch of the list in the launcher: its checkout is used or made, and what's launched or refused.
+// Covers B30 and B39 (what Enter does on each kind of branch), B31 (the directory edit, refusals) and B32 (a prepared
+// checkout launches at once, or asks before a switch).
+import assert from "node:assert/strict"
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { test } from "node:test"
+import { verifySelectedCheckout } from "../../src/git/worktree-create.ts"
+import { isRunning, waitFor as until } from "../support/git-fixture.ts"
+import { CHECKOUT, NEW, railOf } from "../support/screen.ts"
+import { CTRL_C_ONLY, directory, LAYOUT, fixture, legendOf } from "../support/branch-screens.ts"
+
+// ---- The branch list ------------------------------------------------------------
+
+test("a branch without a checkout gets one at its local tip, and launches there without another question", async (t) => {
+  const { source, bare, tip, origin, connect, open, assertCheckout, children } = fixture(t)
+  connect()
+  const { app, screen, list, rows, details, doesOnEnter, launched, assertNothingLaunched } = await open({ from: bare })
+  await list()
+  assert.deepEqual(railOf(app), ["New session", "✓ Folder", "…/atlas/.bare", "✓ Layout", "dev", "✓ Name", "Desk", "● Worktree", "main"])
+  assert.match(screen(), /⚡ Which branch\? A new name makes a new one +2 items$/m)
+  assert.deepEqual(rows(), [`${CHECKOUT} main | AGE`, `${CHECKOUT} fix/picker | AGE`, `${NEW} Enter branch name…`])
+  assert.deepEqual(details(), { Session: "Desk · main", Folder: join(source, "main"), Layout: LAYOUT,
+    Branch: "main  Default branch · Local branch", Commit: "AGE · fixture 1700000060" })
+  assert.match(screen(), /…\S*\/atlas\/main {2}main/, "in the picture's prompt")
+  app.type("fix/picker")
+  assert.deepEqual(details(), { Session: "Desk · fix-picker", Folder: join(source, "fix-picker"), Layout: LAYOUT,
+    Branch: "fix/picker  Local branch", Commit: "AGE · fixture 1700000120" })
+  assert.equal(doesOnEnter(), "Create a worktree of fix/picker with dev")
+  assert.deepEqual(children(), [])
+  app.press("enter")
+  const snapshot = await launched(join(source, "fix-picker"))
+  assert.equal(snapshot.branch, "fix/picker")
+  assert.ok(snapshot.localRepository, "a launch checks the repository again")
+  assertCheckout(join(source, "fix-picker"), "fix/picker", tip)
+  assert.deepEqual(origin.contacts(), [])
+  assertNothingLaunched()
+})
+
+test("from inside a checkout, the new one is entered at the same directory; a branch without it creates nothing", async (t) => {
+  const { source, git, main, working, registry, children, open } = fixture(t)
+  const from = join(working(), "apps/cli")
+  git("branch", "plain", main)
+  const before = registry()
+  const refused = await open({ from })
+  await refused.list()
+  await refused.enter("plain", "↵ esc b back")
+  assert.ok(refused.flat().includes("apps/cli is not a directory in the starting commit for plain. No worktree created."), refused.screen())
+  refused.app.press("escape")
+  await refused.waitFor("Desk  atlas") // the caller's screen, not the branch list
+  assert.deepEqual([refused.answers, children(), registry()], [["back"], [], before])
+  await refused.cancelled()
+  refused.assertNothingLaunched()
+
+  const { app, list, details, launched } = await open({ from })
+  await list()
+  app.type("fix/picker")
+  assert.equal(details().Folder, join(source, "fix-picker/apps/cli"))
+  app.press("enter")
+  await launched(join(source, "fix-picker/apps/cli"))
+})
+
+test("a branch's existing checkout is reused as it is, wherever it is, and stays bound to what was displayed", async (t) => {
+  const { scratch, git, source, bare, tip, children, registry, open } = fixture(t)
+  const outside = scratch.path("custom name")
+  git("worktree", "add", "-q", outside, "fix/picker")
+  writeFileSync(join(outside, "apps/cli/main"), "unfinished work")
+  const before = registry()
+  const { app, list, details, doesOnEnter, launched } = await open()
+  await list()
+  app.type("fix/picker")
+  assert.equal(doesOnEnter(), "Open the worktree of fix/picker with dev")
+  const { Session, Folder, Branch } = details()
+  assert.deepEqual([Session, Folder, Branch], ["Desk · custom name", outside, "fix/picker  Local branch · has a worktree"])
+  app.press("enter")
+  const snapshot = await launched(outside)
+  assert.deepEqual([children(), registry()], [[], before])
+  assert.equal(readFileSync(join(outside, "apps/cli/main"), "utf8"), "unfinished work")
+
+  scratch.worktree(bare, "move", outside, scratch.path("original"))
+  scratch.git("-C", scratch.path("original"), "switch", "-q", "--detach", tip)
+  git("worktree", "add", "-q", outside, "fix/picker")
+  await assert.rejects(verifySelectedCheckout(source, snapshot), { name: "Refusal", message: `Selected directory was replaced: ${outside}` })
+})
+
+test("a running session in the same directory of the branch's checkout is switched to, after checking it again", async (t) => {
+  const { scratch, git, working, open } = fixture(t)
+  const from = join(working(), "apps/cli")
+  const outside = scratch.path("review")
+  git("worktree", "add", "-q", outside, "fix/picker")
+  const { app, list, highlighted, details, doesOnEnter, switched } = await open({
+    from, running: { "session:root": outside, "session:cli": join(outside, "apps/cli") },
+  })
+  await list()
+  app.type("fix/picker")
+  assert.equal(highlighted(), "● fix/picker | AGE")
+  assert.deepEqual([details().Session, details().Folder], ["named cli  ● running  session:cli", join(outside, "apps/cli")])
+  assert.equal(doesOnEnter(), "Switch to named cli")
+  app.press("enter")
+  const verify = await switched("session:cli")
+  await verify(new AbortController().signal)
+  await assert.rejects(verify(AbortSignal.abort(new Error("dismissed"))), /dismissed/)
+  scratch.git("-C", outside, "switch", "-q", "-c", "other")
+  await assert.rejects(verify(new AbortController().signal), { name: "Refusal", message: /no longer on the selected branch fix\/picker/ })
+})
+
+test("a branch that can't be used explains itself, and the list comes back with it highlighted", async (t) => {
+  const { scratch, git, main, open, children } = fixture(t)
+  const outside = scratch.path("outside")
+  git("worktree", "add", "-q", outside, "fix/picker")
+  renameSync(outside, scratch.path("moved"))
+  git("branch", "second", main)
+  const shared = scratch.path("shared")
+  git("worktree", "add", "-q", shared, "second")
+  const { app, flat, waitFor, list, rows, highlighted, details, doesOnEnter, cancelled } =
+    await open({ running: { "session:1": shared, "session:2": shared } })
+  await list()
+  app.type("fix/picker")
+  assert.equal(highlighted(), `${CHECKOUT} fix/picker | AGE ✕`)
+  assert.match(details().why!, /^Unavailable: Local branch · Stale: /)
+  assert.equal(doesOnEnter(), "Explain fix/picker")
+  app.press("enter")
+  await waitFor("↵ esc b back")
+  assert.match(flat(), new RegExp(`Unavailable: ${outside} Local branch · Stale: `))
+  git("branch", "newer", main) // meanwhile
+  app.press("escape")
+  await list()
+  assert.equal(highlighted(), `${CHECKOUT} fix/picker | AGE ✕`)
+  assert.ok(rows().some((row) => row.startsWith(`${CHECKOUT} newer `)), "the branches are listed again")
+  app.type("second")
+  app.press("enter")
+  await waitFor("Multiple running sessions match this worktree. Choose a running session on the home screen.")
+  assert.deepEqual(children(), [])
+  await cancelled()
+})
+
+// ---- Creation -------------------------------------------------------------------
+
+test("a directory name that's taken is corrected before anything is created, or given up", async (t) => {
+  const { source, tip, git, children, registry, open, assertCheckout } = fixture(t)
+  mkdirSync(join(source, "fix-picker"))
+  const before = registry()
+  const { app, screen, waitFor, list, highlighted, details, doesOnEnter, enter, launched } = await open()
+  await list()
+  app.type("fix/picker")
+  assert.equal(details().Branch, `fix/picker  Local branch · Path already exists: ${join(source, "fix-picker")}; edit the directory name`)
+  app.press("enter")
+  await waitFor(directory("fix-picker"))
+  assert.match(screen(), new RegExp(` Path already exists: ${join(source, "fix-picker")}$`, "m"))
+  app.press("escape")
+  await list()
+  assert.equal(highlighted(), `${CHECKOUT} fix/picker | AGE`)
+  app.press("enter")
+  await waitFor(directory("fix-picker"))
+  await enter("../review", "Enter one unused child directory name (not a path).")
+  await waitFor(directory("../review")) // kept, to be corrected
+  assert.deepEqual([children(), registry()], [["fix-picker"], before])
+  app.press("ctrl+u")
+  app.type("review")
+  assert.deepEqual(details(), { Session: "Desk · review", Folder: join(source, "review"), Layout: LAYOUT, Branch: "fix/picker" })
+  assert.match(doesOnEnter()!, /^Create a worktree of fix\/picker in .*atlas\/review with dev$/)
+  app.press("enter")
+  await launched(join(source, "review"))
+  assertCheckout(join(source, "review"), "fix/picker", tip)
+  assert.deepEqual(readdirSync(join(source, "fix-picker")), [])
+  assert.equal(git("rev-parse", "fix/picker"), tip)
+})
+
+test("a session that already runs where the checkout was prepared needs a confirmed switch", async (t) => {
+  const { source, main, tip, open, assertCheckout } = fixture(t)
+  const checkout = join(source, "fix-picker")
+  const { screen, app, list, highlighted, details, doesOnEnter, enter, switches, switched, assertNothingLaunched } =
+    await open({ running: { "session:1": checkout, "session:2": join(source, "main") } })
+  await list()
+  await enter("fix/picker", "Switch to named 1")
+  assert.match(screen(), /⚡ Prepared fix\/picker, where a session already runs$/m)
+  assert.deepEqual(details(), { Session: "named 1  ● running  session:1", Folder: checkout, Layout: LAYOUT, Branch: "fix/picker" })
+  assertCheckout(checkout, "fix/picker", tip)
+  app.press("escape")
+  await list()
+  assert.equal(highlighted(), "● fix/picker | AGE", "the prepared checkout stays, and is listed")
+  assert.equal(doesOnEnter(), "Switch to named 1")
+  await enter("main", "⚡ Prepared main")
+  assert.deepEqual(switches, [])
+  app.press("enter")
+  const verify = await switched("session:2")
+  await verify(new AbortController().signal)
+  assertCheckout(join(source, "main"), "main", main)
+  assertNothingLaunched()
+})
+
+test("a failure of Git's ends the launcher, and says what is left", async (t) => {
+  const { source, bare, git, origin, connect, open } = fixture(t)
+  connect()
+  git("config", "remote.origin.promisor", "true")
+  const blob = git("rev-parse", "fix/picker:apps/cli/main")
+  unlinkSync(join(bare, "objects", blob.slice(0, 2), blob.slice(2)))
+  const { app, screen, flat, list, enter, exit, answers, assertNothingLaunched } = await open()
+  await list()
+  await enter("fix/picker", "Couldn't prepare worktree for fix/picker. ")
+  assert.equal(legendOf(screen()), "↵ esc dismiss")
+  assert.ok(flat().includes(`Checkout worktree left at ${join(source, "fix-picker")}`), flat())
+  app.press("escape")
+  assert.equal(await exit, 1)
+  assert.deepEqual([answers, origin.contacts()], [[], []])
+  assertNothingLaunched()
+})
+
+test("Ctrl-C during the creation stops Git and leaves no empty directory", async (t) => {
+  const { scratch, children, registry, open } = fixture(t)
+  const before = registry()
+  scratch.interceptGit(`case " $* " in *' worktree add '*) echo $$ >"$TMPDIR/adding"; exec sleep 60 ;; esac\nexec "$real_git" "$@"`)
+  const { app, screen, list, enter, cancelled, assertNothingLaunched } = await open()
+  await list()
+  await enter("fix/picker", "Preparing worktree for fix/picker…")
+  assert.equal(legendOf(screen()), CTRL_C_ONLY)
+  const adding = await until("Git", () => existsSync(scratch.path("adding")) && Number(readFileSync(scratch.path("adding"), "utf8")))
+  assert.deepEqual(children(), ["fix-picker"])
+  app.press("escape")
+  app.press("enter")
+  assert.match(screen(), /Preparing worktree/, "only Ctrl-C stops it")
+  await cancelled()
+  assert.equal(isRunning(adding), false)
+  assert.deepEqual([children(), registry()], [[], before])
+  assertNothingLaunched()
+})

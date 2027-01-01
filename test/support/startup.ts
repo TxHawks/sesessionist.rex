@@ -8,10 +8,12 @@
 //   …the launcher (or the test, with sendReceipt) reports a switch…
 //   host.endLauncher(0)                          // `rex wait` returns
 //   await starter.waitFor(SHELL_PROMPT)
+import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"
 import type { TestContext } from "node:test"
 import { fileURLToPath } from "node:url"
+import { sendReceipt } from "../../src/startup/receipt.ts"
 import { HOST_SESSION, createFixture, until } from "./fixture.ts"
 import type { Fixture, FixtureSession } from "./fixture.ts"
 import type { App, AppOptions } from "./terminal.ts"
@@ -70,12 +72,8 @@ export function startupFixture(t: TestContext): StartupFixture {
   // The account shell: a login /bin/sh with a prompt to recognise.
   fs.writeFileSync(path.join(fx.env.HOME!, ".profile"), `PS1='${SHELL_PROMPT}'\n`)
   fx.linkTool("bash", "/bin/bash")
-  // See FIXTURE_IGNORES_INT in fixtures/bin/rex.
   fs.mkdirSync(fx.path("tools"))
-  fs.writeFileSync(fx.path("tools/rex"), `#!/usr/bin/perl
-$ENV{FIXTURE_IGNORES_INT} = 1 if ($SIG{INT} // "") eq "IGNORE";
-exec "${REPO}/test/fixtures/bin/rex", @ARGV;
-`, { mode: 0o755 })
+  fs.symlinkSync(path.join(REPO, "test/fixtures/startup-rex"), fx.path("tools/rex"))
   Object.assign(fx.env, {
     SHELL: "/bin/sh",
     REX_BLOCK: STARTER,
@@ -97,4 +95,24 @@ exec "${REPO}/test/fixtures/bin/rex", @ARGV;
     },
     endLauncher: (code = 0) => fx.setFlag("launcher-exit", String(code)),
   }
+}
+
+export const ids = (host: StartupFixture) => host.fx.sessions().map((session) => session.session_id)
+
+/** The user's login shell, in `cwd`, with nothing said before it. */
+export async function assertShell(starter: App, cwd: string, { silent = true } = {}) {
+  const lines = await starter.waitFor(SHELL_PROMPT)
+  if (silent) assert.equal(lines[0], SHELL_PROMPT, "nothing is printed before the shell")
+  starter.write('echo "[$0] [$(pwd -P)]"\r')
+  await starter.waitFor(`[-/bin/sh] [${cwd}]`)
+  starter.write("exit 5\r")
+  assert.equal(await starter.waitExit(), 5)
+}
+
+/** Report a switch to TARGET, as the launcher does, and end its pane. */
+export async function switchAway(host: StartupFixture, { pane, socket }: { pane: string; socket?: string }) {
+  host.fx.setSessions([HOST, TARGET])
+  assert.ok(socket, "the launcher was told where to send its receipt")
+  assert.equal(await sendReceipt(socket, { source: HOST.session_id, sender: pane, target: TARGET.session_id }), true)
+  host.endLauncher()
 }

@@ -17,6 +17,7 @@ import type { LaunchRequest } from "../../src/app/hooks/launch.ts"
 import type { Definitions } from "../../src/types.ts"
 import type { Step } from "../../src/ui/draft.ts"
 import { frontOf } from "../support/sheet.ts"
+import { writeProgram } from "../support/stand-in.ts"
 import { clickRail, detailsOf, folderOf, markedIn, railOf, rowsOf, settle } from "../support/screen.ts"
 
 interface Cleanup { after(fn: () => void): void }
@@ -36,11 +37,10 @@ function scratch(t: Cleanup) {
   const base = (...parts: string[]) => home("sources", ...parts)
   for (const directory of [base(), at("bin"), at("state")]) mkdirSync(directory, { recursive: true })
   writeFileSync(at("calls"), "")
-  writeFileSync(at("rex"), `#!/bin/sh
-shift 5
+  writeProgram(at("rex"), `shift 5
 echo "$*" >>'${at("calls")}'
 [ "$1" = focus ] || echo '{"sessions":[{"session_id":"session:1","label":"beta"}]}'
-`, { mode: 0o755 })
+`)
   const definitions: Definitions = {
     version: 1, projects: {},
     presets: { dev: { base_dir: base(), tabs: TABS }, plain: { tabs: TABS } },
@@ -51,7 +51,7 @@ echo "$*" >>'${at("calls")}'
     hostSession: HOST, returnBlock: "block:work",
   }
   const zoxide = (script: string) =>
-    writeFileSync(at("bin/zoxide"), `#!/bin/sh\n[ "$*" = "query --list" ] || exit 9\n${script}\n`, { mode: 0o755 })
+    writeProgram(at("bin/zoxide"), `[ "$*" = "query --list" ] || exit 9\n${script}\n`)
   return {
     at, home, base, context, zoxide,
     zoxideLists(...directories: string[]) {
