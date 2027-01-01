@@ -2,7 +2,7 @@
 // stand-in rex that answers session.list. The features (src/app/hooks) are replaced by recorders. Also what becomes of keys
 // typed during waits, and what every feature gets from the controller: waits, messages, errors and the exit.
 import assert from "node:assert/strict"
-import fs, { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import fs, { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { test } from "node:test"
 import { setTimeout as sleep } from "node:timers/promises"
@@ -11,7 +11,7 @@ import type { AppApi, AppContext, Screen } from "../../src/app/api.ts"
 import { createController } from "../../src/app/controller.ts"
 import type { Hooks } from "../../src/app/hooks/index.ts"
 import { createFinder } from "../../src/folders/finder.ts"
-import { recordRecent } from "../../src/state/recent.ts"
+import { readUses, recordArrivals } from "../../src/state/uses.ts"
 import type { Definitions, Origin, StateDoc } from "../../src/types.ts"
 import { createCloneForm } from "../../src/ui/clone-form.ts"
 import { createConfirm } from "../../src/ui/confirm.ts"
@@ -156,18 +156,69 @@ test("home lists the other sessions, projects and presets, with the highlighted 
 test("the running sessions are in the order of their last use, which breaks the ties of a filter and counts the launcher's own", async (t) => {
   const { context, at, setSessions } = scratch(t)
   setSessions([HOST, "alpha"], ["session:1", "beta one"], ["session:2", "beta two"], ["session:3", "beta three"])
-  recordRecent(context.state.path, ["session:2", "session:3", HOST])
+  writeFileSync(at("state/uses"), `session:2\nsession:3\n${HOST}\n`)
   const { waitFor, until, screen, press, app } = launch(context)
   const running = () => listed(screen()).filter((row) => row.startsWith("beta"))
   await waitFor("beta one")
   assert.deepEqual(running(), ["beta two", "beta three", "beta one"])
   app.type("bet")
   assert.deepEqual(running(), ["beta two", "beta three", "beta one"])
-  recordRecent(context.state.path, ["session:1"]) // another launcher's switch
+  recordArrivals(context.state.path, 1000, HOST, { sessionId: "session:1" }) // another launcher's switch
   press("ctrl+r")
   await until(() => running()[0] === "beta one", "the other launcher's switch counts")
   assert.deepEqual(running(), ["beta one", "beta two", "beta three"])
-  assert.equal(readFileSync(at("state/recent-sessions"), "utf8"), `session:1\n${HOST}\nsession:2\nsession:3\n`)
+  assert.deepEqual(readUses(context.state.path).order, ["session:1", HOST, "session:2", "session:3"])
+})
+
+test("the first launcher after an upgrade keeps the order of the running sessions, and counts the earlier ones", async (t) => {
+  const { context, at, writeState, setSessions } = scratch(t)
+  setSessions([HOST, "alpha"], ["session:1", "beta"], ["session:2", "gamma"], ["session:3", "delta"])
+  const launched = { origin: project("atlas"), root: at("src") }
+  writeState({ sessions: { "session:ended": { ...launched, preset_id: "dev" }, [HOST]: { ...launched, preset_id: "dev" } } })
+  const history = readFileSync(context.state.path, "utf8")
+  writeFileSync(at("state/recent-sessions"), `session:2\n${HOST}\nsession:1\n`)
+  const { waitFor, screen } = launch(context)
+  await waitFor("beta")
+  assert.deepEqual(listed(screen()).slice(0, 3), ["gamma", "beta", "delta"])
+  const { order, uses } = readUses(context.state.path)
+  assert.deepEqual(order, [HOST, "session:2", "session:1"])
+  assert.deepEqual(uses.map(({ time: _, ...use }) => use), [
+    { sessionId: HOST, launch: launched }, // opening the launcher there
+    { sessionId: HOST, launch: launched }, { sessionId: "session:ended", launch: launched },
+  ])
+  assert.deepEqual(readdirSync(at("state")).sort(), ["mru.json", "uses"])
+  assert.equal(readFileSync(context.state.path, "utf8"), history)
+})
+
+test("opening the launcher is a use only where the user wasn't recorded last", async (t) => {
+  const { context, at } = scratch(t)
+  const open = async (hostSession: string) => {
+    const { waitFor, press, run } = launch({ ...context, hostSession })
+    await waitFor("gamma")
+    press("escape")
+    await run
+  }
+  const start = Math.floor(Date.now() / 1000)
+  await open(HOST)
+  const once = readFileSync(at("state/uses"), "utf8")
+  await open(HOST)
+  assert.equal(readFileSync(at("state/uses"), "utf8"), once)
+  await open("session:1")
+  const { order, uses } = readUses(context.state.path)
+  assert.deepEqual(order, ["session:1", HOST])
+  assert.deepEqual(uses.map(({ sessionId }) => sessionId), ["session:1", HOST])
+  assert.ok(uses.every(({ time }) => time >= start && time <= Date.now() / 1000), JSON.stringify(uses))
+})
+
+test("without a record of uses that can be read, the running sessions are listed by name, and nothing is said", async (t) => {
+  const { context, at, setSessions } = scratch(t)
+  setSessions([HOST, "alpha"], ["session:1", "gamma"], ["session:2", "beta"])
+  mkdirSync(at("state/uses"))
+  const { waitFor, screen, sheet, sent } = launch(context)
+  await waitFor("beta")
+  assert.deepEqual(listed(screen()).slice(0, 2), ["beta", "gamma"])
+  assert.match(screen(), /⚡ Pick a session, any session… +5 items\n/)
+  assert.deepEqual([sheet(), sent], ["", []])
 })
 
 test("a layout's base directory is shown as it's defined, also if that's a link to another place", async (t) => {
@@ -550,6 +601,7 @@ test("Ctrl-D again removes the next entry, however fast, and from the last one g
   await waitFor("beta")
   press("alt+m")
   await waitFor(HISTORY)
+  const uses = readFileSync(at("state/uses"), "utf8")
   press("down", "ctrl+d", "ctrl+d")
   await waitFor("2 items")
   await settle()
@@ -559,6 +611,7 @@ test("Ctrl-D again removes the next entry, however fast, and from the last one g
   await waitFor(/ 1 item$/m)
   assert.deepEqual(readState().entries, [adhoc("gone", at("src"), "twins")])
   assert.equal(picked(screen()), "twins")
+  assert.equal(readFileSync(at("state/uses"), "utf8"), uses)
 })
 
 test("Ctrl-D during a refresh removes the entry that was highlighted, or nothing if that has gone", async (t) => {
@@ -586,11 +639,12 @@ test("Ctrl-D during a refresh removes the entry that was highlighted, or nothing
   }
 })
 
-test("Ctrl-X keeps the history unless Clear is chosen, and associations survive", async (t) => {
-  const { context, readState } = withHistory(t)
+test("Ctrl-X keeps the history unless Clear is chosen, and associations and uses survive", async (t) => {
+  const { context, at, readState } = withHistory(t)
   const before = readState()
   const { waitFor, press, sheet, screen } = launch(context)
   await waitFor("beta")
+  const uses = readFileSync(at("state/uses"), "utf8")
   press("alt+m")
   for (const answer of [["enter"], ["down", "escape"]]) {
     press("ctrl+x")
@@ -607,6 +661,7 @@ test("Ctrl-X keeps the history unless Clear is chosen, and associations survive"
   press("down", "enter")
   await waitFor(NO_HISTORY)
   assert.deepEqual(readState(), { ...before, entries: [] })
+  assert.equal(readFileSync(at("state/uses"), "utf8"), uses)
 })
 
 test("clearing a file that was damaged meanwhile backs it up, says where, and notifies", async (t) => {

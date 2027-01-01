@@ -11,7 +11,8 @@ import { runRex } from "../rex/client.ts"
 import type { RexEnv, RexResult } from "../rex/client.ts"
 import { saveOp } from "../state/document.ts"
 import type { SaveResult } from "../state/document.ts"
-import { recordRecent } from "../state/recent.ts"
+import { recordArrivals } from "../state/uses.ts"
+import type { Arrival } from "../state/uses.ts"
 import type { Origin } from "../types.ts"
 
 /** Create the session. If Rex returns its ID, record the launch before anything else happens to it. */
@@ -30,8 +31,10 @@ export interface HandoffPayload {
   kind: "handoff"
   rex: RexEnv
   args: string[]
-  /** A switch: record these sessions as used once it's accepted, the last used first. */
-  used?: string[]
+  /** The session that a switch leaves. */
+  hostSession: string
+  /** A switch: where it goes, which is recorded once it's accepted. */
+  arrival?: Arrival
   state: { path: string }
 }
 
@@ -44,9 +47,9 @@ export async function runLaunchJob(payload: unknown): Promise<CreateResult | Rex
   return job.kind === "create" ? create(job) : handOff(job)
 }
 
-async function handOff({ rex, args, used, state }: HandoffPayload): Promise<RexResult> {
+async function handOff({ rex, args, hostSession, arrival, state }: HandoffPayload): Promise<RexResult> {
   const reply = await runRex(rex, args)
-  if (used !== undefined && handoffStatus(reply) === "accepted") recordRecent(state.path, used)
+  if (arrival !== undefined && handoffStatus(reply) === "accepted") recordArrivals(state.path, Date.now() / 1000, hostSession, arrival)
   return reply
 }
 

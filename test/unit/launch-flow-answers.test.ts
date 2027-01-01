@@ -5,7 +5,6 @@ import { mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:
 import { dirname } from "node:path"
 import { test } from "node:test"
 import { createReceiptListener } from "../../src/startup/receipt.ts"
-import { readRecent } from "../../src/state/recent.ts"
 import { HOST_SESSION } from "../support/fixture.ts"
 import { assertLeft, usurped, writeUntidyRex } from "../support/jobs.ts"
 import { movedDuringSave } from "../support/state.ts"
@@ -103,14 +102,14 @@ test("a session without a first pane is recorded and reported, not handed off", 
 })
 
 test("a session that ended before the switch is reported with its unsaved history", async (t) => {
-  const { fx, context, work, run, atlas } = scratch(t)
+  const { fx, context, work, run, atlas, uses } = scratch(t)
   mkdirSync(context.state.path)
   fx.setFlag("vanish-before-switch")
   const { ending } = await run(atlas)
   assert.ok(ending.end === "fail" && ending.code === 1, JSON.stringify(ending))
   assert.ok(ending.text.startsWith(`Session created (${CREATED} at ${work}); couldn't switch to it.\n` +
     `That session is no longer running (${CREATED}). Nothing was recreated or substituted.\nSession created; history could not be saved.`), ending.text)
-  assert.deepEqual(readRecent(context.state.path), [], "the switch counts as a use")
+  assert.deepEqual(uses(), [], "the switch counts as a use")
 })
 
 test("whatever a save has to say stops the launcher and isn't called damage; damage only stops it if home hadn't warned", async (t) => {
@@ -132,7 +131,7 @@ test("whatever a save has to say stops the launcher and isn't called damage; dam
     assert.deepEqual(ending, { end: "fail", code: 1, text: `${state} was moved or replaced during the save. ` +
       `This change is in the directory that was there before.\n${accepted}` })
     assert.equal(reports, 0, "it was reported as damage")
-    rmSync(state, { recursive: true }) // made again for the order of the sessions last used
+    rmSync(state, { recursive: true }) // made again for the record of uses
     renameSync(moved, state)
   }
 

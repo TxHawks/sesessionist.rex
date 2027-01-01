@@ -47,7 +47,7 @@ export interface AppContext {
   rex: RexEnv
   /** The opening definitions. A refresh never reloads them. */
   definitions: Definitions
-  /** The launch history's file, for readState and saveOp, in jobs too: `saveOp(state.path, op)`. recordRecent keeps its file beside it. */
+  /** The launch history's file, for readState and saveOp, in jobs too: `saveOp(state.path, op)`. recordArrivals keeps its file beside it. */
   state: { path: string }
   /** For startJob: `startJob("switch", payload, app.context.jobs)`. */
   jobs: { dir: string; argv0: string[] }

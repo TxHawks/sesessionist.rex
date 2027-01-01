@@ -155,17 +155,19 @@ columns and 10 rows.
 
 ### When a session counts as used
 
-A session counts as used when you:
+A session counts as used each time you arrive in it:
 
-- open the launcher in it, even if you then close the launcher
-- switch to it or leave it with the launcher, also by starting a new session
-- switch to it or leave it with the [key for the last session](configuration.md#a-key-for-the-last-session)
+- **With the launcher:** you switch to it, or start it.
+- **With the [key for the last session](configuration.md#a-key-for-the-last-session).**
+- **In another way,** such as Rex's sidebar, but only if you then open the launcher or press that key
+  there. Rex doesn't tell plugins about such switches. If you go from A to B and on to C in the
+  sidebar, and open the launcher in C, B stays where it was in the list.
 
-**Other ways to switch don't count,** such as Rex's sidebar, because Rex doesn't tell plugins about
-them. If you go from A to B and on to C in the sidebar, and open the launcher in C, B stays where it
-was in the list.
+A switch counts once Rex has accepted it, even if you've closed the launcher by then. Leaving a session
+doesn't count, and neither does opening the launcher again where you last arrived.
 
-Sessions that haven't been used in any of these ways are at the end, by name.
+Sessions that haven't been used in any of these ways are at the end, by name. What the launcher records
+about all this is in [Files and limits](files-and-limits.md#record-of-uses).
 
 ### Rows that home hides
 

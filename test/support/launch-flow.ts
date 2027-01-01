@@ -1,13 +1,14 @@
 // The launch flow against the stand-in rex, real directories, Git repositories and state files, with a scripted user instead of
 // screens: for test/unit/launch-flow*. Fixture evidence only: no real Rex is involved.
 import assert from "node:assert/strict"
-import { fstatSync, mkdirSync, readFileSync } from "node:fs"
+import { fstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import type { TestContext } from "node:test"
 import { fileURLToPath } from "node:url"
 import type { AppContext } from "../../src/app/api.ts"
 import { launch } from "../../src/app/hooks/launch.ts"
 import type { LaunchRequest } from "../../src/app/hooks/launch.ts"
 import type { WorktreeChoice, WorktreeRequest } from "../../src/app/hooks/worktree.ts"
+import { readUses } from "../../src/state/uses.ts"
 import type { Back } from "../../src/ui/draft.ts"
 import type { Definitions, StateDoc } from "../../src/types.ts"
 import { runFeature } from "./app.ts"
@@ -53,6 +54,8 @@ export function scratch(t: TestContext) {
     hostSession: HOST_SESSION, returnBlock: "block:work", launcherBlock: "block:fixture-launcher",
   }
 
+  writeFileSync(fx.path("state/uses"), `${HOST_SESSION}\n`) // the launcher was opened there
+
   /** Whether home had warned of a damaged state, and how often a launch reported one. */
   const damage = { warned: false, reports: 0 }
 
@@ -93,6 +96,8 @@ export function scratch(t: TestContext) {
     adhoc: (sourceDir: string, more: object = {}): LaunchRequest =>
       ({ kind: "adhoc", presetId: "dev", sourceDir, baseName: "One off", heading: "Couldn't launch One off.", ...more }),
     readState: () => JSON.parse(readFileSync(context.state.path, "utf8")) as StateDoc,
+    /** The uses recorded so far, the last one first, without their times. */
+    uses: () => readUses(context.state.path).uses.map(({ time: _, ...use }) => use),
     /** The names and working directories of the sessions created so far. */
     created: () => fx.sessions().filter(({ request }) => request).map(({ label, request }) => {
       const [{ layout }] = request!.initial_windows as [{ layout: { block: { options: { cwd: string } } } }]

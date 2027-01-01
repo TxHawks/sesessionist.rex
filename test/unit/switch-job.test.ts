@@ -1,10 +1,11 @@
-// The switch job: one request to a stand-in rex, and what it earns in real files: a place in the history, and in the order of
-// the sessions last used.
+// The switch job: one request to a stand-in rex, and what it earns in real files: a place in the history, and in the record of
+// uses.
 import assert from "node:assert/strict"
 import fs, { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { test } from "node:test"
-import { readRecent } from "../../src/state/recent.ts"
+import { readUses } from "../../src/state/uses.ts"
+import type { Launch } from "../../src/state/uses.ts"
 import { runSwitchJob } from "../../src/switch/job.ts"
 import type { SwitchPayload } from "../../src/switch/job.ts"
 import type { Origin, StateDoc } from "../../src/types.ts"
@@ -15,9 +16,10 @@ const HOST = "session:host"
 const project = (project_id: string): Origin => ({ kind: "project", project_id })
 const ATLAS = project("atlas")
 const TOPIC: Origin = { kind: "adhoc", preset_id: "dev", source_dir: "/src/bare", base_name: "topic" }
-const SESSIONS = { [TARGET]: { root: "/src/topic", preset_id: "dev", origin: TOPIC } }
+const LAUNCH: Launch = { origin: TOPIC, root: "/src/topic" }
+const SESSIONS = { [TARGET]: { ...LAUNCH, preset_id: "dev" } }
 
-/** A stand-in rex that logs its arguments, one per line, and then runs `reply`. */
+/** A stand-in rex that logs its arguments, one per line, and then runs `reply`. The user was last recorded in the host's session. */
 function scratch(t: { after(fn: () => void): void }, reply = "echo '{\"ignored\":true}'") {
   const root = mkdtempSync("/tmp/sst-switch-")
   t.after(() => rmSync(root, { recursive: true, force: true }))
@@ -25,7 +27,9 @@ function scratch(t: { after(fn: () => void): void }, reply = "echo '{\"ignored\"
   writeProgram(at("rex"), `printf '%s\\n' "$@" >>'${at("calls")}'\n${reply}\n`)
   const state = { path: at("state/mru.json") }
   mkdirSync(at("state"))
-  const payload: SwitchPayload = { rex: { server: "unix:///x", client: "client:1", bin: at("rex") }, sessionId: TARGET, hostSession: HOST, origin: TOPIC, state }
+  writeFileSync(at("state/uses"), `${HOST}\n`)
+  const start = Math.floor(Date.now() / 1000)
+  const payload: SwitchPayload = { rex: { server: "unix:///x", client: "client:1", bin: at("rex") }, sessionId: TARGET, hostSession: HOST, launch: LAUNCH, state }
   return {
     payload, state,
     // As a job gets it: through a JSON file.
@@ -33,7 +37,15 @@ function scratch(t: { after(fn: () => void): void }, reply = "echo '{\"ignored\"
     calls: () => readFileSync(at("calls"), "utf8").trimEnd().split("\n"),
     write: (doc: Partial<StateDoc>) =>
       writeFileSync(state.path, JSON.stringify({ version: 1, entries: [], sessions: {}, ...doc })),
-    recent: () => readRecent(state.path),
+    record: at("state/uses"),
+    /** The order of arrivals, and the uses without their times, which are all since this scratch was made. */
+    recorded() {
+      const { order, uses } = readUses(state.path)
+      return { order, uses: uses.map(({ time, ...use }) => {
+        assert.ok(time >= start && time <= Date.now() / 1000, `${time}`)
+        return use
+      }) }
+    },
     read: () => JSON.parse(readFileSync(state.path, "utf8")) as StateDoc,
   }
 }
@@ -41,10 +53,10 @@ function scratch(t: { after(fn: () => void): void }, reply = "echo '{\"ignored\"
 const REQUEST = ["--autostart=false", "--server", "unix:///x", "-C", "client:1", "do", "session.select", `session_id=${TARGET}`]
 
 test("an accepted switch asks once, for the invoking client, and promotes the session's origin", async (t) => {
-  const { run, calls, write, read, recent } = scratch(t)
+  const { run, calls, write, read, recorded } = scratch(t)
   write({ entries: [ATLAS, TOPIC], sessions: SESSIONS })
   assert.deepEqual(await run(), { status: "accepted" })
-  assert.deepEqual(recent(), [TARGET, HOST])
+  assert.deepEqual(recorded(), { order: [TARGET, HOST], uses: [{ sessionId: TARGET, launch: LAUNCH }] })
   assert.deepEqual(calls(), REQUEST)
   assert.deepEqual(read(), { version: 1, entries: [TOPIC, ATLAS], sessions: SESSIONS })
 })
@@ -58,11 +70,33 @@ test("the origin goes into the history of that moment, even if it was evicted or
 })
 
 test("a session of unknown origin is switched to without touching history, but its use counts", async (t) => {
-  const { run, calls, recent, state } = scratch(t)
-  assert.deepEqual(await run({ origin: undefined }), { status: "accepted" })
+  const { run, calls, recorded, state } = scratch(t)
+  assert.deepEqual(await run({ launch: undefined }), { status: "accepted" })
   assert.deepEqual(calls(), REQUEST)
-  assert.deepEqual(readdirSync(dirname(state.path)), ["recent-sessions"])
-  assert.deepEqual(recent(), [TARGET, HOST])
+  assert.deepEqual(readdirSync(dirname(state.path)), ["uses"])
+  assert.deepEqual(recorded(), { order: [TARGET, HOST], uses: [{ sessionId: TARGET }] })
+})
+
+test("leaving a session that the user reached in another way records that arrival first", async (t) => {
+  const { run, write, record, recorded } = scratch(t)
+  const host: Launch = { origin: ATLAS, root: "/src/atlas" }
+  write({ sessions: { ...SESSIONS, [HOST]: { ...host, preset_id: "base" } } })
+  writeFileSync(record, `session:between\n${HOST}\n`)
+  await run()
+  assert.deepEqual(recorded(), {
+    order: [TARGET, HOST, "session:between"],
+    uses: [{ sessionId: TARGET, launch: LAUNCH }, { sessionId: HOST, launch: host }],
+  })
+})
+
+test("a record that can't be read or saved takes nothing from a switch, and nothing is said", async (t) => {
+  const { run, calls, read, record } = scratch(t)
+  rmSync(record)
+  mkdirSync(record)
+  assert.deepEqual(await run(), { status: "accepted" })
+  assert.deepEqual(calls(), REQUEST)
+  assert.deepEqual(read().entries, [TOPIC])
+  assert.deepEqual(readdirSync(record), [])
 })
 
 test("a switch that isn't accepted isn't repeated or recorded, and Rex's reason is kept", async (t) => {
@@ -75,12 +109,12 @@ test("a switch that isn't accepted isn't repeated or recorded, and Rex's reason 
     ["kill -KILL $$", "unconfirmed", "rex signal 9; the switch was not retried."],
   ]
   for (const [reply, status, error] of failures) {
-    const { run, calls, state, write, read, recent } = scratch(t, reply)
+    const { run, calls, state, write, read, recorded } = scratch(t, reply)
     write({ entries: [ATLAS, TOPIC] })
     assert.deepEqual(await run(), { status, error })
     assert.deepEqual(calls(), REQUEST)
     assert.deepEqual(read().entries, [ATLAS, TOPIC], state.path)
-    assert.deepEqual(recent(), [])
+    assert.deepEqual(recorded(), { order: [HOST], uses: [] })
   }
 })
 
@@ -123,5 +157,5 @@ test("a first save by a switch starts a history with the session's origin", asyn
   const { run, state, read } = scratch(t)
   await run()
   assert.deepEqual(read(), { version: 1, entries: [TOPIC], sessions: {} })
-  assert.deepEqual(readdirSync(dirname(state.path)).sort(), ["mru.json", "recent-sessions"])
+  assert.deepEqual(readdirSync(dirname(state.path)).sort(), ["mru.json", "uses"])
 })
