@@ -195,8 +195,15 @@ To try your checkout in Rex, give the plugin's entry a `path`, and keep its `opt
   opts = { key = "cmd+k" } },
 ```
 
-Run `rex config reload` after changing the entry or anything in `lua/`. After a build, it's enough
-to close the launcher and open it again. Amber never updates or builds a `path` plugin.
+Take `build` out of the entry if it's there: Amber refuses an entry that has both, and never updates or
+builds a `path` plugin. Run `rex config reload` after changing the entry or anything in `lua/`. After a
+build, it's enough to close the launcher and open it again.
+
+If your checkout is on another branch than `main`, its launcher shows the branch and the commit with its
+name, such as `filter-frecency 7cad863`, so that you can tell it from the installed one. In a narrow pane
+there may be no room for that. Nothing is shown on `main` or for a detached commit, because those are what
+Amber installs. `bin/sesessionist --version` says which version it is in any case, whether the native
+build or the bundle runs, and in which directory.
 
 [CODING_STANDARDS.md](CODING_STANDARDS.md) has the conventions for code and tests, and
 [AGENTS.md](AGENTS.md) the limits for agents while a real Rex is running.

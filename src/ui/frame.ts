@@ -25,7 +25,7 @@
 import { matchesShortcut, widthOf } from "tui"
 import type { Frame, Key, Rect } from "tui"
 import { ICON_COLUMNS, ICON_GAP, createPen, drawGround, drawPicture, inkWidth, layPath, pictureRows, scrollField, wrapLine } from "./draw.ts"
-import type { Hit, Ink, Pen, Picture, Span } from "./draw.ts"
+import type { Hit, Ink, Pen, Picture, Rgb, Span } from "./draw.ts"
 
 // ---- What a screen says -----------------------------------------------------------
 
@@ -185,6 +185,17 @@ const BRAND: Ink = [
   { text: "SE", tone: "soft", bold: true }, { text: "/", tone: "hot", bold: true }, { text: "SESSION", tone: "soft", bold: true },
   { text: "/", tone: "hot", bold: true }, { text: "IST", tone: "soft", bold: true },
 ]
+
+/** The version of a launcher that isn't the installed one. */
+export interface Cue { branch: string; commit: string }
+/** Fewer columns than this say too little of it. */
+const CUE_LEAST = 16
+let cue: Cue | undefined
+
+/** Show it with the launcher's name on every screen from now on. It's the same for all of them, as the name is. */
+export function showCue(shown: Cue | undefined): void {
+  cue = shown
+}
 
 type Row = Omit<Rect, "rows">
 
@@ -430,6 +441,7 @@ function drawRail(pen: Pen, rect: Rect, brandY: number, y: number, rail: readonl
   pen.fill(rect, ground)
   const [x, width] = [rect.x + 2, rect.columns - 4]
   pen.put(x, brandY, BRAND, { bg: ground })
+  drawCue(pen, { x, y: brandY + 1, columns: width }, ground) // beside the bar's rule, where the rail has nothing
 
   type Line = (y: number) => void
   const entry = (icon: Span, name: string, right: string, chosen: boolean, press?: () => void): Line => (y) => {
@@ -464,7 +476,7 @@ function drawRail(pen: Pen, rect: Rect, brandY: number, y: number, rail: readonl
   rows.slice(0, room).forEach((row, index) => row?.(y + index))
 }
 
-/** Without a rail: the launcher's name, and the rail's keys, or its steps as far as they've come. */
+/** Without a rail: the launcher's name and its cue, and the rail's keys, or its steps as far as they've come. */
 function drawTop(pen: Pen, at: Row, rail: readonly Section[]) {
   const ways = rail.flatMap((section) => "entries" in section ? section.entries.filter(({ keys }) => keys !== undefined) : [])
   const steps = rail.flatMap((section) => "steps" in section ? section.steps : [])
@@ -485,7 +497,17 @@ function drawTop(pen: Pen, at: Row, rail: readonly Section[]) {
   const said = choices.find((ink) => inkWidth(ink) <= at.columns) ?? choices.at(-1)!
   const width = Math.min(inkWidth(said), at.columns)
   pen.put(at.x + at.columns - width, at.y, said, { width })
-  if (width + inkWidth(BRAND) + 2 <= at.columns) pen.put(at.x, at.y, BRAND)
+  if (width + inkWidth(BRAND) + 2 > at.columns) return
+  const x = 2 + pen.put(at.x, at.y, BRAND)
+  drawCue(pen, { x, y: at.y, columns: at.x + at.columns - width - 2 - x })
+}
+
+/** If there's too little room, the branch is cut, as the commit alone tells versions apart. */
+function drawCue(pen: Pen, { x, y, columns }: Row, bg?: Rgb) {
+  if (cue === undefined || columns < CUE_LEAST) return
+  const commit: Span = { text: ` ${cue.commit}`, tone: "faint" }
+  const end = pen.put(x, y, [{ text: cue.branch, tone: "faint" }], { bg, width: columns - widthOf(commit.text) })
+  pen.put(end, y, [commit], { bg })
 }
 
 /** A path's last part: `~/code/api` is `api`. */

@@ -16,6 +16,7 @@ Options:
   --startup             opened by the Startup command
   --notify-socket PATH  where to report a switch to another session (with --startup)
   -h, --help            show this help and exit
+  --version             show the version, the build and the plugin's directory, and exit
 `
 
 export interface LauncherArgs {
@@ -34,6 +35,7 @@ export type Command =
   | { kind: "job"; job: string; payloadPath: string }
   | { kind: "startup"; argv: string[] }
   | { kind: "help" }
+  | { kind: "version" }
   | { kind: "refused"; message: string }
 
 const INCOMPLETE = "Open the launcher from the Rex app to supply its client, definitions and session."
@@ -58,6 +60,7 @@ export function parseArgs(argv: readonly string[]): Command {
   for (let at = 0; at < argv.length; at++) {
     const option = argv[at]!
     if (option === "--help" || option === "-h") return { kind: "help" }
+    if (option === "--version") return { kind: "version" }
     if (option === "--startup") {
       startup = true
       continue

@@ -55,6 +55,7 @@ test("the other commands", () => {
   assert.deepEqual(parseArgs(["job", "switch", "/tmp/payload"]), { kind: "job", job: "switch", payloadPath: "/tmp/payload" })
   assert.deepEqual(parseArgs(["startup", "--help"]), { kind: "startup", argv: ["--help"] })
   assert.deepEqual(parseArgs(["--help"]), { kind: "help" })
+  assert.deepEqual(parseArgs(["--version"]), { kind: "version" })
 })
 
 test("Homebrew is searched after the server's own PATH, unless a search path is given", () => {
