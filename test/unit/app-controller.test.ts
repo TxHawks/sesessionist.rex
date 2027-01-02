@@ -12,6 +12,7 @@ import { createController } from "../../src/app/controller.ts"
 import type { Hooks } from "../../src/app/hooks/index.ts"
 import { createFinder } from "../../src/folders/finder.ts"
 import { readUses, recordArrivals } from "../../src/state/uses.ts"
+import type { Launch } from "../../src/state/uses.ts"
 import type { Definitions, Origin, StateDoc } from "../../src/types.ts"
 import { createCloneForm } from "../../src/ui/clone-form.ts"
 import { createConfirm } from "../../src/ui/confirm.ts"
@@ -171,13 +172,13 @@ test("the running sessions are in the order of their last use, which breaks the 
 })
 
 /** A line of the record: a use some hours ago, with what it counts for if that's known. */
-const useLine = (hours: number, sessionId: string, what?: { origin: Origin; root: string } | { preset_id: string }) =>
+const useLine = (hours: number, sessionId: string, what?: Launch | { preset_id: string }) =>
   `${Math.floor(Date.now() / 1000) - hours * 3600}\t${sessionId}${what ? `\t${JSON.stringify(what)}` : ""}\n`
 
 test("with a filter, the running sessions that are used most and most recently come first, after a whole name", async (t) => {
   const { context, at, setSessions, writeState } = scratch(t)
   const [main, fix, idle] = ["", "/fix", "/idle"].map((folder) => ({ origin: project("atlas"), root: `/code/atlas${folder}` }))
-  const known = (launch: { origin: Origin; root: string } | undefined) => ({ ...launch!, preset_id: "dev" })
+  const known = (launch: Launch | undefined) => ({ ...launch!, preset_id: "dev" })
   setSessions([HOST, "alpha"], ["session:bet", "bet"], ["session:never", "bet never"], ["session:once", "bet once"],
     ["session:old", "bet old"], ["session:new", "bet new"], ["session:idle", "bet idle"], ["session:outside", "alphabet outside"])
   writeState({ sessions: {

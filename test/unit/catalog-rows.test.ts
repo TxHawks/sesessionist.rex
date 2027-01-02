@@ -5,6 +5,7 @@ import { test } from "node:test"
 import { catalogRows } from "../../src/catalog/rows.ts"
 import type { CatalogInput, FsProbe, Row } from "../../src/catalog/rows.ts"
 import { sanitize } from "../../src/catalog/text.ts"
+import { sumUses } from "../../src/state/frecency.ts"
 import type { AdhocOrigin, Association, Origin, Preset, Project, ProjectOrigin } from "../../src/types.ts"
 
 const HOME = "/home/u"
@@ -56,7 +57,7 @@ function input(setup: Setup, asked: string[] = []): CatalogInput {
     sessions: (setup.running ?? []).map(([session_id, label]) => ({ session_id, label })),
     hostSessionId: HOST,
     recent: setup.recent ?? [],
-    frecency: { session: () => 0, origin: () => 0, layout: () => 0 },
+    frecency: sumUses([], {}),
     state: { version: 1, entries: setup.entries ?? [], sessions: setup.known ?? {} },
     home: HOME,
     fs,

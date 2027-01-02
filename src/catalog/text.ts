@@ -1,4 +1,5 @@
 // Text helpers for the catalog and the filters: display hygiene, orderings, and what folds capitals and accents.
+import { foldCase } from "../launch/fields.ts"
 
 /** User text made safe to draw: every C0/C1 control and DEL becomes a space. */
 export function sanitize(text: string): string {
@@ -21,7 +22,20 @@ export function compareCodePoints(a: string, b: string): number {
   return left.length - right.length
 }
 
-/** Lowercase one character at a time: on a whole string, a final Σ would become ς. */
+/**
+ * Text in which capitals don't count, one character for each: σ and ς are the same, as both have the capital Σ, but ß isn't
+ * ss. With `foldCase`, it is.
+ */
+export function withoutCase(text: string): string {
+  let same = ""
+  for (const char of text) {
+    const folded = foldCase(char)
+    same += [...folded].length === 1 ? folded : char.toLowerCase()
+  }
+  return same
+}
+
+/** Lowercase one character at a time: on a whole string, a final Σ would become ς. Only for the folder screen's search. */
 export function lowerCase(text: string): string {
   let lower = ""
   for (const char of text) lower += char.toLowerCase()

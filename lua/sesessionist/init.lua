@@ -269,17 +269,23 @@ end
 local CAPACITY = 100
 local USES_KEPT = 90 * 24 * 60 * 60
 
+-- While there's no record: the order with this action's own arrivals, so that the
+-- key goes back from wherever it went. A reload forgets it.
+local unsaved_order
+
 local function state_path(name)
 	local state = os.getenv("XDG_STATE_HOME") or ""
 	if state:sub(1, 1) ~= "/" then state = (os.getenv("HOME") or "") .. "/.local/state" end
 	return state .. "/rex/sesessionist/" .. name
 end
 
--- The lines of a file that aren't empty, or nil if it can't be read.
+-- The lines of a file that aren't empty, or nil if it can't be read. To open a pipe
+-- for reading only would wait for its writer, and to read from it, too. But it has no
+-- end to seek. A file that can't be written can still be read.
 local function read_lines(path)
-	local file = io.open(path, "r")
+	local file = io.open(path, "r+") or io.open(path, "r")
 	if not file then return nil end
-	local text = file:read("*a")
+	local text = file:seek("end") and file:seek("set") and file:read("*a")
 	file:close()
 	if not text then return nil end
 	local lines = {}
@@ -342,11 +348,19 @@ local function go_to_last(ctx)
 	end
 	local record = state_path("uses")
 	local order, uses = read_record(record)
-	if not order then order = read_lines(state_path("recent-sessions")) or {} end
+	if order then
+		unsaved_order = nil
+	else
+		order = unsaved_order or read_lines(state_path("recent-sessions")) or {}
+	end
 	for _, id in ipairs(order) do
 		if id ~= current and running[id] then
 			rex.client.queue("session.select", { session_id = id })
-			if uses then record_uses(record, id, current, order, uses) end
+			if uses then
+				record_uses(record, id, current, order, uses)
+			else
+				unsaved_order = order_after(id, current, order)
+			end
 			return
 		end
 	end

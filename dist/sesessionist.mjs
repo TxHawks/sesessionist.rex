@@ -7408,11 +7408,11 @@ function exists(path) {
     return false;
   }
 }
-function readBytes(path) {
+function readBytes(path, { follow = false } = {}) {
   const { O_RDONLY: O_RDONLY2, O_NONBLOCK, O_NOFOLLOW: O_NOFOLLOW2 } = fs2.constants;
   let fd;
   try {
-    fd = fs2.openSync(path, O_RDONLY2 | O_NONBLOCK | O_NOFOLLOW2);
+    fd = fs2.openSync(path, O_RDONLY2 | O_NONBLOCK | (follow ? 0 : O_NOFOLLOW2));
   } catch (error) {
     if (code(error) === "ENOENT") return null;
     throw error;
@@ -7735,6 +7735,14 @@ function compareCodePoints(a, b) {
     if (difference !== 0) return difference;
   }
   return left.length - right.length;
+}
+function withoutCase(text2) {
+  let same = "";
+  for (const char of text2) {
+    const folded2 = foldCase(char);
+    same += [...folded2].length === 1 ? folded2 : char.toLowerCase();
+  }
+  return same;
 }
 function lowerCase(text2) {
   let lower = "";
@@ -9328,36 +9336,38 @@ var HOUR = 60 * 60;
 var HALF_LIFE = 7 * 24 * HOUR;
 var originKey = (origin) => JSON.stringify(origin.kind === "project" ? [origin.project_id] : [origin.preset_id, origin.source_dir, origin.base_name]);
 var launchKey = ({ origin, root }) => JSON.stringify([root, originKey(origin)]);
-var layoutKey = (presetId) => `layout:${presetId}`;
-function sumUses(uses, launches, now) {
+function sumUses(uses, launches) {
   const launchOf = (sessionId) => Object.hasOwn(launches, sessionId) ? launches[sessionId] : void 0;
-  const counted = /* @__PURE__ */ new Map();
+  const sorted = uses.slice().sort((a, b) => a.time - b.time);
+  const latest = sorted.at(-1)?.time ?? 0;
+  const worth = (time) => 2 ** ((time - latest) / HALF_LIFE);
+  const sessions = /* @__PURE__ */ new Map();
+  const launched = /* @__PURE__ */ new Map();
+  const layouts = /* @__PURE__ */ new Map();
   const origins = /* @__PURE__ */ new Map();
-  const worth = (time) => 2 ** ((time - now) / HALF_LIFE);
-  const count2 = (key2, time) => {
-    const before2 = counted.get(key2);
+  const count2 = (counts, key2, time) => {
+    const before2 = counts.get(key2);
     if (before2 !== void 0 && time - before2.last < HOUR) return false;
-    counted.set(key2, { last: time, sum: (before2?.sum ?? 0) + worth(time) });
+    counts.set(key2, { last: time, sum: (before2?.sum ?? 0) + worth(time) });
     return true;
   };
-  for (const { time, sessionId, launch: launch2 = launchOf(sessionId), presetId } of uses.slice().sort((a, b) => a.time - b.time)) {
+  for (const { time, sessionId, launch: launch2 = launchOf(sessionId), presetId } of sorted) {
     if (presetId !== void 0) {
-      count2(layoutKey(presetId), time);
+      count2(layouts, presetId, time);
       continue;
     }
-    count2(sessionId, time);
-    if (launch2 === void 0 || !count2(launchKey(launch2), time)) continue;
+    count2(sessions, sessionId, time);
+    if (launch2 === void 0 || !count2(launched, launchKey(launch2), time)) continue;
     const key2 = originKey(launch2.origin);
     origins.set(key2, (origins.get(key2) ?? 0) + worth(time));
   }
-  const sum = (key2) => counted.get(key2)?.sum ?? 0;
   return {
     session(sessionId) {
       const launch2 = launchOf(sessionId);
-      return sum(launch2 === void 0 ? sessionId : launchKey(launch2));
+      return (launch2 === void 0 ? sessions.get(sessionId) : launched.get(launchKey(launch2)))?.sum ?? 0;
     },
     origin: (origin) => origins.get(originKey(origin)) ?? 0,
-    layout: (presetId) => sum(layoutKey(presetId))
+    layout: (presetId) => layouts.get(presetId)?.sum ?? 0
   };
 }
 
@@ -9368,19 +9378,12 @@ import { dirname as dirname4, join as join7 } from "node:path";
 var CAPACITY2 = 100;
 var USES_KEPT = 90 * 24 * 60 * 60;
 var beside = (statePath, name) => join7(dirname4(statePath), name);
-function readLines(file) {
-  try {
-    return fs4.readFileSync(file, "utf8").split("\n").filter((line) => line !== "");
-  } catch (error) {
-    if (error.code === "ENOENT") return void 0;
-    throw error;
-  }
-}
+var readLines = (file) => readBytes(file, { follow: true })?.toString("utf8").split("\n").filter((line) => line !== "");
 function load2(statePath) {
   const lines = readLines(beside(statePath, "uses"));
   return lines && { order: lines.filter((line) => !line.includes("	")), uses: lines.filter((line) => line.includes("	")) };
 }
-function save(statePath, { order, uses }) {
+function save(statePath, { order, uses }, { isNew: isNew2 = false } = {}) {
   const file = beside(statePath, "uses");
   const temp = `${file}.tmp-${randomBytes2(6).toString("hex")}`;
   const lines = [...[...new Set(order)].slice(0, CAPACITY2), ...uses];
@@ -9388,7 +9391,8 @@ function save(statePath, { order, uses }) {
   try {
     fs4.writeFileSync(temp, lines.map((line) => `${line}
 `).join(""), { flag: "wx" });
-    fs4.renameSync(temp, file);
+    if (isNew2) fs4.linkSync(temp, file);
+    else fs4.renameSync(temp, file);
   } finally {
     fs4.rmSync(temp, { force: true });
   }
@@ -9438,18 +9442,25 @@ function earlierOrder(statePath) {
     return [];
   }
 }
-function seedUses(statePath) {
+function loadOrSeed(statePath) {
+  const found = load2(statePath);
+  if (found !== void 0) return found;
+  const seeded = { order: earlierOrder(statePath), uses: earlierUses(statePath) };
   try {
-    if (load2(statePath) !== void 0) return;
-    save(statePath, { order: earlierOrder(statePath), uses: earlierUses(statePath) });
+    save(statePath, seeded, { isNew: true });
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+    return load2(statePath);
+  }
+  try {
     fs4.rmSync(beside(statePath, "recent-sessions"), { force: true });
   } catch {
   }
+  return seeded;
 }
 function recordArrivals(statePath, now, current, target) {
-  seedUses(statePath);
   try {
-    const record = load2(statePath);
+    const record = loadOrSeed(statePath);
     if (record === void 0) return;
     const { order, uses } = record;
     const arrivals = target ? [target] : [];
@@ -9486,12 +9497,12 @@ function matchFilter(query2, name, path, { icon = true } = {}) {
   }
   return match;
 }
-var withoutIcon = (name) => name.replace(/^[\s\p{Co}\p{So}\p{Cf}\ufe0e\ufe0f\u{1f3fb}-\u{1f3ff}]+/u, "") || name;
+var withoutIcon = (name) => name.replace(new RegExp("^(?:[\\s\\p{Co}\\p{So}\\p{Cf}\\ufe0e\\ufe0f\\u{1f3fb}-\\u{1f3ff}]|(?![ -~])\\p{Sm}|.[\\ufe0f\\u20e3]\\u20e3?)+", "u"), "");
 function lettersOf(text2) {
   const letters = [];
   let offset = 0;
   for (const [letter] of text2.matchAll(new RegExp("\\p{Script=Latin}\\p{M}*|.", "gsu"))) {
-    const exact = lowerCase(letter.normalize("NFC"));
+    const exact = withoutCase(letter.normalize("NFC"));
     letters.push({ offset, exact, plain: withoutAccents(exact).replace(new RegExp("^([a-z])\\p{M}+", "u"), "$1") });
     offset += letter.length;
   }
@@ -9514,7 +9525,8 @@ function partsOf(query2) {
   }
   return parts;
 }
-var spaced = (text2) => text2.trim().replace(/ +/g, " ");
+var trimSpaces = (text2) => text2.replace(/^ +| +$/g, "");
+var spaced = (text2) => trimSpaces(text2).replace(/ +/g, " ");
 var fits = ({ letters, accented }, text2, at) => letters.every(({ exact, plain }, nth) => accented ? text2[at + nth]?.exact === exact : text2[at + nth]?.plain === plain);
 function isWhole(parts, name) {
   const letters = lettersOf(spaced(name));
@@ -9547,7 +9559,6 @@ function findWay(parts, { text: text2, folder, name, repeated }, { atWords = fal
       if (following !== void 0 && next2 === void 0) continue;
       longer.push({
         from: divided && at > 0 ? at - 1 : at,
-        at,
         end,
         next: next2,
         // A slash doesn't count: the one before the name isn't in it.
@@ -9571,7 +9582,7 @@ function bestOf(ways, from = 0, until = Infinity) {
 // src/catalog/rank.ts
 var GROUPS = ["running", "project", "preset", "adhoc"];
 function rankRows(rows, query2, { grouped }) {
-  if (query2.trim() === "") return rows.slice();
+  if (trimSpaces(query2) === "") return rows.slice();
   const found = [];
   rows.forEach((row, index) => {
     const match = matchFilter(query2, row.name, row.path);
@@ -13926,7 +13937,7 @@ function createBranchList(app, repository, { last, names } = {}) {
   const view = viewDraft(app, repository);
   function itemsFor(query2) {
     const found = rows.filter((row) => matched3(row, query2) !== void 0);
-    const name = withoutSpaces(query2);
+    const name = trimSpaces(query2);
     if (!names) return found;
     if (name === "") return [...found, { kind: "new" }];
     if (rows.some((row) => row.name === name) || name.includes(" ") && found.length > 0) return found;
@@ -13938,9 +13949,9 @@ function createBranchList(app, repository, { last, names } = {}) {
     ...last !== void 0 && { highlight: itemKey(last) },
     rows: itemsFor,
     start(items, query2) {
-      const text2 = withoutSpaces(query2);
-      const lower = lowerCase(text2);
-      const ways = [(name) => name === text2, (name) => lowerCase(name) === lower, (name) => lowerCase(name).includes(lower)];
+      const text2 = trimSpaces(query2);
+      const same = withoutCase(text2);
+      const ways = [(name) => name === text2, (name) => withoutCase(name) === same, (name) => withoutCase(name).includes(same)];
       for (const fits2 of ways) {
         const at = items.findIndex((item) => item.kind !== "new" && fits2(item.name));
         if (at >= 0) return at;
@@ -13970,7 +13981,6 @@ function createBranchList(app, repository, { last, names } = {}) {
   };
 }
 var matched3 = ({ name }, query2) => matchFilter(query2, display(name), void 0, { icon: false })?.inName;
-var withoutSpaces = (query2) => query2.replace(/^ +| +$/g, "");
 var rowInk3 = ({ name, date, choice: { action } }, hits) => checkoutInk(display(name), hits, [{ text: age(date), tone: "dim" }], { runs: action === "switch", refused: action === "unavailable", isNew: action === "create" });
 var nameInk = ({ name }) => ({
   icon: { text: ICONS.plus, tone: "hot" },
@@ -15702,7 +15712,7 @@ function stateWarning({ status, path }) {
 }
 async function loadCatalog(definitions, running, state, { home, hostSession, state: { path } }) {
   const { order: recent, uses } = readUses(path);
-  const frecency = sumUses(uses, state.doc.sessions, Date.now() / 1e3);
+  const frecency = sumUses(uses, state.doc.sessions);
   const roots = /* @__PURE__ */ new Map();
   const fs5 = {
     projectRoot(project2, preset2) {

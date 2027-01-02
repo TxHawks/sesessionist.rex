@@ -3,12 +3,16 @@
 // example, test/fixtures/uses. What the order does to home is in catalog-rows.test.ts, and what's recorded when in
 // app-controller.test.ts, switch-job.test.ts and launch-flow.test.ts.
 import assert from "node:assert/strict"
-import fs, { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs"
+import { execFileSync, spawn } from "node:child_process"
+import fs, {
+  chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync,
+} from "node:fs"
 import { dirname, join } from "node:path"
 import { test } from "node:test"
-import { readUses, recordArrivals, seedUses } from "../../src/state/uses.ts"
+import type { TestContext } from "node:test"
+import { readUses, recordArrivals } from "../../src/state/uses.ts"
 import type { Launch } from "../../src/state/uses.ts"
-import type { Origin } from "../../src/types.ts"
+import type { Association } from "../../src/types.ts"
 
 const EXAMPLE = readFileSync(new URL("../fixtures/uses", import.meta.url), "utf8")
 // What the example says.
@@ -31,6 +35,19 @@ function scratch(t: { after(fn: () => void): void }, files: Record<string, strin
   for (const [name, text] of Object.entries(files)) writeFileSync(at(name), text)
   return { path, at, text: (name = "uses") => readFileSync(at(name), "utf8"), names: () => readdirSync(dirname(path)).sort() }
 }
+
+/** Do this just before a file is put in place, by a rename or a link. Returns what ends it. */
+function beforePublishing(t: TestContext, act: () => void): () => void {
+  const mocks = (["renameSync", "linkSync"] as const).map((name) => {
+    const publish = fs[name]
+    return t.mock.method(fs, name, (from: string, to: string) => {
+      act()
+      publish(from, to)
+    })
+  })
+  return () => mocks.forEach(({ mock }) => mock.restore())
+}
+const fail = () => { throw new Error("EIO: i/o error") }
 
 test("the example is read as what it says", (t) => {
   const { path } = scratch(t, { uses: EXAMPLE })
@@ -120,10 +137,11 @@ test("a record that can't be read has nothing, and recording leaves it as it is"
 
 test("a record that can't be saved stays as it was, without an error or a file left behind", (t) => {
   const { path, at, text, names } = scratch(t, { uses: EXAMPLE })
-  const rename = t.mock.method(fs, "renameSync", () => { throw new Error("EIO: i/o error") })
+  const end = beforePublishing(t, fail)
   recordArrivals(path, LAST, "session:a")
-  assert.equal(rename.mock.callCount(), 1)
-  rename.mock.restore()
+  end()
+  assert.equal(text(), EXAMPLE)
+  assert.deepEqual(names(), ["uses"])
   chmodSync(dirname(at("uses")), 0o500)
   recordArrivals(path, LAST, "session:a")
   chmodSync(dirname(at("uses")), 0o700)
@@ -137,7 +155,7 @@ test("a record that can't be saved stays as it was, without an error or a file l
 const V7 = "session:017f22e2-79b0-7cc3-98c4-dc0c0c07398f"
 const V7_TIME = 1645557742
 
-const history = (sessions: Record<string, { origin: Origin; preset_id: string; root: string }>) =>
+const history = (sessions: Record<string, Association>) =>
   JSON.stringify({ version: 1, entries: [], sessions })
 
 test("the record is made from the sessions in the history and the order of recent-sessions", (t) => {
@@ -147,7 +165,7 @@ test("the record is made from the sessions in the history and the order of recen
   })
   const { path, text, names } = scratch(t, { "mru.json": mru, "recent-sessions": `session:running\n${V7}\n` })
   utimesSync(path, 1_700_000_000, 1_700_000_000.9)
-  seedUses(path)
+  recordArrivals(path, 1_800_000_000, "session:running") // the last arrival, so that's nothing new
   assert.deepEqual(readUses(path), {
     order: ["session:running", V7], // the other two have ended long ago
     uses: [
@@ -160,36 +178,35 @@ test("the record is made from the sessions in the history and the order of recen
   assert.deepEqual(names(), ["mru.json", "uses"])
 })
 
-test("without anything saved earlier, the record is made without anything in it", (t) => {
+test("without anything saved earlier, the record starts with the first arrival", (t) => {
   const { path, names } = scratch(t)
-  seedUses(path)
   assert.deepEqual(readUses(path), { order: [], uses: [] })
+  recordArrivals(path, 1000, "session:a")
+  assert.deepEqual(readUses(path), { order: ["session:a"], uses: [{ time: 1000, sessionId: "session:a" }] })
   assert.deepEqual(names(), ["uses"])
 })
 
 test("a record that exists isn't made again, even if it's empty or can't be read", (t) => {
   const earlier = { "mru.json": history({ [V7]: { ...fix, preset_id: "base" } }), "recent-sessions": `${V7}\n` }
-  for (const uses of ["", EXAMPLE]) {
-    const { path, at, text, names } = scratch(t, { ...earlier, uses })
-    seedUses(path)
-    chmodSync(at("uses"), 0o000)
-    seedUses(path)
-    chmodSync(at("uses"), 0o600)
-    assert.equal(text(), uses)
-    assert.deepEqual(names(), ["mru.json", "recent-sessions", "uses"])
-  }
+  const { path, at, text, names } = scratch(t, { ...earlier, uses: "" })
+  chmodSync(at("uses"), 0o000)
+  recordArrivals(path, 1000, "session:a")
+  chmodSync(at("uses"), 0o600)
+  assert.equal(text(), "")
+  recordArrivals(path, 1000, "session:a")
+  assert.equal(text(), "session:a\n1000\tsession:a\n")
+  assert.deepEqual(names(), ["mru.json", "recent-sessions", "uses"])
 })
 
 test("recent-sessions stays until the record is saved", (t) => {
   const { path, text, names } = scratch(t, { "recent-sessions": "session:a\n" })
-  const rename = t.mock.method(fs, "renameSync", () => { throw new Error("EIO: i/o error") })
-  seedUses(path)
+  const end = beforePublishing(t, fail)
   recordArrivals(path, 1000, "session:b")
   assert.deepEqual(names(), ["recent-sessions"])
   assert.equal(text("recent-sessions"), "session:a\n")
-  rename.mock.restore()
-  seedUses(path)
-  assert.deepEqual(readUses(path).order, ["session:a"])
+  end()
+  recordArrivals(path, 1000, "session:b")
+  assert.deepEqual(readUses(path).order, ["session:b", "session:a"])
   assert.deepEqual(names(), ["uses"])
 })
 
@@ -205,10 +222,47 @@ test("an arrival without a record is recorded after the earlier sessions", (t) =
   assert.deepEqual(names(), ["mru.json", "uses"])
 })
 
+test("launchers that open at the same moment make one record, which keeps the earlier sessions and both arrivals", (t) => {
+  const { path, names } = scratch(t, {
+    "mru.json": history({ [V7]: { ...fix, preset_id: "base" } }), "recent-sessions": `${V7}\nsession:old\n`,
+  })
+  const end = beforePublishing(t, () => {
+    end()
+    recordArrivals(path, V7_TIME + DAY, "session:b") // the other one does all that it does
+  })
+  recordArrivals(path, V7_TIME + DAY + 1, "session:a")
+  assert.deepEqual(readUses(path), {
+    order: ["session:a", "session:b", V7, "session:old"],
+    uses: [
+      { time: V7_TIME + DAY + 1, sessionId: "session:a" }, { time: V7_TIME + DAY, sessionId: "session:b" },
+      { time: V7_TIME, sessionId: V7, launch: fix },
+    ],
+  })
+  assert.deepEqual(names(), ["mru.json", "uses"])
+})
+
+for (const [what, make] of [
+  ["a link that leads nowhere", (path: string) => symlinkSync("gone", path)],
+  ["a pipe", (path: string) => void execFileSync("mkfifo", [path])],
+] as const) {
+  test(`${what} in place of the record is left as it is: nothing waits for it, and nothing is recorded`, (t) => {
+    const { path, at, text, names } = scratch(t, { "recent-sessions": "session:a\n" })
+    make(at("uses"))
+    // Whoever does wait for the pipe gets an empty record after a second, and the test fails.
+    const release = spawn("/bin/sh", ["-c", `while sleep 1 && [ -p "$1" ]; do : >"$1"; done`, "sh", at("uses")], { stdio: "ignore" })
+    t.after(() => release.kill())
+    const before = lstatSync(at("uses"))
+    assert.deepEqual(readUses(path), { order: [], uses: [] })
+    recordArrivals(path, 1000, "session:b")
+    assert.deepEqual([lstatSync(at("uses")).ino, lstatSync(at("uses")).mode], [before.ino, before.mode])
+    assert.equal(text("recent-sessions"), "session:a\n")
+    assert.deepEqual(names(), ["recent-sessions", "uses"])
+  })
+}
+
 test("where the directory can't be made, there's no record and no error", (t) => {
   const { at } = scratch(t, { file: "" })
   const path = join(at("file"), "mru.json")
-  seedUses(path)
   recordArrivals(path, 1000, "session:a")
   assert.deepEqual(readUses(path), { order: [], uses: [] })
 })

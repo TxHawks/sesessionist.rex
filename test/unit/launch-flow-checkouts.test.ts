@@ -4,13 +4,22 @@ import assert from "node:assert/strict"
 import { mkdirSync, renameSync, rmSync, symlinkSync } from "node:fs"
 import { basename, join } from "node:path"
 import { test } from "node:test"
+import type { TestContext } from "node:test"
 import type { WorktreeChoice, WorktreeRequest } from "../../src/app/hooks/worktree.ts"
 import { withCreationLock } from "../../src/launch/lock.ts"
 import { switchToRunning } from "../../src/switch/flow.ts"
 import { destinationSnapshot, directoryIdentity } from "../../src/worktrees/discover.ts"
 import type { Destination } from "../../src/worktrees/discover.ts"
 import { SESSIONS } from "../support/fixture.ts"
+import { ScratchGit } from "../support/git-fixture.ts"
 import { CREATED, scratch, launched } from "../support/launch-flow.ts"
+
+/** A repository `atlas` with one checkout, `review`. */
+const withReview = ScratchGit.template((git) => {
+  git.addCheckout(git.bareContainer("atlas"), "review", "review")
+  return {}
+})
+const scratchWithReview = (t: TestContext) => scratch(t, withReview(t).scratch)
 
 const checkout = (destinations: Destination[], leaf: string): WorktreeChoice =>
   ({ kind: "checkout", snapshot: destinationSnapshot(destinations.find(({ path }) => basename(path) === leaf)!) })
@@ -37,8 +46,7 @@ test("a source with checkouts is launched in the chosen one, under its name, and
 })
 
 test("a checkout that a running session uses leads to that session, which has a use, but the layout has none", async (t) => {
-  const { fx, git, run, adhoc, creations, uses } = scratch(t)
-  git.addCheckout(git.bareContainer("atlas"), "review", "review")
+  const { fx, git, run, adhoc, creations, uses } = scratchWithReview(t)
   const sessionId = SESSIONS[3]!.session_id
   const { ending } = await run(adhoc(git.path("atlas")), [], (_asked, app) => switchToRunning(app, { sessionId }))
   assert.deepEqual([ending, creations(), fx.selected()], [launched, [], sessionId])
@@ -46,8 +54,7 @@ test("a checkout that a running session uses leads to that session, which has a 
 })
 
 test("Back in the chooser leaves the launch, with nothing created; a click on a step of the draft leads to that", async (t) => {
-  const { git, run, adhoc, creations } = scratch(t)
-  git.addCheckout(git.bareContainer("atlas"), "only", "only")
+  const { git, run, adhoc, creations } = scratchWithReview(t)
   assert.deepEqual((await run(adhoc(git.path("atlas")), [], () => "back")).ending, { end: "back" })
   const asked = ["layout", "folder", "name"] as const
   const { ending } = await run(adhoc(git.path("atlas"), { asked }), [], (request) => {
@@ -113,8 +120,7 @@ test("an empty repository is opened directly only by choice, and while it's stil
 })
 
 test("the checkout's suffix counts towards the name's limit", async (t) => {
-  const { git, run, adhoc, creations } = scratch(t)
-  git.addCheckout(git.bareContainer("atlas"), "review", "review")
+  const { git, run, adhoc, creations } = scratchWithReview(t)
   const { errors } = await run(adhoc(git.path("atlas"), { baseName: "x".repeat(120) }), ["back"],
     ({ destinations }) => checkout(destinations, "review"))
   assert.match(errors[0]!.text, /Final session name must be 1 to 128 characters after trimming\.$/)

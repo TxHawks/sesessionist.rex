@@ -96,7 +96,9 @@ layouts and launches. **It has times and folders:**
 - the IDs of the last 100 sessions that
   [counted as used](screens-and-keys.md#when-a-session-counts-as-used), the last one first
 - each use, with its time and the session's ID. If the launcher started the session, its folder is
-  there, too, and the project, or the layout, folder and name that you chose
+  there, too, and the project, or the layout, folder and name that you chose. Only for uses with the
+  [key for the last session](configuration.md#a-key-for-the-last-session), these aren't there: the
+  launcher looks them up in the history file
 - each use of a [layout](screens-and-keys.md#when-a-layout-counts-as-used), with its time, the layout's
   ID and the session's
 
@@ -104,19 +106,22 @@ Uses older than 90 days are removed when the next one is recorded. Removing or c
 leaves this file alone.
 
 The launcher makes the file when it opens and there's none. Each session in the history file then has
-one use, when it was created, but layouts have none. The order comes from `recent-sessions`, where
-earlier versions kept it. That file is deleted.
+one use, when it was created. If its ID doesn't say when that was, it's when the history file was last
+changed. Layouts have none. The order comes from `recent-sessions`, where earlier versions kept it. That
+file is deleted. Until then, the key for the last session goes by it and changes no file.
 
-If the record can't be read, running sessions are listed by name, matches of a filter are ordered as if
-you had never used anything, and the key for the last session has nowhere to go. If it can't be saved,
-it stays as it was. Neither is reported, and you can launch and switch as usual. Two saves at the same
-moment aren't merged: the last one wins.
+If the record can't be read, running sessions are listed by name, and matches of a filter are ordered as
+if you had never used anything. The key for the last session then goes by `recent-sessions`, too, but
+usually that's gone, and the key has nowhere to go. If the record can't be saved, it stays as it was.
+None of this is reported, and you can launch and switch as usual. Two saves at the same moment aren't
+merged: the last one wins.
 
 **You can delete the file at any time,** as well as any `uses.tmp-*` once
-[nothing is running](#deleting-temporary-files). Running sessions are then listed by name again, and
-the key for the last session has nowhere to go until you've switched with the launcher. The next time
-the launcher opens, it makes a new record from the history file, which has folders, too. To start
-without those, [delete both](#start-with-an-empty-history).
+[nothing is running](#deleting-temporary-files). The next time the launcher opens, it makes a new record
+from the history file, which has folders, too. To start without those,
+[delete both](#start-with-an-empty-history). Running sessions are listed by name again, and the key for
+the last session knows only those that [counted as used](screens-and-keys.md#when-a-session-counts-as-used)
+since then.
 
 ## Leftover checkouts
 

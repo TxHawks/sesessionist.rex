@@ -1,5 +1,6 @@
 // The switch job: one request to a stand-in rex, and what it earns in real files: a place in the history, and in the record of
-// uses.
+// uses. What the launcher makes of its result is in switch-flow.test.ts, the record itself in uses.test.ts, and the whole way
+// from home in test/e2e/switch.test.ts.
 import assert from "node:assert/strict"
 import fs, { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"

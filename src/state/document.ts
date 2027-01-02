@@ -215,12 +215,12 @@ function exists(path: string): boolean {
   }
 }
 
-/** The file's bytes, or null if it doesn't exist. Throws if it can't be read, or is a link. */
-function readBytes(path: string): Buffer | null {
+/** The file's bytes, or null if it doesn't exist. Throws if it can't be read or isn't a file, or if it's a link and not to `follow`. */
+export function readBytes(path: string, { follow = false } = {}): Buffer | null {
   const { O_RDONLY, O_NONBLOCK, O_NOFOLLOW } = fs.constants
   let fd: number
   try {
-    fd = fs.openSync(path, O_RDONLY | O_NONBLOCK | O_NOFOLLOW) // doesn't wait for a FIFO's writer
+    fd = fs.openSync(path, O_RDONLY | O_NONBLOCK | (follow ? 0 : O_NOFOLLOW)) // doesn't wait for a FIFO's writer
   } catch (error) {
     if (code(error) === "ENOENT") return null
     throw error

@@ -34,9 +34,9 @@ export function handles({ dev, ino }: { dev: number; ino: number }): number {
   return count
 }
 
-export function scratch(t: TestContext) {
+/** `git` is for a test that starts with a copy of a template's repositories. */
+export function scratch(t: TestContext, git = ScratchGit.create(t)) {
   const fx = createFixture(t)
-  const git = ScratchGit.create(t)
   const { FIXTURE_DIR, REX_SERVER } = fx.env
   Object.assign(git.env, { FIXTURE_DIR, REX_SERVER, PATH: `${git.env.PATH}:${fx.path("bin")}` }) // node, for the stand-in
   git.install(t)

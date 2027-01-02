@@ -1,5 +1,5 @@
 // The order of home and Edit MRU rows that the filter finds.
-import { matchFilter } from "./filter.ts"
+import { matchFilter, trimSpaces } from "./filter.ts"
 import type { Category, Row } from "./rows.ts"
 
 const GROUPS: readonly Category[] = ["running", "project", "preset", "adhoc"]
@@ -12,7 +12,7 @@ const GROUPS: readonly Category[] = ["running", "project", "preset", "adhoc"]
  * is at a word's start. Ties go by category if they're `grouped` (home), then by the given order.
  */
 export function rankRows(rows: Row[], query: string, { grouped }: { grouped: boolean }): Row[] {
-  if (query.trim() === "") return rows.slice()
+  if (trimSpaces(query) === "") return rows.slice()
   const found: { row: Row; rank: number[] }[] = []
   rows.forEach((row, index) => {
     const match = matchFilter(query, row.name, row.path)

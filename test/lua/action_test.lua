@@ -58,6 +58,12 @@ local function lines_of(path)
 	return lines
 end
 
+local function write_lines(path, lines)
+	local file = assert(io.open(path, "w"))
+	file:write(table.concat(lines, "\n"), "\n")
+	file:close()
+end
+
 local function shell(command)
 	local pipe = assert(io.popen("(" .. command .. ") 2>&1; printf '\\n%s' $?"))
 	local text = pipe:read("*a")
@@ -581,12 +587,7 @@ local function with_recent(...)
 	local dir = environment.XDG_STATE_HOME .. "/rex/sesessionist"
 	local path = dir .. "/recent-sessions"
 	shell("mkdir -p " .. rex_stub.quote(dir))
-	local function write(...)
-		local file = assert(io.open(path, "w"))
-		file:write(table.concat({ ... }, "\n"), "\n")
-		file:close()
-	end
-	if select("#", ...) > 0 then write(...) end
+	if select("#", ...) > 0 then write_lines(path, { ... }) end
 	local function jump(session)
 		stub.performed = {}
 		local ok, reason = stub:run({ session_id = session, block_id = WORK, client_id = "client:app" }, {}, "sesessionist_last")
@@ -607,6 +608,36 @@ test("before there's a record, the key goes back and forth by recent-sessions, a
 	end
 	equal(recent(), "session:ended " .. SESSION .. " " .. OTHER .. " session:older")
 	equal(output_of("ls " .. rex_stub.quote(dir)), "recent-sessions", "files")
+end)
+
+test("before there's a record, the key goes back to a session that recent-sessions doesn't have, and changes no file", function()
+	local stub, jump, recent, dir = with_recent(OTHER, "session:older")
+	stub.sessions["session:new"], stub.sessions["session:older"] = {}, {}
+	for _ = 1, 2 do
+		equal(jump("session:new"), go_to(OTHER))
+		equal(jump(OTHER), go_to("session:new"))
+	end
+	-- On to another one in the sidebar: the last arrival that the key knows of is the new session.
+	equal(jump(SESSION), go_to("session:new"))
+	equal(jump("session:new"), go_to(SESSION))
+	equal(recent(), OTHER .. " session:older")
+	equal(output_of("ls " .. rex_stub.quote(dir)), "recent-sessions", "files")
+
+	-- A jump that Rex refused wasn't one.
+	stub.faults = { ["client.queue"] = "no client" }
+	equal(jump("session:older"), "no client")
+	stub.faults = {}
+	equal(jump(SESSION), go_to("session:new"))
+end)
+
+test("a pipe in place of the record is left alone, and the key goes by recent-sessions without waiting for it", function()
+	local _, jump, _, dir = with_recent(OTHER)
+	local pipe = rex_stub.quote(dir .. "/uses")
+	shell("mkfifo " .. pipe)
+	-- Whoever does wait for it gets an empty record after a second.
+	shell(("(while sleep 1 && [ -p %s ]; do : >%s; done) >/dev/null 2>&1 &"):format(pipe, pipe))
+	equal(jump(SESSION), go_to(OTHER))
+	shell("[ -p " .. pipe .. " ] && rm " .. pipe)
 end)
 
 test("with nowhere to go, the last session says so", function()
@@ -637,9 +668,7 @@ end)
 local function with_uses(lines)
 	local stub, jump, recent, dir = with_recent()
 	local path = dir .. "/uses"
-	local file = assert(io.open(path, "w"))
-	file:write(table.concat(lines, "\n"), "\n")
-	file:close()
+	write_lines(path, lines)
 	local start = os.time()
 	local function uses()
 		local found = lines_of(path)
@@ -717,9 +746,10 @@ end)
 test("a record that can't be saved doesn't keep the last session from being shown", function()
 	local lines = { OTHER, "1\t" .. OTHER }
 	local _, jump, uses, dir = with_uses(lines)
-	shell("chmod 500 " .. rex_stub.quote(dir))
-	equal(jump(SESSION), go_to(OTHER), "no new file")
-	shell("chmod 700 " .. rex_stub.quote(dir))
+	local quoted = rex_stub.quote(dir)
+	shell(("chmod 400 %s/uses && chmod 500 %s"):format(quoted, quoted))
+	equal(jump(SESSION), go_to(OTHER), "nothing can be written")
+	shell(("chmod 700 %s && chmod 600 %s/uses"):format(quoted, quoted))
 	equal(uses(), lines)
 
 	local rename = os.rename
@@ -734,7 +764,7 @@ end)
 test("once there's a record, recent-sessions neither counts nor changes", function()
 	local stub, jump, uses, dir, recent = with_uses({ OTHER })
 	stub.sessions["session:outdated"] = {}
-	shell("echo session:outdated > " .. rex_stub.quote(dir .. "/recent-sessions"))
+	write_lines(dir .. "/recent-sessions", { "session:outdated" })
 	equal(jump(SESSION), go_to(OTHER))
 	equal(uses()[1], OTHER)
 	equal(recent(), "session:outdated")

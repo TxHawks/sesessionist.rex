@@ -78,19 +78,16 @@ If a step gives another result, see
 All but the last of these start on **home**, the launcher's first screen. In a list, type to filter,
 and choose with ↑ ↓ and Enter. The line at the bottom says what Enter will do.
 
-A filter finds what you type literally and in order: `web log` finds `web-login`, and `code/r` finds
-`~/code/rex`. On home and in the history, a whole name comes first, then what you use most and most
-recently. Only the folder screen searches in another way. See
-[Filtering](docs/guide/screens-and-keys.md#filtering).
+A filter finds what you type literally and in order, such as `web log` in `web-login`. What you use
+most is at or near the top. [Filtering](docs/guide/screens-and-keys.md#filtering) has the rest.
 
 ### Switch to a running session
 
 Press Tab once to list only running sessions. Type part of the session's name, and press Enter on
 it. The session that you're in isn't listed.
 
-The sessions that you used last come first, or with a filter, those that you use most and most
-recently. To go back to the last one without opening the launcher, set
-[a key for it](docs/guide/configuration.md#a-key-for-the-last-session).
+Until you type, the sessions that you used last come first. To go back to the last one without opening
+the launcher, set [a key for it](docs/guide/configuration.md#a-key-for-the-last-session).
 
 ### Launch a project
 

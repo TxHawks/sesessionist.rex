@@ -10,7 +10,7 @@ import { randomBytes } from "node:crypto"
 import fs from "node:fs"
 import { dirname, join } from "node:path"
 import type { Origin } from "../types.ts"
-import { isOrigin, readState } from "./document.ts"
+import { isOrigin, readBytes, readState } from "./document.ts"
 
 /** More than anyone runs. Sessions that have ended are only forgotten this way. */
 const CAPACITY = 100
@@ -47,29 +47,24 @@ interface Lines { order: string[]; uses: string[] }
 const beside = (statePath: string, name: string) => join(dirname(statePath), name)
 
 /** The lines of a file that aren't empty, or undefined if it doesn't exist. Throws if it can't be read. */
-function readLines(file: string): string[] | undefined {
-  try {
-    return fs.readFileSync(file, "utf8").split("\n").filter((line) => line !== "")
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined
-    throw error
-  }
-}
+const readLines = (file: string): string[] | undefined =>
+  readBytes(file, { follow: true })?.toString("utf8").split("\n").filter((line) => line !== "")
 
 function load(statePath: string): Lines | undefined {
   const lines = readLines(beside(statePath, "uses"))
   return lines && { order: lines.filter((line) => !line.includes("\t")), uses: lines.filter((line) => line.includes("\t")) }
 }
 
-/** Throws if it can't be saved. */
-function save(statePath: string, { order, uses }: Lines): void {
+/** Throws if it can't be saved, and with `isNew` also if there's something in its place by now. */
+function save(statePath: string, { order, uses }: Lines, { isNew = false } = {}): void {
   const file = beside(statePath, "uses")
   const temp = `${file}.tmp-${randomBytes(6).toString("hex")}`
   const lines = [...[...new Set(order)].slice(0, CAPACITY), ...uses]
   fs.mkdirSync(dirname(file), { recursive: true })
   try {
     fs.writeFileSync(temp, lines.map((line) => `${line}\n`).join(""), { flag: "wx" })
-    fs.renameSync(temp, file)
+    if (isNew) fs.linkSync(temp, file) // unlike a rename, it replaces nothing
+    else fs.renameSync(temp, file)
   } finally {
     fs.rmSync(temp, { force: true })
   }
@@ -138,27 +133,37 @@ function earlierOrder(statePath: string): string[] {
   }
 }
 
-/** If there's no record, make it from what earlier versions saved: the launch history, and `recent-sessions`, which it replaces. */
-export function seedUses(statePath: string): void {
+/**
+ * The record. If there's none, it's made from what earlier versions saved: the launch history, and `recent-sessions`, which
+ * it replaces. Throws if it can't be read or made.
+ */
+function loadOrSeed(statePath: string): Lines | undefined {
+  const found = load(statePath)
+  if (found !== undefined) return found
+  const seeded: Lines = { order: earlierOrder(statePath), uses: earlierUses(statePath) }
   try {
-    if (load(statePath) !== undefined) return
-    save(statePath, { order: earlierOrder(statePath), uses: earlierUses(statePath) })
+    save(statePath, seeded, { isNew: true })
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error
+    return load(statePath) // another launcher was faster, and has maybe recorded more by now
+  }
+  try {
     fs.rmSync(beside(statePath, "recent-sessions"), { force: true })
   } catch {
-    // The next time will do.
+    // Nobody reads it any more.
   }
+  return seeded
 }
 
 /**
  * Record that the user is in the session `current`, at the time `now` in Unix seconds, and that they then arrived in `target`,
  * if there's one. Being in the last recorded arrival is nothing new. In another session, they arrived in a way that nobody
- * recorded, such as with Rex's sidebar, so that's an arrival, too. If there's no record, it's seeded first.
+ * recorded, such as with Rex's sidebar, so that's an arrival, too. If there's no record, it's made first.
  */
 export function recordArrivals(statePath: string, now: number, current: string, target?: Arrival): void {
-  seedUses(statePath)
   try {
-    const record = load(statePath)
-    if (record === undefined) return
+    const record = loadOrSeed(statePath)
+    if (record === undefined) return // a link that leads nowhere
     const { order, uses } = record
     const arrivals: Arrival[] = target ? [target] : [] // the last one first
     if (order[0] !== current) arrivals.push({ sessionId: current, launch: readState(statePath).doc.sessions[current] })

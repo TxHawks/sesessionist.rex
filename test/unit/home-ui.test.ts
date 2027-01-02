@@ -8,6 +8,7 @@ import { catalogRows } from "../../src/catalog/rows.ts"
 import type { Row } from "../../src/catalog/rows.ts"
 import type { Git } from "../../src/folders/finder.ts"
 import { shortPaths } from "../../src/folders/written.ts"
+import { sumUses } from "../../src/state/frecency.ts"
 import type { Definitions, StateDoc } from "../../src/types.ts"
 import { createHome } from "../../src/ui/home.ts"
 import type { HomeOptions } from "../../src/ui/home.ts"
@@ -50,7 +51,7 @@ function catalog(over: { definitions?: Definitions; state?: StateDoc; sessions?:
     : { ok: false as const, reason: `Directory not found: ${path}` }
   return catalogRows({
     definitions: over.definitions ?? definitions, state: over.state ?? state, home: HOME, hostSessionId: "session:host", recent: [],
-    frecency: { session: () => 0, origin: () => 0, layout: () => 0 },
+    frecency: sumUses([], {}),
     sessions: (over.sessions ?? [["session:1", "beta"], ["session:2", "stray"]]).map(([session_id, label]) => ({ session_id, label })),
     fs: {
       projectRoot: ({ root }) => found(`${HOME}/code/${root}`), sourceUsable: found,

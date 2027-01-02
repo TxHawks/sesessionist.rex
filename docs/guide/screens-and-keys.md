@@ -51,7 +51,8 @@ What's searched depends on the list:
   (for a project, its ID) as one more folder at the end. If they don't know the path, as for a session
   that you started in another way, it's only the name.
 - **[Layouts](new-sessions.md#layout) and [worktrees](new-sessions.md#worktree):** several texts for
-  each row, such as a layout's name and its ID. One of them has to match the whole filter.
+  each row, such as a layout's name and its ID. One of them has to match the whole filter. A worktree's
+  path and name are one text, as on home.
 - **[Branches](new-sessions.md#branch):** the branch's name. A `/` in it divides folders, too: `f/pi`
   and `pick` both find `fix/picker`.
 
@@ -167,9 +168,9 @@ A session counts as used each time you arrive in it:
 
 - **With the launcher:** you switch to it, or start it.
 - **With the [key for the last session](configuration.md#a-key-for-the-last-session).**
-- **In another way,** such as Rex's sidebar, but only if you then open the launcher or press that key
-  there. Rex doesn't tell plugins about such switches. If you go from A to B and on to C in the
-  sidebar, and open the launcher in C, B stays where it was in the list.
+- **In another way,** such as Rex's sidebar, but only if you then open the launcher there, or go on to
+  another session with that key. Rex doesn't tell plugins about such switches. If you go from A to B and
+  on to C in the sidebar, and open the launcher in C, B stays where it was in the list.
 
 A switch counts once Rex has accepted it, even if you've closed the launcher by then. Leaving a session
 doesn't count, and neither does opening the launcher again where you last arrived.
@@ -223,8 +224,11 @@ The [history](#history) lists every saved launch, also if home hides it, and say
 
 The history has the last 15 different launches, most recently used first, including those of
 projects. With a filter, they're in [the same order as on home](#filtering), but without the groups.
-Switching to a session that the launcher started counts as using its launch, even if you removed it
-from the history.
+
+If you switch to a session with the launcher, and the launcher started it, its launch goes to the top,
+also if you had removed it. Arriving there with the
+[key for the last session](configuration.md#a-key-for-the-last-session) or in Rex's sidebar doesn't
+change the history. It only counts for [the order with a filter](#how-much-something-was-used).
 
 Rows and details are like home's. In the details, **Kind** says whether it was a project or an ad
 hoc launch, which is a layout in a folder that you chose, and why home hides it, if it does.

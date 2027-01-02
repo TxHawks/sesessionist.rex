@@ -125,6 +125,17 @@ test("of the branches that have the text, the highlight prefers its exact name, 
   assert.deepEqual(["topic", "TOPIC", "tOPIC", "opic", "TOPIC-"].map(startsOn), ["topic", "TOPIC", "Topic", "topic-2", "topic-2"])
   assert.equal(rowsOf(app)[0], "TOPIC- | new branch")
   assert.equal(startsOn("X🍎Z"), "fix🍎z")
+  const greek = listOf(["άτλας-2", "άτλας"])
+  assert.equal(greek.startsOn("ΆΤΛΑΣ"), "άτλας")
+  assert.equal(greek.startsOn("ΤΛΑΣ"), "άτλας-2")
+})
+
+test("only the space divides a filter: another one can be in a branch's name", () => {
+  const { app, startsOn } = listOf(["api", "api2", "api\u00a0x"])
+  assert.equal(startsOn("api\u00a0x"), "api\u00a0x")
+  assert.equal(rowsOf(app).length, 1, "it's there already")
+  startsOn("i\u00a0")
+  assert.equal(rowsOf(app).length, 2, "the branch, and the row for a new one")
 })
 
 test("an emoji at the start of a branch's name isn't an icon, but part of the name", () => {

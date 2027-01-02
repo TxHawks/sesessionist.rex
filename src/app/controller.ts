@@ -282,7 +282,7 @@ function stateWarning({ status, path }: StateRead): string[] {
 async function loadCatalog(definitions: Definitions, running: RunningSession[], state: StateRead,
                            { home, hostSession, state: { path } }: AppContext): Promise<{ home: Row[]; history: Row[] }> {
   const { order: recent, uses } = readUses(path)
-  const frecency = sumUses(uses, state.doc.sessions, Date.now() / 1000)
+  const frecency = sumUses(uses, state.doc.sessions)
   const roots = new Map<Project, string>() // each usable project's
   const fs: FsProbe = {
     projectRoot(project, preset) {

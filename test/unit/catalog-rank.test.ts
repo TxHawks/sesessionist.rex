@@ -87,6 +87,10 @@ test("spaces at the ends and repeated ones mean nothing", () => {
   assert.deepEqual(home(rows, "  web   log "), ["web-login"])
   assert.deepEqual(home(rows, " /web "), ["web-login"])
   assert.deepEqual(home(rows, "  "), ["web-login", "blog"])
+  // Another kind of space is a character like any other, as in a branch's name.
+  const other = ["web", "web\u00a0", "web\u00a0log"].map((name) => row("running", name))
+  assert.deepEqual(home(other, "web\u00a0"), ["web\u00a0", "web\u00a0log"])
+  assert.deepEqual(home(other, "\u00a0"), ["web\u00a0", "web\u00a0log"])
 })
 
 test("capitals never count, and accents only in a part that's typed with one", () => {
@@ -97,6 +101,10 @@ test("capitals never count, and accents only in a part that's typed with one", (
   assert.deepEqual(home(rows, "lodz"), ["Łódź"])
   assert.deepEqual(home(rows, "izmir"), ["İzmir"])
   assert.deepEqual(home([row("running", "café/réx")], "café/rex"), ["café/réx"])
+  // Some capitals have two small letters.
+  const greek = ["ΟΣ", "οσ", "ος"]
+  for (const query of greek) assert.deepEqual(home(greek.map((name) => row("running", name)), query), greek, query)
+  assert.deepEqual(home([row("running", "STRAẞE"), row("running", "strase")], "straße"), ["STRAẞE"])
 })
 
 test("-, _ and the characters with a meaning in fzf's search are ordinary ones", () => {
@@ -115,6 +123,13 @@ test("icons, the ID, the layout and what's said about a row aren't searched", ()
   ]
   for (const query of [GLYPHS.preset, GLYPHS.running, "\u{f0493}", "☀", "qq"]) assert.deepEqual(home(rows, query), [], query)
   assert.deepEqual(home(rows, "/two"), ["\u{f0493} Two"], "the name starts after its icon")
+  // An emoji can start with a digit or an arrow. A name of nothing else is found by its path.
+  const icons = ["1️⃣ rex", "#️⃣ rex", "↔️ rex", "→ rex", "👩‍💻 rex", "🇩🇪 rex", "⁉️ rex", "🚀", "\u{f0493}"]
+  const marked = icons.map((name) => row("running", name, "/src"))
+  for (const icon of ["1", "#", "↔", "→", "👩", "💻", "🇩", "⁉", "🚀", "\u{f0493}"]) assert.deepEqual(home(marked, icon), [], icon)
+  assert.deepEqual(home(marked, "/rex"), icons.slice(0, 7))
+  assert.deepEqual(home(marked, "src/"), icons)
+  assert.deepEqual(home(["1 rex", "#rex", "~rex", "+1"].map((name) => row("running", name)), "1"), ["1 rex", "+1"], "what's on a keyboard isn't an icon")
 })
 
 // ---- The order ----------------------------------------------------------------
@@ -155,7 +170,7 @@ test("in a group, matches that are as good keep the order that they have without
 
 test("a whole name counts without its icon, its capitals, and accents that weren't typed", () => {
   for (const [name, query] of [
-    ["\u{f0493} rex", "rex"], ["☀️ Café  Rex", "cafe rex "], ["fix/picker", "Fix/picker"], ["v1.2", "v1.2"], [".config", ".config"],
+    ["\u{f0493} rex", "rex"], ["1️⃣ Rex", "rex"], ["☀️ Café  Rex", "cafe rex "], ["fix/picker", "Fix/picker"], ["v1.2", "v1.2"], [".config", ".config"],
   ] as const) {
     assert.deepEqual(home([row("running", `${query.trim()} more`), row("adhoc", name)], query)[0], name, query)
   }

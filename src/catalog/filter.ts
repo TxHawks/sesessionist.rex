@@ -1,6 +1,6 @@
 // The filter of every list: everything that's typed has to be there literally and in order. Only the folder screen has another
 // search (src/folders/fuzzy.ts).
-import { endsInWord, lowerCase, withoutAccents } from "./text.ts"
+import { endsInWord, withoutAccents, withoutCase } from "./text.ts"
 
 export interface FilterMatch {
   /** The whole name was typed. */
@@ -19,9 +19,9 @@ export interface FilterMatch {
  * Whether the filter `query` finds a row, by its name and, if that's known, its full path. What's searched is the path with
  * the name as one more folder at its end.
  *
- * Spaces, slashes and dots divide the filter into parts. After a space, the next part is anywhere later. After a slash, it's
- * at the start of a later folder's name; a slash at the start allows the first folder, too. After a dot, it's right after a
- * later dot in the same folder's name. The first part is anywhere.
+ * Spaces (U+0020 only), slashes and dots divide the filter into parts. After a space, the next part is anywhere later. After a
+ * slash, it's at the start of a later folder's name; a slash at the start allows the first folder, too. After a dot, it's right
+ * after a later dot in the same folder's name. The first part is anywhere.
  *
  * Without a slash in the filter, its end has to be in the row's name or in its folder's own name. If those are the same, they
  * count as one for a space: `web log` doesn't find `login-web` in a folder `login-web`.
@@ -47,9 +47,12 @@ export function matchFilter(query: string, name: string, path?: string, { icon =
   return match
 }
 
-/** A name without the icon that it starts with, as nobody types that. */
+/**
+ * A name without the icon that it starts with, as nobody types that. There can be nothing left. An emoji can start with any
+ * character, such as 1 or ↔, and has U+FE0F or U+20E3 after it then.
+ */
 const withoutIcon = (name: string): string =>
-  name.replace(/^[\s\p{Co}\p{So}\p{Cf}\ufe0e\ufe0f\u{1f3fb}-\u{1f3ff}]+/u, "") || name
+  name.replace(/^(?:[\s\p{Co}\p{So}\p{Cf}\ufe0e\ufe0f\u{1f3fb}-\u{1f3ff}]|(?![ -~])\p{Sm}|.[\ufe0f\u20e3]\u20e3?)+/u, "")
 
 // ---- Letters --------------------------------------------------------------------
 
@@ -60,7 +63,7 @@ function lettersOf(text: string): Letter[] {
   const letters: Letter[] = []
   let offset = 0
   for (const [letter] of text.matchAll(/\p{Script=Latin}\p{M}*|./gsu)) {
-    const exact = lowerCase(letter.normalize("NFC"))
+    const exact = withoutCase(letter.normalize("NFC"))
     // Some accents are still characters of their own.
     letters.push({ offset, exact, plain: withoutAccents(exact).replace(/^([a-z])\p{M}+/u, "$1") })
     offset += letter.length
@@ -102,7 +105,10 @@ function partsOf(query: string): Part[] {
   return parts
 }
 
-const spaced = (text: string): string => text.trim().replace(/ +/g, " ")
+/** Other spaces than U+0020 can be in a name, also in a branch's. */
+export const trimSpaces = (text: string): string => text.replace(/^ +| +$/g, "")
+
+const spaced = (text: string): string => trimSpaces(text).replace(/ +/g, " ")
 
 /** An accent counts only in a part that's typed with one, and a capital never. */
 const fits = ({ letters, accented }: Part, text: Letter[], at: number): boolean =>
@@ -124,9 +130,8 @@ function isWhole(parts: Part[], name: string): boolean {
 
 /** Where a part is, and the best way to go on from there. */
 interface Way {
-  /** Its first letter is at `at`, and the slash or dot that's typed before it at `from`. */
+  /** From its first character up to `end`, with the slash or dot that's typed before it. */
   from: number
-  at: number
   end: number
   next: Way | undefined
   /** How many characters are in the row's name, and how many parts aren't in the middle of a word, from this part on. */
@@ -157,7 +162,7 @@ function findWay(parts: Part[], { text, folder, name, repeated }: Searched, { at
       const next = bestOf(ways, end, until < 0 ? Infinity : until)
       if (following !== undefined && next === undefined) continue
       longer.push({
-        from: divided && at > 0 ? at - 1 : at, at, end, next,
+        from: divided && at > 0 ? at - 1 : at, end, next,
         // A slash doesn't count: the one before the name isn't in it.
         inName: (at < name ? 0 : letters.length + (after === "." ? 1 : 0)) + (next?.inName ?? 0),
         starts: (starts ? 1 : 0) + (next?.starts ?? 0),

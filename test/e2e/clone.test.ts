@@ -6,10 +6,10 @@ import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"
 import { test } from "node:test"
-import { readUses } from "../../src/state/uses.ts"
 import type { Definitions, Origin, StateDoc } from "../../src/types.ts"
 import { CLIENT, HOST_SESSION, RETURN_BLOCK, SESSIONS, createFixture } from "../support/fixture.ts"
 import { ScratchGit, isRunning, waitFor as until } from "../support/git-fixture.ts"
+import { usesIn } from "../support/state.ts"
 import type { App } from "../support/terminal.ts"
 
 const SSH = "git@github.com:acme/widget.git"
@@ -104,7 +104,7 @@ test("a new clone's only branch is launched under the draft's name, with the cod
   assert.deepEqual(origin.contacts(), [SSH, SSH])
   const draft = adhoc("code", destination, "Review")
   assert.deepEqual(readState(), { version: 1, entries: [draft], sessions: { [CREATED]: { root: checkout, preset_id: "code", origin: draft } } })
-  assert.deepEqual(readUses(stateFile).uses.map(({ presetId }) => presetId), ["code", undefined, undefined])
+  assert.deepEqual(usesIn(stateFile), { layouts: ["code"], sessions: 2 })
   assert.equal(fx.selected(), CREATED)
 })
 

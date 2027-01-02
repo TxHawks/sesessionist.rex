@@ -4,15 +4,19 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { matchFilter } from "../../src/catalog/filter.ts"
-import { markMatches } from "../../src/ui/draw.ts"
+
+/** The text with the characters at the offsets in brackets. Each offset has to be where a character starts, as it's drawn. */
+function inBrackets(text: string, offsets: Set<number>): string {
+  const characters = [...new Intl.Segmenter("en").segment(text)]
+  assert.deepEqual([...offsets].filter((offset) => !characters.some(({ index }) => index === offset)), [], text)
+  return characters.map(({ segment, index }) => offsets.has(index) ? `[${segment}]` : segment).join("").replaceAll("][", "")
+}
 
 /** The name, and the path if the row has one, with what's marked in brackets. */
 function marked(query: string, name: string, path?: string): string[] {
   const match = matchFilter(query, name, path)
   assert.ok(match, `${query} doesn't find ${name}`)
-  const brackets = (text: string, offsets: Set<number>) =>
-    markMatches<{ text: string; matched?: true }>([{ text }], offsets).map((span) => span.matched ? `[${span.text}]` : span.text).join("")
-  return [brackets(name, match.inName), ...(path === undefined ? [] : [brackets(path, match.inPath)])]
+  return [inBrackets(name, match.inName), ...(path === undefined ? [] : [inBrackets(path, match.inPath)])]
 }
 
 test("what's typed is marked, with its slashes and dots; what it skips isn't, nor the space that says so", () => {
@@ -70,6 +74,7 @@ test("marks are on the right characters after accents, icons, and letters whose 
     ["i/r", "x", "/İ/rex", "x", "/[İ/r]ex"],
     ["fe/r", "☀️rex", "/🎉 cafe\u0301/rex", "☀️[r]ex", "/🎉 ca[fe\u0301]/rex"],
     ["re", "👩‍💻 日本 rex", undefined, "👩‍💻 日本 [re]x"],
+    ["1", "1️⃣ rex1", undefined, "1️⃣ rex[1]"],
   ]
   for (const [query, name, path, ...expected] of cases) assert.deepEqual(marked(query, name, path), expected, query)
 })

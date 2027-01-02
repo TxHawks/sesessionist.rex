@@ -98,8 +98,8 @@ doesn't remove it.
 ## Layout
 
 After Alt-Z, choose one of your [layouts](configuration.md#layouts), listed with their numbers of
-tabs and panes. Type to [filter](screens-and-keys.md#filtering) them by name or by ID: one of the two
-has to match all that you type. The details show the session you'd get.
+tabs and panes. Type to [filter](screens-and-keys.md#filtering) them by name or by ID. The details
+show the session you'd get.
 
 Without any layouts, Alt-Z only explains that a folder alone can't launch a session.
 
@@ -146,10 +146,9 @@ the worktree has a `✕`: switch to one of them from home.
 If you started in a subfolder of a worktree, the session starts in the same subfolder of the
 worktree you choose. A worktree without that subfolder can't be used.
 
-The [filter](screens-and-keys.md#filtering) searches these texts, and one of them has to match all that
-you type:
+The [filter](screens-and-keys.md#filtering) searches these texts of a worktree:
 
-- the worktree's path, with its name as one more folder at the end
+- its path and name
 - its Git state: `branch` and the branch's name, or `detached`, and notes such as `locked`
 - what Enter does: `launch`, `switch` or `unavailable`. A match in this isn't marked
 

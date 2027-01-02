@@ -24,8 +24,8 @@
 import { basename, join } from "node:path"
 import type { AppApi, Screen } from "../app/api.ts"
 import type { WorktreeChoice } from "../app/hooks/worktree.ts"
-import { matchFilter } from "../catalog/filter.ts"
-import { lowerCase } from "../catalog/text.ts"
+import { matchFilter, trimSpaces } from "../catalog/filter.ts"
+import { withoutCase } from "../catalog/text.ts"
 import { verifiedBare } from "../clone/repository.ts"
 import { ChildNameConflict, PreflightRefused, checkoutName, listLocalBranches } from "../git/branches.ts"
 import type { BranchListing, BranchRow, SelectedSnapshot } from "../git/branches.ts"
@@ -87,7 +87,7 @@ export function createBranchList(app: AppApi, repository: ListedRepository,
 
   function itemsFor(query: string): Item[] {
     const found = rows.filter((row) => matched(row, query) !== undefined)
-    const name = withoutSpaces(query)
+    const name = trimSpaces(query)
     if (!names) return found
     if (name === "") return [...found, { kind: "new" }]
     // No branch's name has a space, so text with one that finds something is only a filter.
@@ -101,11 +101,11 @@ export function createBranchList(app: AppApi, repository: ListedRepository,
     ...(last !== undefined && { highlight: itemKey(last) }),
     rows: itemsFor,
     start(items, query) {
-      const text = withoutSpaces(query)
-      const lower = lowerCase(text)
+      const text = trimSpaces(query)
+      const same = withoutCase(text)
       // Of several, the name that was typed, or that in other letters, is likelier meant than one that only has it in it.
       const ways: ((name: string) => boolean)[] =
-        [(name) => name === text, (name) => lowerCase(name) === lower, (name) => lowerCase(name).includes(lower)]
+        [(name) => name === text, (name) => withoutCase(name) === same, (name) => withoutCase(name).includes(same)]
       for (const fits of ways) {
         const at = items.findIndex((item) => item.kind !== "new" && fits(item.name))
         if (at >= 0) return at
@@ -136,9 +136,6 @@ export function createBranchList(app: AppApi, repository: ListedRepository,
 /** Where the filter is in a branch's name, or undefined if it isn't. */
 const matched = ({ name }: BranchRow, query: string): ReadonlySet<number> | undefined =>
   matchFilter(query, display(name), undefined, { icon: false })?.inName
-
-/** The name that was typed. Only a space can't be in one; Git takes others, such as U+00A0. */
-const withoutSpaces = (query: string) => query.replace(/^ +| +$/g, "")
 
 const rowInk = ({ name, date, choice: { action } }: BranchRow, hits?: ReadonlySet<number>): RowInk =>
   checkoutInk(display(name), hits, [{ text: age(date), tone: "dim" }], { runs: action === "switch", refused: action === "unavailable", isNew: action === "create" })

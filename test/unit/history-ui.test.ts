@@ -6,6 +6,7 @@ import { test } from "node:test"
 import { createTestApp } from "tui"
 import { catalogRows } from "../../src/catalog/rows.ts"
 import type { Row } from "../../src/catalog/rows.ts"
+import { sumUses } from "../../src/state/frecency.ts"
 import type { Definitions, Origin } from "../../src/types.ts"
 import { createHistory } from "../../src/ui/history.ts"
 import type { CatalogListOptions } from "../../src/ui/home.ts"
@@ -28,7 +29,7 @@ const ENTRIES: Origin[] = [
 function catalog(entries = ENTRIES): Row[] {
   const found = (path: string) => path.endsWith("/gone") ? { ok: false as const, reason: `Directory not found: ${path}` } : { ok: true as const, path }
   return catalogRows({
-    definitions, home: HOME, hostSessionId: "session:host", sessions: [], recent: [], frecency: { session: () => 0, origin: () => 0, layout: () => 0 },
+    definitions, home: HOME, hostSessionId: "session:host", sessions: [], recent: [], frecency: sumUses([], {}),
     state: { version: 1, entries, sessions: {} },
     fs: { projectRoot: ({ root }) => found(`${HOME}/code/${root}`), sourceUsable: found, presetBaseUsable: () => true },
   }).history

@@ -6,13 +6,13 @@ import fs from "node:fs"
 import path from "node:path"
 import { test } from "node:test"
 import { fileURLToPath } from "node:url"
-import { readUses } from "../../src/state/uses.ts"
 import type { Origin } from "../../src/types.ts"
 import { HOST_SESSION, RETURN_BLOCK, SESSIONS, until } from "../support/fixture.ts"
 import { writeProgram } from "../support/stand-in.ts"
 import {
   LIST, READY, CREATED, FOCUS, SWITCH, BLOCKED, atlas, other, launcher, text, flat, says, dismissed,
 } from "../support/launch-pane.ts"
+import { usesIn } from "../support/state.ts"
 
 const FOCUS_BACK = ["focus", "-s", HOST_SESSION, RETURN_BLOCK]
 const PENDING = "New session state unknown; Retry if needed."
@@ -64,7 +64,7 @@ test("Edit MRU replays an ad hoc launch from its saved inputs", async (t) => {
   assert.equal(await app.waitExit(), 0)
   assert.equal(target().label, "Review")
   assert.deepEqual(readState().entries, [origin, atlas])
-  assert.deepEqual(readUses(stateFile).uses.map(({ presetId }) => presetId), [undefined, undefined], "no use of the layout")
+  assert.deepEqual(usesIn(stateFile), { layouts: [], sessions: 2 })
 })
 
 // ---- Before the request -----------------------------------------------------------
@@ -168,7 +168,7 @@ test("a directory made for a launch is still named when the handoff is refused",
   const [{ layout }] = target().request!.initial_windows as [{ layout: { split: { before: { block: { options: object } } } } }]
   assert.deepEqual([target().label, layout.split.before.block.options], ["new project", { cwd: source }])
   assert.deepEqual(readState().entries, [{ kind: "adhoc", preset_id: "dev", source_dir: source, base_name: "new project" }])
-  assert.deepEqual(readUses(stateFile).uses.map(({ presetId }) => presetId), ["dev", undefined, undefined], "one use of the layout")
+  assert.deepEqual(usesIn(stateFile), { layouts: ["dev"], sessions: 2 })
 })
 
 // ---- The pending or failed request --------------------------------------------------
