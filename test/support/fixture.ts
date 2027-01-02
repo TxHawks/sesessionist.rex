@@ -29,7 +29,7 @@ import type { App, AppOptions } from "./terminal.ts"
 const FIXTURE_BIN = fileURLToPath(new URL("../fixtures/bin", import.meta.url))
 
 /** Whether the launcher runs the native build, by the rule of libexec/runtime.sh: it's there, and no older than the bundle. */
-function runsNative(): boolean {
+export function runsNative(): boolean {
   const [native, bundle] = ["sesessionist", "sesessionist.mjs"].map((name) =>
     fs.statSync(new URL(`../../dist/${name}`, import.meta.url), { throwIfNoEntry: false }))
   return native !== undefined && !(bundle && bundle.mtimeMs > native.mtimeMs)

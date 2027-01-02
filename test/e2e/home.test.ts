@@ -161,7 +161,8 @@ test("a narrow pane keeps the details and wrapping navigation, and follows a res
   await app.waitFor("Switch to beta")
   app.resize(90, 30)
   await app.waitFor("tab next group    ⌃ R refresh    esc close")
-  assert.match(app.screen()[1]!, /SE\/SESSION\/IST +⌥ Z folder {3}⌥ G GitHub {3}⌥ M history/)
+  // Between them is this checkout's branch, if it isn't main: see version.test.ts.
+  assert.match(app.screen()[1]!, /SE\/SESSION\/IST .*⌥ Z folder {3}⌥ G GitHub {3}⌥ M history/)
   app.resize(120, 40)
   assert.match(text(await app.waitFor("Everything")), /History +⌥ M/)
 })

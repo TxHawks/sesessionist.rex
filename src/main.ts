@@ -1,11 +1,15 @@
 // Entry point of the bundle and of the native build: the launcher in its pane, its detached jobs, and the Startup command.
+import { homedir } from "node:os"
+import { resolve } from "node:path"
 import { runApp } from "tui"
 import { USAGE, parseArgs } from "./app/args.ts"
 import type { LauncherArgs } from "./app/args.ts"
 import { createContext, toolPath } from "./app/context.ts"
 import { createController } from "./app/controller.ts"
+import { cueOf, readVersion } from "./app/version.ts"
 import { runJob } from "./jobs/registry.ts"
 import { runStartup } from "./startup/main.ts"
+import { showCue } from "./ui/frame.ts"
 import { createMessage } from "./ui/message.ts"
 import { cancelAtInputEnd } from "./ui/wait.ts"
 
@@ -13,14 +17,20 @@ import { cancelAtInputEnd } from "./ui/wait.ts"
 const keyDelays = { escapeDelay: 50 }
 const mouse = { motion: false }
 
-/** What runs this program again: a runtime with the bundle, or the native build, where scriptc sets argv[0]. */
-const ITSELF = process.argv[0] === "scriptc" ? [process.execPath] : [process.execPath, process.argv[1]!]
+const NATIVE = process.argv[0] === "scriptc" // it sets that in the native build
+/** What runs this program again: a runtime with the bundle, or the native build. */
+const ITSELF = NATIVE ? [process.execPath] : [process.execPath, process.argv[1]!]
+/** The plugin's directory: both builds are in its dist/. */
+const ROOT = resolve(ITSELF.at(-1)!, "../..")
 
 async function main(argv: string[]): Promise<void> {
   const command = parseArgs(argv)
   switch (command.kind) {
     case "help":
       process.stdout.write(USAGE)
+      break
+    case "version":
+      process.stdout.write(versionText())
       break
     case "job":
       process.exitCode = await runJob(command.job, command.payloadPath)
@@ -36,7 +46,17 @@ async function main(argv: string[]): Promise<void> {
   }
 }
 
+const checkedOut = () => readVersion(ROOT, process.env.HOME || homedir())
+
+/** Which launcher this is. Without Git's files, that's only its build and where it is. */
+function versionText(): string {
+  const version = checkedOut()
+  const name = ["sesessionist", version?.branch, version?.commit].filter((part) => part !== undefined).join(" ")
+  return `${name}, ${NATIVE ? "native build" : "bundle"}\n${ROOT}\n`
+}
+
 async function runLauncher(args: LauncherArgs): Promise<number> {
+  showCue(cueOf(checkedOut()))
   process.env.PATH = toolPath(process.env)
   const created = createContext(args, process.env, ITSELF)
   if (!created.ok) return refuse(created.lines)

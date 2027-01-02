@@ -1,6 +1,10 @@
 // SE/SESSION/IST (MIT, see LICENSE). Generated from src/ by scripts/build.mjs; don't edit.
 // Includes tui, Copyright 2026 Vercel, Inc. (Apache-2.0), and Unicode data: see THIRD_PARTY_NOTICES.md.
 
+// src/main.ts
+import { homedir as homedir3 } from "node:os";
+import { resolve as resolve4 } from "node:path";
+
 // node_modules/.pnpm/tui@0.5.3/node_modules/tui/dist/text/width-data.js
 var zeroWidth = [
   768,
@@ -6289,8 +6293,8 @@ function runApp(options) {
   let awaiting = false;
   let halted = false;
   let settleDone = null;
-  const completion = new Promise((resolve3) => {
-    settleDone = resolve3;
+  const completion = new Promise((resolve5) => {
+    settleDone = resolve5;
   });
   function finish(code2) {
     if (stoppedWith !== null) {
@@ -6670,6 +6674,7 @@ Options:
   --startup             opened by the Startup command
   --notify-socket PATH  where to report a switch to another session (with --startup)
   -h, --help            show this help and exit
+  --version             show the version, the build and the plugin's directory, and exit
 `;
 var INCOMPLETE = "Open the launcher from the Rex app to supply its client, definitions and session.";
 var UNKNOWN = "Unknown launcher entry. Close this pane and reopen the launcher.";
@@ -6687,6 +6692,7 @@ function parseArgs(argv) {
   for (let at = 0; at < argv.length; at++) {
     const option = argv[at];
     if (option === "--help" || option === "-h") return { kind: "help" };
+    if (option === "--version") return { kind: "version" };
     if (option === "--startup") {
       startup = true;
       continue;
@@ -6881,7 +6887,7 @@ function runRex(env, args, opts = {}) {
 }
 function runArgv(argv, opts = {}) {
   const [file = "", ...args] = argv;
-  return new Promise((resolve3) => {
+  return new Promise((resolve5) => {
     const stdout = [];
     const stderr = [];
     let timedOut = false;
@@ -6889,7 +6895,7 @@ function runArgv(argv, opts = {}) {
     const notRun = (error) => {
       clearTimeout(timer);
       const spawnError2 = systemReason(error);
-      resolve3({ code: 127, stdout: "", stderr: `Couldn't run ${file}: ${spawnError2}`, spawnError: spawnError2 });
+      resolve5({ code: 127, stdout: "", stderr: `Couldn't run ${file}: ${spawnError2}`, spawnError: spawnError2 });
     };
     let child;
     try {
@@ -6915,7 +6921,7 @@ function runArgv(argv, opts = {}) {
       };
       if (timedOut) result.timedOut = true;
       if (!out.valid || !err.valid) result.undecodable = true;
-      resolve3(result);
+      resolve5(result);
     });
     if (opts.timeoutMs !== void 0) {
       timer = setTimeout(() => {
@@ -8201,7 +8207,7 @@ function pinCreatedDirectory(path, identity) {
 var MOST_OUTPUT = 64 * 1024 * 1024;
 var ZOXIDE_MISSING = "zoxide not found on PATH.";
 function queryZoxide(opts = {}) {
-  return new Promise((resolve3) => {
+  return new Promise((resolve5) => {
     const child = spawn2("zoxide", ["query", "--list"], {
       env: opts.env ?? process.env,
       signal: opts.signal,
@@ -8219,11 +8225,11 @@ function queryZoxide(opts = {}) {
     });
     child.on("error", (error) => {
       process.off("exit", stop);
-      resolve3({ spawnError: error.message });
+      resolve5({ spawnError: error.message });
     });
     child.on("close", (code2, signal) => {
       process.off("exit", stop);
-      resolve3({ code: code2 ?? 128 + osConstants.signals[signal], stdout, stderr });
+      resolve5({ code: code2 ?? 128 + osConstants.signals[signal], stdout, stderr });
     });
   });
 }
@@ -9143,7 +9149,7 @@ function git(args, opts = {}) {
   if (signal?.aborted) return Promise.resolve(notStarted({ aborted: true }));
   const gitArgs = allowTransport ? ["-c", "credential.interactive=false", ...args] : args;
   const [command, argv] = cwdIdentity === void 0 ? ["git", gitArgs] : ["/bin/sh", ["-c", CHECK_CWD, "sh", cwdIdentity, ...gitArgs]];
-  return new Promise((resolve3) => {
+  return new Promise((resolve5) => {
     const start = () => spawn3(command, argv, {
       cwd,
       env: gitEnvironment(env, { allowTransport }),
@@ -9155,7 +9161,7 @@ function git(args, opts = {}) {
     try {
       child = start();
     } catch (error) {
-      resolve3(notStarted({ spawnError: spawnError(error, cwd) }));
+      resolve5(notStarted({ spawnError: spawnError(error, cwd) }));
       return;
     }
     const out = [];
@@ -9173,7 +9179,7 @@ function git(args, opts = {}) {
       untrack(child);
       child.stdout.destroy();
       child.stderr.destroy();
-      resolve3(result);
+      resolve5(result);
     };
     const finish = ({ cutOff = false } = {}) => {
       if (!exit) return;
@@ -9250,10 +9256,10 @@ function gitDialog(args) {
   let wake = () => {
   };
   track(child, "SIGTERM");
-  const gone = new Promise((resolve3) => {
-    child.on("exit", () => resolve3());
+  const gone = new Promise((resolve5) => {
+    child.on("exit", () => resolve5());
     child.on("error", () => {
-      if (child.pid === void 0) resolve3();
+      if (child.pid === void 0) resolve5();
     });
   });
   const close = () => {
@@ -9282,7 +9288,7 @@ function gitDialog(args) {
     else force = setTimeout(terminate, TERM_MS);
     await gone;
     clearTimeout(force);
-    if (forced && child.pid !== void 0) await new Promise((resolve3) => afterGroup(child, resolve3));
+    if (forced && child.pid !== void 0) await new Promise((resolve5) => afterGroup(child, resolve5));
     untrack(child);
     child.stdout.destroy();
   };
@@ -9298,8 +9304,8 @@ function gitDialog(args) {
       signal?.addEventListener("abort", giveUp);
       try {
         while (output.length < reply.length && !closed && !given && !signal?.aborted) {
-          await new Promise((resolve3) => {
-            wake = resolve3;
+          await new Promise((resolve5) => {
+            wake = resolve5;
           });
         }
       } finally {
@@ -9963,6 +9969,11 @@ var BRAND = [
   { text: "/", tone: "hot", bold: true },
   { text: "IST", tone: "soft", bold: true }
 ];
+var CUE_LEAST = 16;
+var cue;
+function showCue(shown) {
+  cue = shown;
+}
 var inside2 = ({ x, y, columns, rows }, at) => at.x >= x && at.x < x + columns && at.y >= y && at.y < y + rows;
 function createFrame2() {
   let hits = [];
@@ -10160,6 +10171,7 @@ function drawRail(pen, rect, brandY, y, rail) {
   pen.fill(rect, ground);
   const [x, width] = [rect.x + 2, rect.columns - 4];
   pen.put(x, brandY, BRAND, { bg: ground });
+  drawCue(pen, { x, y: brandY + 1, columns: width }, ground);
   const entry2 = (icon, name, right, chosen, press) => (y2) => {
     const bg = chosen ? look.grey(0.14) : ground;
     const row = { x: rect.x + 1, y: y2, columns: rect.columns - 2, rows: 1 };
@@ -10199,7 +10211,15 @@ function drawTop(pen, at, rail) {
   const said = choices.find((ink) => inkWidth(ink) <= at.columns) ?? choices.at(-1);
   const width = Math.min(inkWidth(said), at.columns);
   pen.put(at.x + at.columns - width, at.y, said, { width });
-  if (width + inkWidth(BRAND) + 2 <= at.columns) pen.put(at.x, at.y, BRAND);
+  if (width + inkWidth(BRAND) + 2 > at.columns) return;
+  const x = 2 + pen.put(at.x, at.y, BRAND);
+  drawCue(pen, { x, y: at.y, columns: at.x + at.columns - width - 2 - x });
+}
+function drawCue(pen, { x, y, columns }, bg) {
+  if (cue === void 0 || columns < CUE_LEAST) return;
+  const commit = { text: ` ${cue.commit}`, tone: "faint" };
+  const end = pen.put(x, y, [{ text: cue.branch, tone: "faint" }], { bg, width: columns - widthOf(commit.text) });
+  pen.put(end, y, [commit], { bg });
 }
 var lastParts = (ink) => ink.map((span) => span.path ? { ...span, text: span.text.replace(/^.*\/(?=.)/, "") } : span);
 function drawFooter(pen, at, enter, hints) {
@@ -10355,8 +10375,8 @@ function createSheet(options) {
   }
   return {
     ignoresTypeAhead: options.ignoresTypeAhead,
-    open(resolve3) {
-      done = resolve3;
+    open(resolve5) {
+      done = resolve5;
     },
     keys,
     view: (frame) => drawOver(frame),
@@ -11061,8 +11081,8 @@ function createList(options) {
       }
       redraw();
     },
-    open(resolve3) {
-      done = resolve3;
+    open(resolve5) {
+      done = resolve5;
       options.onOpen?.();
     },
     close() {
@@ -11472,8 +11492,8 @@ function createWait(opts) {
   return {
     ...sheet,
     hinted: () => hinted,
-    open(resolve3) {
-      sheet.open(resolve3);
+    open(resolve5) {
+      sheet.open(resolve5);
       if (hinted) return spin();
       timer = setTimeout(() => {
         hinted = true;
@@ -11554,11 +11574,11 @@ var Display = class {
     this.#screen = next2;
     this.#live = true;
     const turn = ++this.#turn;
-    return new Promise((resolve3) => {
+    return new Promise((resolve5) => {
       next2.open((result) => {
         if (!this.#live || this.#turn !== turn) return;
         this.#closeScreen();
-        resolve3(result);
+        resolve5(result);
       });
     });
   }
@@ -12067,9 +12087,9 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
   }
   function end(result) {
     state.chosen = highlighted();
-    const resolve3 = done;
+    const resolve5 = done;
     done = void 0;
-    resolve3?.(result);
+    resolve5?.(result);
   }
   function choose(item) {
     if (item === void 0 && list2().search) return;
@@ -12389,8 +12409,8 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
     view,
     keys,
     decides: (key2) => goesOut(key2) || matchesShortcut(key2, "right"),
-    open(resolve3) {
-      done = resolve3;
+    open(resolve5) {
+      done = resolve5;
       change({});
       const { chosen } = state;
       if (chosen && isNew(chosen)) {
@@ -14549,7 +14569,7 @@ function createCloneForm(app, presetId) {
   return {
     keys,
     view: draw,
-    open: (resolve3) => void (done = resolve3),
+    open: (resolve5) => void (done = resolve5),
     close: () => void (done = void 0),
     focus
   };
@@ -15070,19 +15090,19 @@ async function createReceiptListener(dir) {
   };
   try {
     if (Buffer.byteLength(path) > MAX_SOCKET_PATH) throw new Error(`The startup socket path is too long: ${path}`);
-    await new Promise((resolve3, reject) => {
+    await new Promise((resolve5, reject) => {
       server.on("error", reject);
-      server.listen(path, resolve3);
+      server.listen(path, resolve5);
     });
   } catch (error) {
     close();
     throw error;
   }
-  const until = (done, timeoutMs) => new Promise((resolve3) => {
+  const until = (done, timeoutMs) => new Promise((resolve5) => {
     const finish = () => {
       clearTimeout(timer);
       waiting.delete(check2);
-      resolve3();
+      resolve5();
     };
     const check2 = () => {
       if (done()) finish();
@@ -15111,12 +15131,12 @@ function sendReceipt(path, receipt) {
 `);
 }
 function sendLine(path, line) {
-  return new Promise((resolve3) => {
+  return new Promise((resolve5) => {
     const socket = connect(path);
     const done = (sent) => {
       clearTimeout(timer);
       socket.destroy();
-      resolve3(sent);
+      resolve5(sent);
     };
     const timer = setTimeout(done, SEND_TIMEOUT_MS, false);
     socket.once("error", () => done(false));
@@ -15395,9 +15415,9 @@ function refuseTakenName(name, sessions, origin) {
 To switch, use the native session picker. To launch, rename that session or ${correction}.`);
 }
 function takeCreationLock({ rex }, signal) {
-  return new Promise((resolve3, reject) => {
+  return new Promise((resolve5, reject) => {
     const held = withCreationLock(rex.server, () => new Promise((free) => {
-      resolve3(async () => {
+      resolve5(async () => {
         free();
         await held;
       });
@@ -15544,7 +15564,7 @@ var FOCUS_TIMEOUT_MS = 5e3;
 function createController(context, options = {}) {
   let returnBlock = context.returnBlock;
   let finish;
-  const finished = new Promise((resolve3) => finish = resolve3);
+  const finished = new Promise((resolve5) => finish = resolve5);
   function end(code2, restoreFocus) {
     if (display2.end()) {
       const block = restoreFocus ? returnBlock : void 0;
@@ -15781,6 +15801,31 @@ function markUnavailable(row, reason) {
   row.selection = { kind: "unavailable", name: row.name, reason };
   delete row.worktree;
   delete row.folder;
+}
+
+// src/app/version.ts
+import { resolve as resolve3 } from "node:path";
+var MOST_BYTES = 1 << 20;
+function readVersion(root, home) {
+  const disk = createDisk(home);
+  disk.open(root);
+  const read = (...path) => disk.read(resolve3(...path), MOST_BYTES)?.trimEnd() ?? "";
+  const link = /^gitdir: *(.+)/.exec(read(root, ".git"))?.[1];
+  const gitDir = resolve3(root, link ?? ".git");
+  const head = read(gitDir, "HEAD");
+  const ref = /^ref: *(.+)/.exec(head)?.[1];
+  if (ref === void 0) return versionOf(head);
+  const repository = resolve3(gitDir, read(gitDir, "commondir"));
+  const packed = () => read(repository, "packed-refs").split("\n").find((line) => line.endsWith(` ${ref}`)) ?? "";
+  return versionOf(read(repository, ref) || packed(), safe(ref.replace("refs/heads/", "")));
+}
+function versionOf(commit, branch) {
+  const [, start] = /^([0-9a-f]{7})[0-9a-f]{33}/.exec(commit) ?? [];
+  return start === void 0 ? void 0 : { ...branch !== void 0 && { branch }, commit: start };
+}
+function cueOf(version) {
+  if (version?.branch === void 0 || version.branch === "main") return void 0;
+  return { branch: version.branch, commit: version.commit };
 }
 
 // src/launch/job.ts
@@ -16038,12 +16083,17 @@ async function listen() {
 // src/main.ts
 var keyDelays = { escapeDelay: 50 };
 var mouse = { motion: false };
-var ITSELF = process.argv[0] === "scriptc" ? [process.execPath] : [process.execPath, process.argv[1]];
+var NATIVE = process.argv[0] === "scriptc";
+var ITSELF = NATIVE ? [process.execPath] : [process.execPath, process.argv[1]];
+var ROOT = resolve4(ITSELF.at(-1), "../..");
 async function main(argv) {
   const command = parseArgs(argv);
   switch (command.kind) {
     case "help":
       process.stdout.write(USAGE);
+      break;
+    case "version":
+      process.stdout.write(versionText());
       break;
     case "job":
       process.exitCode = await runJob(command.job, command.payloadPath);
@@ -16058,7 +16108,16 @@ async function main(argv) {
       return process.exit(await runLauncher(command.args));
   }
 }
+var checkedOut = () => readVersion(ROOT, process.env.HOME || homedir3());
+function versionText() {
+  const version = checkedOut();
+  const name = ["sesessionist", version?.branch, version?.commit].filter((part) => part !== void 0).join(" ");
+  return `${name}, ${NATIVE ? "native build" : "bundle"}
+${ROOT}
+`;
+}
 async function runLauncher(args) {
+  showCue(cueOf(checkedOut()));
   process.env.PATH = toolPath(process.env);
   const created = createContext(args, process.env, ITSELF);
   if (!created.ok) return refuse(created.lines);
@@ -16087,13 +16146,13 @@ async function refuse(lines) {
     return 1;
   }
   const message2 = createMessage(lines, []);
-  await new Promise((resolve3) => {
+  await new Promise((resolve5) => {
     const stopWatching = cancelAtInputEnd(process.stdin, message2.keys);
     const app = runApp({ view: message2.view, keys: message2.keys, keyDelays, mouse });
     message2.open(() => {
       stopWatching();
       app.stop();
-      resolve3();
+      resolve5();
     });
   });
   return 1;

@@ -1,10 +1,11 @@
 // The launcher's frame (src/ui/frame.ts) with the parts that home doesn't use: steps, a lead before the field, a body of its
 // own, a problem as the note. A made-up draft stands in for the screens that will. What home shows is in home-ui.test.ts.
-// Also the mouse, and what gives way where there's little room, for all that's drawn in it.
+// Also the mouse, what gives way where there's little room, and the version that's tried out, for all that's drawn in it.
+// Which version that is: version.test.ts.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { createTestApp } from "tui"
-import { createFrame } from "../../src/ui/frame.ts"
+import { createFrame, showCue } from "../../src/ui/frame.ts"
 import type { FrameContent } from "../../src/ui/frame.ts"
 import { createList } from "../../src/ui/list.ts"
 import type { LayoutNode } from "../../src/types.ts"
@@ -76,6 +77,41 @@ test("without a rail, the steps so far are on the top line, as much of them as f
   assert.equal(top(44), "~/code/acme/website › Coding › Name")
   assert.equal(top(30), "website › Coding › Name")
   assert.equal(top(20), "Coding › Name")
+})
+
+test("the version that's tried out is beside the launcher's name, or under it in the rail, and takes no line", (t) => {
+  const sizes = [{ columns: 120, rows: 30 }, { columns: 120, rows: 9 }, { columns: 100, rows: 24 }, { columns: 90, rows: 9 }]
+  const screens = () => sizes.map((size) => open(size).app.screen())
+  const before = screens()
+  const cue = "filter-frecency 7cad863"
+  showCue({ branch: "filter-frecency", commit: "7cad863" })
+  t.after(() => showCue(undefined))
+  screens().forEach((screen, at) => {
+    assert.ok(screen.some((line) => line.includes(cue)), screen.join("\n"))
+    const without = screen.map((line) => line.replace(cue, " ".repeat(cue.length)).trimEnd())
+    assert.deepEqual(without, before[at]!.map((line) => line.trimEnd()), "all else is where it was")
+  })
+  const [railed] = screens()
+  const name = railed!.findIndex((line) => line.includes("SE/SESSION/IST"))
+  assert.equal(railed![name + 1]!.slice(0, 28).trim(), cue)
+})
+
+test("in a narrow pane, the version's branch is cut before its commit, and goes before the launcher's name or a step does", (t) => {
+  showCue({ branch: "filter-frecency", commit: "7cad863" })
+  t.after(() => showCue(undefined))
+  const { app } = open({ columns: 120, rows: 24 })
+  const top = (columns: number) => {
+    app.resize(columns, 24)
+    return app.screen()[1]!.trim().replace(/ {2,}/g, " | ")
+  }
+  const steps = "~/code/acme/website › Coding › Name"
+  assert.equal(top(90), `SE/SESSION/IST | filter-frecency 7cad863 | ${steps}`)
+  assert.equal(top(78), `SE/SESSION/IST | filter-fre… 7cad863 | ${steps}`)
+  assert.equal(top(70), `SE/SESSION/IST | ${steps}`)
+
+  showCue({ branch: "a-branch-whose-name-has-no-room-in-the-rail", commit: "7cad863" })
+  app.resize(120, 24)
+  assert.match(app.screen()[2]!, /^ {2}a-branch-whose-… 7cad863 {2}/)
 })
 
 test("a problem that has no room beside the text is under it, and the text scrolls with its cursor", () => {
