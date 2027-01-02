@@ -9796,12 +9796,10 @@ function lookOf(background) {
   const pick = mix(ground, VEIN, dark ? 0.2 : 0.22);
   const name = dark ? mix(VEIN, WING, 0.45) : 4870234;
   const onPick = mix(pick, ink, 0.8);
-  const categories = (lightness) => ({
-    running: oklch(lightness, 0.05, 130),
-    project: oklch(lightness, 0.05, 200),
-    preset: oklch(lightness, 0.05, 300),
-    adhoc: oklch(lightness, 0.05, 350)
-  });
+  const categories = (lightness) => {
+    const soft = (degrees) => oklch(lightness, 0.03, degrees);
+    return { running: soft(130), project: soft(200), preset: soft(300), adhoc: soft(350) };
+  };
   return {
     ground,
     grey,
@@ -9925,7 +9923,7 @@ function penIn(frame, hits, look, bounds, edge) {
   const colour = ({ tone = "text", hue, matched: matched4, faded }, bg, picked) => {
     if (matched4) return look.match;
     const shown = hue !== void 0 ? look.hue(hue) : (picked ? look.picked[tone] : void 0) ?? look[tone];
-    return faded ? mix(shown, bg, tone === "refused" ? 0.3 : 0.4) : shown;
+    return faded ? mix(shown, bg, 0.4) : shown;
   };
   const pen = {
     look,
