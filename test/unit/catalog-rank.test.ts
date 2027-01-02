@@ -124,12 +124,15 @@ test("icons, the ID, the layout and what's said about a row aren't searched", ()
   for (const query of [GLYPHS.preset, GLYPHS.running, "\u{f0493}", "☀", "qq"]) assert.deepEqual(home(rows, query), [], query)
   assert.deepEqual(home(rows, "/two"), ["\u{f0493} Two"], "the name starts after its icon")
   // An emoji can start with a digit or an arrow. A name of nothing else is found by its path.
-  const icons = ["1️⃣ rex", "#️⃣ rex", "↔️ rex", "→ rex", "👩‍💻 rex", "🇩🇪 rex", "⁉️ rex", "🚀", "\u{f0493}"]
+  const icons = ["1️⃣ rex", "#️⃣ rex", "↔️ rex", "☀\u2002rex", "👩‍💻 rex", "🇩🇪 rex", "⁉️ rex", "🚀", "\u{f0493}"]
   const marked = icons.map((name) => row("running", name, "/src"))
-  for (const icon of ["1", "#", "↔", "→", "👩", "💻", "🇩", "⁉", "🚀", "\u{f0493}"]) assert.deepEqual(home(marked, icon), [], icon)
+  for (const icon of ["1", "#", "↔", "☀", "\u2002", "👩", "💻", "🇩", "⁉", "🚀", "\u{f0493}"]) assert.deepEqual(home(marked, icon), [], icon)
   assert.deepEqual(home(marked, "/rex"), icons.slice(0, 7))
   assert.deepEqual(home(marked, "src/"), icons)
-  assert.deepEqual(home(["1 rex", "#rex", "~rex", "+1"].map((name) => row("running", name)), "1"), ["1 rex", "+1"], "what's on a keyboard isn't an icon")
+  // What can be text isn't an icon: the whole name is found as it's written.
+  for (const name of ["1 rex", "#rex", "+1", "−1", "＋1", "±2", "→ rex", "\u00a0atlas"]) {
+    assert.deepEqual(home([row("running", `${name} more`), row("adhoc", name), row("running", name.slice(1))], name), [name, `${name} more`], name)
+  }
 })
 
 // ---- The order ----------------------------------------------------------------

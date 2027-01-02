@@ -36,18 +36,22 @@ function scratch(t: { after(fn: () => void): void }, files: Record<string, strin
   return { path, at, text: (name = "uses") => readFileSync(at(name), "utf8"), names: () => readdirSync(dirname(path)).sort() }
 }
 
-/** Do this just before a file is put in place, by a rename or a link. Returns what ends it. */
-function beforePublishing(t: TestContext, act: () => void): () => void {
-  const mocks = (["renameSync", "linkSync"] as const).map((name) => {
-    const publish = fs[name]
-    return t.mock.method(fs, name, (from: string, to: string) => {
-      act()
-      publish(from, to)
+type Step = "mkdirSync" | "openSync" | "writeFileSync" | "linkSync" | "renameSync" | "rmSync" | "unlinkSync"
+/** What puts a file in its place. */
+const PUBLISHING: Step[] = ["linkSync", "renameSync"]
+
+/** Do this just before each of these steps, with the paths that the step is about. Returns what ends it. */
+function before(t: TestContext, steps: Step[], act: (step: Step, paths: string) => void): () => void {
+  const mocks = steps.map((name) => {
+    const step = fs[name] as (...args: unknown[]) => unknown
+    return t.mock.method(fs, name, (...args: unknown[]) => {
+      act(name, args.filter((arg) => typeof arg === "string").join(" "))
+      return step(...args)
     })
   })
   return () => mocks.forEach(({ mock }) => mock.restore())
 }
-const fail = () => { throw new Error("EIO: i/o error") }
+const fail = (code = "EIO") => { throw Object.assign(new Error(code), { code }) }
 
 test("the example is read as what it says", (t) => {
   const { path } = scratch(t, { uses: EXAMPLE })
@@ -137,7 +141,7 @@ test("a record that can't be read has nothing, and recording leaves it as it is"
 
 test("a record that can't be saved stays as it was, without an error or a file left behind", (t) => {
   const { path, at, text, names } = scratch(t, { uses: EXAMPLE })
-  const end = beforePublishing(t, fail)
+  const end = before(t, PUBLISHING, () => fail())
   recordArrivals(path, LAST, "session:a")
   end()
   assert.equal(text(), EXAMPLE)
@@ -200,7 +204,7 @@ test("a record that exists isn't made again, even if it's empty or can't be read
 
 test("recent-sessions stays until the record is saved", (t) => {
   const { path, text, names } = scratch(t, { "recent-sessions": "session:a\n" })
-  const end = beforePublishing(t, fail)
+  const end = before(t, PUBLISHING, () => fail())
   recordArrivals(path, 1000, "session:b")
   assert.deepEqual(names(), ["recent-sessions"])
   assert.equal(text("recent-sessions"), "session:a\n")
@@ -222,23 +226,49 @@ test("an arrival without a record is recorded after the earlier sessions", (t) =
   assert.deepEqual(names(), ["mru.json", "uses"])
 })
 
-test("launchers that open at the same moment make one record, which keeps the earlier sessions and both arrivals", (t) => {
-  const { path, names } = scratch(t, {
-    "mru.json": history({ [V7]: { ...fix, preset_id: "base" } }), "recent-sessions": `${V7}\nsession:old\n`,
+const EARLIER = { "mru.json": history({ [V7]: { ...fix, preset_id: "base" } }), "recent-sessions": `${V7}\nsession:old\n` }
+
+for (const links of [true, false]) {
+  const where = links ? "" : ", also on a disk without hard links"
+
+  test(`of launchers that open at the same moment, each keeps the earlier sessions and the other's arrival${where}`, (t) => {
+    // One of them does all that it does before the first step of the other, or before the second, and so on.
+    let steps = Infinity
+    for (let nth = 0; nth < steps; nth++) {
+      const { path, names } = scratch(t, EARLIER)
+      let step = 0
+      let at: Step | undefined
+      let other = false
+      const end = before(t, ["mkdirSync", "openSync", "writeFileSync", "rmSync", "unlinkSync", ...PUBLISHING], (name) => {
+        if (!other && step++ === nth) {
+          at = name
+          other = true
+          recordArrivals(path, V7_TIME + DAY, "session:b")
+          other = false
+        }
+        if (!links && name === "linkSync") fail("ENOTSUP")
+      })
+      recordArrivals(path, V7_TIME + DAY, "session:a")
+      end()
+      steps = step
+      // Without links, what's saved at the very moment of a save is lost, as always, but never the earlier sessions.
+      const kept = !links && at === "renameSync" ? ["session:a"] : ["session:a", "session:b"]
+      const { order, uses } = readUses(path)
+      assert.deepEqual([order.slice(0, -2).sort(), order.slice(-2)], [kept, [V7, "session:old"]], `step ${nth}, ${at}`)
+      assert.deepEqual(uses.map(({ sessionId }) => sessionId).sort(), [V7, ...kept], `step ${nth}, ${at}`)
+      assert.deepEqual(names(), ["mru.json", "uses"], `step ${nth}, ${at}`)
+    }
+    assert.ok(steps > 5)
   })
-  const end = beforePublishing(t, () => {
-    end()
-    recordArrivals(path, V7_TIME + DAY, "session:b") // the other one does all that it does
-  })
-  recordArrivals(path, V7_TIME + DAY + 1, "session:a")
-  assert.deepEqual(readUses(path), {
-    order: ["session:a", "session:b", V7, "session:old"],
-    uses: [
-      { time: V7_TIME + DAY + 1, sessionId: "session:a" }, { time: V7_TIME + DAY, sessionId: "session:b" },
-      { time: V7_TIME, sessionId: V7, launch: fix },
-    ],
-  })
-  assert.deepEqual(names(), ["mru.json", "uses"])
+}
+
+test("a temporary file that can't be deleted keeps nothing from being recorded, nor recent-sessions from being deleted", (t) => {
+  const { path, names } = scratch(t, EARLIER)
+  const end = before(t, ["rmSync", "unlinkSync"], (_, paths) => { if (paths.includes(".tmp-")) fail("EPERM") })
+  recordArrivals(path, V7_TIME + DAY, "session:a")
+  end()
+  assert.deepEqual(readUses(path).order, ["session:a", V7, "session:old"])
+  assert.deepEqual(names().filter((name) => !name.includes(".tmp-")), ["mru.json", "uses"])
 })
 
 for (const [what, make] of [

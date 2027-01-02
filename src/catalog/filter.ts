@@ -48,11 +48,12 @@ export function matchFilter(query: string, name: string, path?: string, { icon =
 }
 
 /**
- * A name without the icon that it starts with, as nobody types that. There can be nothing left. An emoji can start with any
- * character, such as 1 or ↔, and has U+FE0F or U+20E3 after it then.
+ * A name without the icon that it starts with, and the space after that, as nobody types them. There can be nothing left. An
+ * emoji can start with any character, such as 1 or ↔, and has U+FE0F or U+20E3 after it then. On its own, that's text, as are
+ * − and ±.
  */
 const withoutIcon = (name: string): string =>
-  name.replace(/^(?:[\s\p{Co}\p{So}\p{Cf}\ufe0e\ufe0f\u{1f3fb}-\u{1f3ff}]|(?![ -~])\p{Sm}|.[\ufe0f\u20e3]\u20e3?)+/u, "")
+  name.replace(/^ *(?:(?:[\p{Co}\p{So}\p{Cf}\ufe0e\ufe0f\u{1f3fb}-\u{1f3ff}]|.[\ufe0f\u20e3]\u20e3?)\s*)*/u, "")
 
 // ---- Letters --------------------------------------------------------------------
 

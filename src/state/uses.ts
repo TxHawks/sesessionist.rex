@@ -5,12 +5,13 @@
 // It only decides an order, so nothing here throws or is reported. As in the history, the last of two saves at the same
 // moment wins. A record that's there but can't be read is left as it is.
 //
-// Only seeding makes the record. So whatever comes first after an upgrade, the sessions of earlier versions count.
+// The first arrival makes the record, from what earlier versions saved. So whatever comes first after an upgrade, the sessions of
+// those count.
 import { randomBytes } from "node:crypto"
 import fs from "node:fs"
 import { dirname, join } from "node:path"
 import type { Origin } from "../types.ts"
-import { isOrigin, readBytes, readState } from "./document.ts"
+import { exists, isOrigin, readBytes, readState, removeQuietly } from "./document.ts"
 
 /** More than anyone runs. Sessions that have ended are only forgotten this way. */
 const CAPACITY = 100
@@ -55,19 +56,33 @@ function load(statePath: string): Lines | undefined {
   return lines && { order: lines.filter((line) => !line.includes("\t")), uses: lines.filter((line) => line.includes("\t")) }
 }
 
-/** Throws if it can't be saved, and with `isNew` also if there's something in its place by now. */
-function save(statePath: string, { order, uses }: Lines, { isNew = false } = {}): void {
+/** Throws if it can't be saved. With `isNew`, it replaces nothing: if there's something in its place by now, it returns false. */
+function save(statePath: string, { order, uses }: Lines, { isNew = false } = {}): boolean {
   const file = beside(statePath, "uses")
   const temp = `${file}.tmp-${randomBytes(6).toString("hex")}`
   const lines = [...[...new Set(order)].slice(0, CAPACITY), ...uses]
   fs.mkdirSync(dirname(file), { recursive: true })
   try {
     fs.writeFileSync(temp, lines.map((line) => `${line}\n`).join(""), { flag: "wx" })
-    if (isNew) fs.linkSync(temp, file) // unlike a rename, it replaces nothing
-    else fs.renameSync(temp, file)
+    if (isNew) return putNew(temp, file)
+    fs.renameSync(temp, file)
+    return true
   } finally {
-    fs.rmSync(temp, { force: true })
+    removeQuietly(temp)
   }
+}
+
+/** Put the file `temp` at `file`, and return true, or false if there's something. Throws if it can't be done. */
+function putNew(temp: string, file: string): boolean {
+  try {
+    fs.linkSync(temp, file) // unlike a rename, it replaces nothing
+  } catch {
+    if (exists(file)) return false
+    // Some disks have no hard links. What another launcher saves between these two lines is replaced. That has the earlier
+    // sessions, too, so only its arrival is lost, as with any two saves at the same moment.
+    fs.renameSync(temp, file)
+  }
+  return true
 }
 
 /** When the use was, in Unix seconds, or undefined if the line doesn't say. */
@@ -134,49 +149,42 @@ function earlierOrder(statePath: string): string[] {
 }
 
 /**
- * The record. If there's none, it's made from what earlier versions saved: the launch history, and `recent-sessions`, which
- * it replaces. Throws if it can't be read or made.
+ * Make the record from what earlier versions saved, which is the launch history and `recent-sessions`, and delete the latter. The
+ * first arrivals are in it from the start: once it's there, another launcher can go on from it. If one was faster, its record is
+ * returned, to go on from that. Throws if there can't be one.
  */
-function loadOrSeed(statePath: string): Lines | undefined {
-  const found = load(statePath)
-  if (found !== undefined) return found
-  const seeded: Lines = { order: earlierOrder(statePath), uses: earlierUses(statePath) }
-  try {
-    save(statePath, seeded, { isNew: true })
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error
-    return load(statePath) // another launcher was faster, and has maybe recorded more by now
-  }
-  try {
-    fs.rmSync(beside(statePath, "recent-sessions"), { force: true })
-  } catch {
-    // Nobody reads it any more.
-  }
-  return seeded
+function makeRecord(statePath: string, withArrivals: (record: Lines) => Lines | undefined): Lines | undefined {
+  const earlier: Lines = { order: earlierOrder(statePath), uses: earlierUses(statePath) }
+  if (!save(statePath, withArrivals(earlier) ?? earlier, { isNew: true })) return load(statePath) // none: a link that leads nowhere
+  fs.rmSync(beside(statePath, "recent-sessions"), { force: true })
+  return undefined
 }
 
 /**
  * Record that the user is in the session `current`, at the time `now` in Unix seconds, and that they then arrived in `target`,
  * if there's one. Being in the last recorded arrival is nothing new. In another session, they arrived in a way that nobody
- * recorded, such as with Rex's sidebar, so that's an arrival, too. If there's no record, it's made first.
+ * recorded, such as with Rex's sidebar, so that's an arrival, too. If there's no record, it's made.
  */
 export function recordArrivals(statePath: string, now: number, current: string, target?: Arrival): void {
-  try {
-    const record = loadOrSeed(statePath)
-    if (record === undefined) return // a link that leads nowhere
-    const { order, uses } = record
+  /** What the record is then, or undefined if it stays as it is. */
+  const withArrivals = ({ order, uses }: Lines): Lines | undefined => {
     const arrivals: Arrival[] = target ? [target] : [] // the last one first
     if (order[0] !== current) arrivals.push({ sessionId: current, launch: readState(statePath).doc.sessions[current] })
-    if (arrivals.length === 0) return
+    if (arrivals.length === 0) return undefined
     const time = Math.floor(now)
     const added = arrivals.flatMap(({ sessionId, launch, presetId }) => [
       ...(presetId === undefined ? [] : [`${time}\t${sessionId}\t${JSON.stringify({ preset_id: presetId })}`]),
       launch ? launchUse(time, sessionId, launch) : `${time}\t${sessionId}`,
     ])
-    save(statePath, {
+    return {
       order: [...arrivals.map(({ sessionId }) => sessionId), ...order],
       uses: [...added, ...uses.filter((line) => (timeOf(line) ?? -Infinity) >= time - USES_KEPT)],
-    })
+    }
+  }
+  try {
+    const record = load(statePath) ?? makeRecord(statePath, withArrivals)
+    const changed = record && withArrivals(record)
+    if (changed !== undefined) save(statePath, changed)
   } catch {
     // The record stays as it was.
   }

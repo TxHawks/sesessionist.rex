@@ -580,7 +580,8 @@ end)
 -- Last session ----------------------------------------------------------------
 
 -- Running: SESSION and OTHER. Returns the stub and how to go to the last
--- session from `session`, with what the app was then asked for.
+-- session from `session`, with what the app was then asked for. A second app is
+-- another `client`.
 local function with_recent(...)
 	local stub = plugin()
 	environment.XDG_STATE_HOME = scratch()
@@ -588,9 +589,10 @@ local function with_recent(...)
 	local path = dir .. "/recent-sessions"
 	shell("mkdir -p " .. rex_stub.quote(dir))
 	if select("#", ...) > 0 then write_lines(path, { ... }) end
-	local function jump(session)
+	local function jump(session, client)
 		stub.performed = {}
-		local ok, reason = stub:run({ session_id = session, block_id = WORK, client_id = "client:app" }, {}, "sesessionist_last")
+		local ctx = { session_id = session, block_id = WORK, client_id = client or "client:app" }
+		local ok, reason = stub:run(ctx, {}, "sesessionist_last")
 		return ok and stub.performed or reason
 	end
 	return stub, jump, function() return output_of("cat " .. rex_stub.quote(path) .. " 2>/dev/null"):gsub("\n", " ") .. "" end, dir
@@ -630,14 +632,33 @@ test("before there's a record, the key goes back to a session that recent-sessio
 	equal(jump(SESSION), go_to("session:new"))
 end)
 
+test("before there's a record, the key goes back in each app to where it was pressed there", function()
+	local stub, jump = with_recent(OTHER)
+	stub.sessions["session:new"] = {}
+	equal(jump("session:new", "client:one"), go_to(OTHER))
+	equal(jump(SESSION, "client:two"), go_to(OTHER))
+	equal(jump(OTHER, "client:one"), go_to("session:new"))
+	equal(jump(OTHER, "client:two"), go_to(SESSION))
+end)
+
+test("once the record has replaced recent-sessions, the key knows nothing from before, also if the record is deleted", function()
+	local stub, jump, _, dir = with_recent(OTHER)
+	stub.sessions["session:new"] = {}
+	equal(jump("session:new"), go_to(OTHER))
+	shell("rm " .. rex_stub.quote(dir .. "/recent-sessions"))
+	equal(jump(OTHER), NOWHERE)
+end)
+
 test("a pipe in place of the record is left alone, and the key goes by recent-sessions without waiting for it", function()
-	local _, jump, _, dir = with_recent(OTHER)
-	local pipe = rex_stub.quote(dir .. "/uses")
-	shell("mkfifo " .. pipe)
-	-- Whoever does wait for it gets an empty record after a second.
-	shell(("(while sleep 1 && [ -p %s ]; do : >%s; done) >/dev/null 2>&1 &"):format(pipe, pipe))
-	equal(jump(SESSION), go_to(OTHER))
-	shell("[ -p " .. pipe .. " ] && rm " .. pipe)
+	for _, mode in ipairs({ "600", "400" }) do
+		local _, jump, _, dir = with_recent(OTHER)
+		local pipe = rex_stub.quote(dir .. "/uses")
+		shell(("mkfifo -m %s %s"):format(mode, pipe))
+		-- Whoever does wait for it goes on after a second, but then it has gone.
+		shell(("(while sleep 1 && mv %s %s.late; do chmod 600 %s.late; : >%s.late; done) >/dev/null 2>&1 &"):format(pipe, pipe, pipe, pipe))
+		equal(jump(SESSION), go_to(OTHER), mode)
+		shell("[ -p " .. pipe .. " ] && rm " .. pipe)
+	end
 end)
 
 test("with nowhere to go, the last session says so", function()

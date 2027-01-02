@@ -269,9 +269,9 @@ end
 local CAPACITY = 100
 local USES_KEPT = 90 * 24 * 60 * 60
 
--- While there's no record: the order with this action's own arrivals, so that the
--- key goes back from wherever it went. A reload forgets it.
-local unsaved_order
+-- While there's no record, each app's last jump with the key, so that it goes back
+-- even to a session that `recent-sessions` doesn't have. A reload forgets them.
+local jumps = {}
 
 local function state_path(name)
 	local state = os.getenv("XDG_STATE_HOME") or ""
@@ -281,9 +281,10 @@ end
 
 -- The lines of a file that aren't empty, or nil if it can't be read. To open a pipe
 -- for reading only would wait for its writer, and to read from it, too. But it has no
--- end to seek. A file that can't be written can still be read.
+-- end to seek. What can't be opened for writing, too, can still be a file to read.
 local function read_lines(path)
-	local file = io.open(path, "r+") or io.open(path, "r")
+	local file = io.open(path, "r+")
+	if not file and (rex.exec({ "/bin/test", "-f", path }) or {}).ok then file = io.open(path, "r") end
 	if not file then return nil end
 	local text = file:seek("end") and file:seek("set") and file:read("*a")
 	file:close()
@@ -323,6 +324,13 @@ local function read_record(path)
 	return order, uses
 end
 
+-- The order that earlier versions saved, with the app's last jump first. It's empty
+-- once the launcher has replaced that file, also if the record is deleted later.
+local function earlier_order(client)
+	local order, jump = read_lines(state_path("recent-sessions")) or {}, jumps[client]
+	return order[1] and jump and order_after(jump.target, jump.left, order) or order
+end
+
 -- Record the arrival in a session. Leaving one isn't a use, but if the one that's
 -- left isn't the last arrival, the user came there in another way, such as with
 -- Rex's sidebar, and that arrival is recorded first.
@@ -346,20 +354,17 @@ local function go_to_last(ctx)
 	for _, session in ipairs(checked(message, live.sessions, "no session list from Rex")) do
 		running[session.session_id] = true
 	end
+	local client = ctx.client_id or ""
 	local record = state_path("uses")
 	local order, uses = read_record(record)
-	if order then
-		unsaved_order = nil
-	else
-		order = unsaved_order or read_lines(state_path("recent-sessions")) or {}
-	end
+	order = order or earlier_order(client)
 	for _, id in ipairs(order) do
 		if id ~= current and running[id] then
 			rex.client.queue("session.select", { session_id = id })
 			if uses then
 				record_uses(record, id, current, order, uses)
 			else
-				unsaved_order = order_after(id, current, order)
+				jumps[client] = { target = id, left = current }
 			end
 			return
 		end

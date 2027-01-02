@@ -1,7 +1,7 @@
 // Frecency: how much and how lately something was used, as one number. It's the sum of the uses in the record (uses.ts), each
-// worth half as much as one that came 7 days later. Only how two sums compare means something, and time alone never changes
-// that. So the last use in the record is worth 1, whenever it was: going by the clock instead, rounding would decide between
-// equal sums, and differently from one second to the next.
+// worth half as much as one that came 7 days later. The number is a time, in Unix seconds: that at which a single use would be
+// worth as much as all of them. So it depends on nothing else, neither on the clock nor on what else was used, and as it's in
+// whole seconds, equal sums are the same number.
 //
 // At most one use an hour counts for the same thing in the same folder, so a project can have one in each of its worktrees. For
 // a layout, it's one in all folders. That's checked here, as the record has every arrival, whoever recorded it.
@@ -27,44 +27,48 @@ const originKey = (origin: Origin): string => JSON.stringify(origin.kind === "pr
 /** What a launch is counted under: where it was started from, and its folder. */
 const launchKey = ({ origin, root }: Launch): string => JSON.stringify([root, originKey(origin)])
 
-/** What has counted so far, for each key. */
-type Counts = Map<string, { last: number; sum: number }>
+/** For each key, when the last use was that counted, and the sum of all that did, where that last one is worth 1. */
+type Sums = Map<string, { last: number; sum: number }>
+
+function add(sums: Sums, key: string, time: number): void {
+  const before = sums.get(key)
+  sums.set(key, { last: time, sum: before === undefined ? 1 : 1 + before.sum * 2 ** ((before.last - time) / HALF_LIFE) })
+}
+
+/** As `add`, but only if the last one is an hour ago. Returns whether it is. */
+function addHourly(sums: Sums, key: string, time: number): boolean {
+  const before = sums.get(key)
+  if (before !== undefined && time - before.last < HOUR) return false
+  add(sums, key, time)
+  return true
+}
+
+function frecencyOf(sums: Sums, key: string): number {
+  const found = sums.get(key)
+  return found === undefined ? 0 : found.last + Math.round(HALF_LIFE * Math.log2(found.sum))
+}
 
 /** The frecency of everything in the record. `launches` is what the launch history knows of sessions, also of those that have ended. */
 export function sumUses(uses: Use[], launches: Record<string, Launch>): Frecency {
   const launchOf = (sessionId: string) => Object.hasOwn(launches, sessionId) ? launches[sessionId] : undefined
-  // The oldest first, so that the same uses always add up to the same number. That's also why an origin's uses are added up
-  // one by one, and not by folder.
-  const sorted = uses.slice().sort((a, b) => a.time - b.time)
-  const latest = sorted.at(-1)?.time ?? 0
-  const worth = (time: number) => 2 ** ((time - latest) / HALF_LIFE)
-  const sessions: Counts = new Map()
-  const launched: Counts = new Map()
-  const layouts: Counts = new Map()
-  const origins = new Map<string, number>()
-  /** Returns whether the use counts. */
-  const count = (counts: Counts, key: string, time: number): boolean => {
-    const before = counts.get(key)
-    if (before !== undefined && time - before.last < HOUR) return false
-    counts.set(key, { last: time, sum: (before?.sum ?? 0) + worth(time) })
-    return true
-  }
-  for (const { time, sessionId, launch = launchOf(sessionId), presetId } of sorted) {
+  const sessions: Sums = new Map()
+  const launched: Sums = new Map()
+  const layouts: Sums = new Map()
+  const origins: Sums = new Map()
+  for (const { time, sessionId, launch = launchOf(sessionId), presetId } of uses.slice().sort((a, b) => a.time - b.time)) {
     if (presetId !== undefined) {
-      count(layouts, presetId, time)
+      addHourly(layouts, presetId, time)
       continue
     }
-    count(sessions, sessionId, time)
-    if (launch === undefined || !count(launched, launchKey(launch), time)) continue
-    const key = originKey(launch.origin)
-    origins.set(key, (origins.get(key) ?? 0) + worth(time))
+    addHourly(sessions, sessionId, time)
+    if (launch !== undefined && addHourly(launched, launchKey(launch), time)) add(origins, originKey(launch.origin), time)
   }
   return {
     session(sessionId) {
       const launch = launchOf(sessionId)
-      return (launch === undefined ? sessions.get(sessionId) : launched.get(launchKey(launch)))?.sum ?? 0
+      return launch === undefined ? frecencyOf(sessions, sessionId) : frecencyOf(launched, launchKey(launch))
     },
-    origin: (origin) => origins.get(originKey(origin)) ?? 0,
-    layout: (presetId) => layouts.get(presetId)?.sum ?? 0,
+    origin: (origin) => frecencyOf(origins, originKey(origin)),
+    layout: (presetId) => frecencyOf(layouts, presetId),
   }
 }

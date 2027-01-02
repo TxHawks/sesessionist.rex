@@ -8692,7 +8692,7 @@ function createKnown({ definitions, env, home, bases, disk, written }) {
   const ranks = /* @__PURE__ */ new Map();
   const state = { done: false };
   const realHome = canonical(home);
-  function add(real) {
+  function add2(real) {
     if (seen.has(real) || entries2.length >= MOST_FOLDERS) return;
     seen.add(real);
     const path = written.path(real);
@@ -8725,7 +8725,7 @@ function createKnown({ definitions, env, home, bases, disk, written }) {
       if (signal?.aborted) return;
       if (real === void 0 || ranks.has(real)) continue;
       ranks.set(real, ranks.size);
-      add(real);
+      add2(real);
       start(real, BELOW_USED);
     }
     if (signal?.aborted) return;
@@ -8735,7 +8735,7 @@ function createKnown({ definitions, env, home, bases, disk, written }) {
       const real = await disk.locate(path);
       if (signal?.aborted) return;
       if (real === void 0) continue;
-      add(real);
+      add2(real);
       start(real, BELOW_BASE);
     }
     queue.push(...places);
@@ -8757,7 +8757,7 @@ function createKnown({ definitions, env, home, bases, disk, written }) {
         const folders = listed[nth];
         inside3.set(path, { below, folders });
         for (const folder of folders) {
-          add(folder);
+          add2(folder);
           if (below > 1) queue.push({ path: folder, below: below - 1 });
           if (performance.now() - turn < TURN_MS) continue;
           await nextTurn();
@@ -9336,38 +9336,41 @@ var HOUR = 60 * 60;
 var HALF_LIFE = 7 * 24 * HOUR;
 var originKey = (origin) => JSON.stringify(origin.kind === "project" ? [origin.project_id] : [origin.preset_id, origin.source_dir, origin.base_name]);
 var launchKey = ({ origin, root }) => JSON.stringify([root, originKey(origin)]);
+function add(sums, key2, time) {
+  const before2 = sums.get(key2);
+  sums.set(key2, { last: time, sum: before2 === void 0 ? 1 : 1 + before2.sum * 2 ** ((before2.last - time) / HALF_LIFE) });
+}
+function addHourly(sums, key2, time) {
+  const before2 = sums.get(key2);
+  if (before2 !== void 0 && time - before2.last < HOUR) return false;
+  add(sums, key2, time);
+  return true;
+}
+function frecencyOf(sums, key2) {
+  const found = sums.get(key2);
+  return found === void 0 ? 0 : found.last + Math.round(HALF_LIFE * Math.log2(found.sum));
+}
 function sumUses(uses, launches) {
   const launchOf = (sessionId) => Object.hasOwn(launches, sessionId) ? launches[sessionId] : void 0;
-  const sorted = uses.slice().sort((a, b) => a.time - b.time);
-  const latest = sorted.at(-1)?.time ?? 0;
-  const worth = (time) => 2 ** ((time - latest) / HALF_LIFE);
   const sessions = /* @__PURE__ */ new Map();
   const launched = /* @__PURE__ */ new Map();
   const layouts = /* @__PURE__ */ new Map();
   const origins = /* @__PURE__ */ new Map();
-  const count2 = (counts, key2, time) => {
-    const before2 = counts.get(key2);
-    if (before2 !== void 0 && time - before2.last < HOUR) return false;
-    counts.set(key2, { last: time, sum: (before2?.sum ?? 0) + worth(time) });
-    return true;
-  };
-  for (const { time, sessionId, launch: launch2 = launchOf(sessionId), presetId } of sorted) {
+  for (const { time, sessionId, launch: launch2 = launchOf(sessionId), presetId } of uses.slice().sort((a, b) => a.time - b.time)) {
     if (presetId !== void 0) {
-      count2(layouts, presetId, time);
+      addHourly(layouts, presetId, time);
       continue;
     }
-    count2(sessions, sessionId, time);
-    if (launch2 === void 0 || !count2(launched, launchKey(launch2), time)) continue;
-    const key2 = originKey(launch2.origin);
-    origins.set(key2, (origins.get(key2) ?? 0) + worth(time));
+    addHourly(sessions, sessionId, time);
+    if (launch2 !== void 0 && addHourly(launched, launchKey(launch2), time)) add(origins, originKey(launch2.origin), time);
   }
   return {
     session(sessionId) {
       const launch2 = launchOf(sessionId);
-      return (launch2 === void 0 ? sessions.get(sessionId) : launched.get(launchKey(launch2)))?.sum ?? 0;
+      return launch2 === void 0 ? frecencyOf(sessions, sessionId) : frecencyOf(launched, launchKey(launch2));
     },
-    origin: (origin) => origins.get(originKey(origin)) ?? 0,
-    layout: (presetId) => layouts.get(presetId)?.sum ?? 0
+    origin: (origin) => frecencyOf(origins, originKey(origin)),
+    layout: (presetId) => frecencyOf(layouts, presetId)
   };
 }
 
@@ -9391,11 +9394,21 @@ function save(statePath, { order, uses }, { isNew: isNew2 = false } = {}) {
   try {
     fs4.writeFileSync(temp, lines.map((line) => `${line}
 `).join(""), { flag: "wx" });
-    if (isNew2) fs4.linkSync(temp, file);
-    else fs4.renameSync(temp, file);
+    if (isNew2) return putNew(temp, file);
+    fs4.renameSync(temp, file);
+    return true;
   } finally {
-    fs4.rmSync(temp, { force: true });
+    removeQuietly(temp);
   }
+}
+function putNew(temp, file) {
+  try {
+    fs4.linkSync(temp, file);
+  } catch {
+    if (exists(file)) return false;
+    fs4.renameSync(temp, file);
+  }
+  return true;
 }
 function timeOf(line) {
   const time = /^(\d+)\t/.exec(line)?.[1];
@@ -9442,39 +9455,31 @@ function earlierOrder(statePath) {
     return [];
   }
 }
-function loadOrSeed(statePath) {
-  const found = load2(statePath);
-  if (found !== void 0) return found;
-  const seeded = { order: earlierOrder(statePath), uses: earlierUses(statePath) };
-  try {
-    save(statePath, seeded, { isNew: true });
-  } catch (error) {
-    if (error.code !== "EEXIST") throw error;
-    return load2(statePath);
-  }
-  try {
-    fs4.rmSync(beside(statePath, "recent-sessions"), { force: true });
-  } catch {
-  }
-  return seeded;
+function makeRecord(statePath, withArrivals) {
+  const earlier = { order: earlierOrder(statePath), uses: earlierUses(statePath) };
+  if (!save(statePath, withArrivals(earlier) ?? earlier, { isNew: true })) return load2(statePath);
+  fs4.rmSync(beside(statePath, "recent-sessions"), { force: true });
+  return void 0;
 }
 function recordArrivals(statePath, now, current, target) {
-  try {
-    const record = loadOrSeed(statePath);
-    if (record === void 0) return;
-    const { order, uses } = record;
+  const withArrivals = ({ order, uses }) => {
     const arrivals = target ? [target] : [];
     if (order[0] !== current) arrivals.push({ sessionId: current, launch: readState(statePath).doc.sessions[current] });
-    if (arrivals.length === 0) return;
+    if (arrivals.length === 0) return void 0;
     const time = Math.floor(now);
     const added = arrivals.flatMap(({ sessionId, launch: launch2, presetId }) => [
       ...presetId === void 0 ? [] : [`${time}	${sessionId}	${JSON.stringify({ preset_id: presetId })}`],
       launch2 ? launchUse(time, sessionId, launch2) : `${time}	${sessionId}`
     ]);
-    save(statePath, {
+    return {
       order: [...arrivals.map(({ sessionId }) => sessionId), ...order],
       uses: [...added, ...uses.filter((line) => (timeOf(line) ?? -Infinity) >= time - USES_KEPT)]
-    });
+    };
+  };
+  try {
+    const record = load2(statePath) ?? makeRecord(statePath, withArrivals);
+    const changed = record && withArrivals(record);
+    if (changed !== void 0) save(statePath, changed);
   } catch {
   }
 }
@@ -9497,7 +9502,7 @@ function matchFilter(query2, name, path, { icon = true } = {}) {
   }
   return match;
 }
-var withoutIcon = (name) => name.replace(new RegExp("^(?:[\\s\\p{Co}\\p{So}\\p{Cf}\\ufe0e\\ufe0f\\u{1f3fb}-\\u{1f3ff}]|(?![ -~])\\p{Sm}|.[\\ufe0f\\u20e3]\\u20e3?)+", "u"), "");
+var withoutIcon = (name) => name.replace(/^ *(?:(?:[\p{Co}\p{So}\p{Cf}\ufe0e\ufe0f\u{1f3fb}-\u{1f3ff}]|.[\ufe0f\u20e3]\u20e3?)\s*)*/u, "");
 function lettersOf(text2) {
   const letters = [];
   let offset = 0;

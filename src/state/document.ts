@@ -207,7 +207,7 @@ function lstat(path: string): BigIntStats | null {
 }
 
 /** Whether anything is seen at `path`. */
-function exists(path: string): boolean {
+export function exists(path: string): boolean {
   try {
     return lstat(path) !== null
   } catch {
@@ -386,7 +386,8 @@ function refusal(op: StateOp): string | undefined {
 const suffix = () => randomBytes(6).toString("hex")
 const tempFor = (name: string) => `${name}.tmp-${suffix()}`
 
-function removeQuietly(path: string): void {
+/** A file that can't be deleted stays. */
+export function removeQuietly(path: string): void {
   try {
     fs.unlinkSync(path)
   } catch {}
