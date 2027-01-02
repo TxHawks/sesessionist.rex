@@ -144,18 +144,27 @@ test("icons, the ID, the layout and what's said about a row aren't searched", ()
 
 test("a whole name comes first, then matches at the starts of words, then the others; on home, ties go by group", () => {
   const rows = [
-    row("adhoc", "prerex"), row("adhoc", "my-rex"), row("running", "trex"), row("running", "rex tools"),
-    row("project", "rexes"), row("preset", "Rex"),
+    row("adhoc", "prerex"), row("adhoc", "my-rex"), row("project", "trex"), row("project", "rex tools"), row("adhoc", "Rex"),
   ]
-  assert.deepEqual(home(rows, "rex"), ["Rex", "rex tools", "rexes", "my-rex", "trex", "prerex"])
-  assert.deepEqual(history(rows, "rex"), ["Rex", "my-rex", "rex tools", "rexes", "prerex", "trex"])
+  assert.deepEqual(home(rows, "rex"), ["Rex", "rex tools", "my-rex", "trex", "prerex"])
+  assert.deepEqual(history(rows, "rex"), ["Rex", "my-rex", "rex tools", "prerex", "trex"])
 })
 
-test("after a whole name, what has the highest frecency comes first, whatever its group and however it matches", () => {
+test("only a whole name comes before the running sessions, however much the rest is used and however well it matches", () => {
   const used = (category: Category, name: string, frecency: number) => row(category, name, undefined, { frecency })
   const rows = [
-    row("running", "rex tools"), used("running", "prerex", 0.5), used("running", "my rex", 0.25), row("project", "trex"),
-    used("preset", "trex two", 3), row("adhoc", "Rex"),
+    row("running", "trex"), row("running", "rex tools"), used("running", "prerex", 1),
+    used("project", "rexes", 3), used("preset", "rex two", 2), row("adhoc", "Rex"),
+  ]
+  assert.deepEqual(home(rows, "rex"), ["Rex", "prerex", "rex tools", "trex", "rexes", "rex two"])
+  assert.deepEqual(home([...rows, used("running", "rex", 0.5)], "rex").slice(0, 3), ["rex", "Rex", "prerex"])
+})
+
+test("of what isn't running, the highest frecency comes first after a whole name, whatever its group and however it matches", () => {
+  const used = (category: Category, name: string, frecency: number) => row(category, name, undefined, { frecency })
+  const rows = [
+    row("project", "rex tools"), used("project", "prerex", 0.5), used("project", "my rex", 0.25), row("project", "trex"),
+    used("adhoc", "trex two", 3), row("adhoc", "Rex"),
   ]
   for (const order of [home, history]) {
     assert.deepEqual(order(rows, "rex"), ["Rex", "trex two", "prerex", "my rex", "rex tools", "trex"])
@@ -164,7 +173,7 @@ test("after a whole name, what has the highest frecency comes first, whatever it
 })
 
 test("matches with the same frecency are ordered as those without one", () => {
-  const rows = [["adhoc", "my-rex"], ["running", "trex"], ["running", "rex tools"], ["project", "rexes"]] as const
+  const rows = [["adhoc", "my-rex"], ["project", "trex"], ["project", "rex tools"], ["preset", "rexes"]] as const
   const used = rows.map(([category, name]) => row(category, name, undefined, { frecency: 2 }))
   assert.deepEqual(home(used, "rex"), ["rex tools", "rexes", "my-rex", "trex"])
   assert.deepEqual(history(used, "rex"), ["my-rex", "rex tools", "rexes", "trex"])

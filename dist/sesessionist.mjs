@@ -9597,8 +9597,9 @@ function rankRows(rows, query2, { grouped }) {
   rows.forEach((row, index) => {
     const match = matchFilter(query2, row.name, row.path);
     if (match === void 0) return;
+    const running = row.category === "running";
     const group = grouped ? GROUPS.indexOf(row.category) : 0;
-    found.push({ row, rank: [match.whole ? 0 : 1, -(row.frecency ?? 0), match.atWords ? 0 : 1, group, index] });
+    found.push({ row, rank: [match.whole ? 0 : 1, running ? 0 : 1, -(row.frecency ?? 0), match.atWords ? 0 : 1, group, index] });
   });
   return found.sort((a, b) => compareRanks(a.rank, b.rank)).map(({ row }) => row);
 }

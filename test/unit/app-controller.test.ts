@@ -212,7 +212,7 @@ test("with a filter, the running sessions that are used most and most recently c
   assert.deepEqual(running(), unfiltered)
 })
 
-test("with a filter, projects and recent launches are ordered by all their uses, among the running sessions", async (t) => {
+test("with a filter, projects and recent launches are ordered by all their uses, after the running sessions", async (t) => {
   const { context, at, setSessions, writeState } = scratch(t)
   for (const folder of ["api", "web", "notes", "drafts"]) mkdirSync(at(folder))
   context.definitions.projects = Object.fromEntries(["api", "web"].map((id) => [`rex-${id}`, { preset: "dev", name: id, root: at(id) }]))
@@ -237,7 +237,7 @@ test("with a filter, projects and recent launches are ordered by all their uses,
   const home = ["rex once", "rex often", "rex-api", "rex-web", "rex drafts", "rex notes"]
   assert.deepEqual(rows(), home)
   app.type("rex")
-  const filtered = ["rex notes", "rex often", "rex-web", "rex once", "rex-api", "rex drafts"]
+  const filtered = ["rex often", "rex once", "rex notes", "rex-web", "rex-api", "rex drafts"]
   assert.deepEqual(rows(), filtered)
   press("tab", "tab")
   assert.deepEqual(rows(), ["rex-web", "rex-api"])
@@ -260,29 +260,30 @@ test("with a filter, projects and recent launches are ordered by all their uses,
   press("escape")
   await until(() => rows().length === 4, "home without the launches")
   app.type("rex")
-  assert.deepEqual(rows(), ["rex often", "rex-web", "rex once", "rex-api"])
+  assert.deepEqual(rows(), ["rex often", "rex once", "rex-web", "rex-api"])
   writeState({ entries, sessions })
   press("ctrl+r")
   await until(() => rows().length === 6, "home with the launches again")
   assert.deepEqual(rows(), filtered)
 })
 
-test("with a filter, a layout's place among the other rows depends on how much and how lately it was chosen", async (t) => {
+test("with a filter, a layout's place among what isn't running depends on how much and how lately it was chosen", async (t) => {
   const { context, at, setSessions } = scratch(t)
-  setSessions([HOST, "alpha"], ["session:once", "bet once"], ["session:never", "bet never"])
+  setSessions([HOST, "alpha"], ["session:never", "bet never"])
+  context.definitions.projects = { "bet-web": { preset: "calm", name: "Web", root: at("src") } }
   context.definitions.presets = Object.fromEntries(["busy", "calm", "idle"].map((id) => [id, { label: `Bet ${id}`, tabs: TABS }]))
   const launched = (preset_id: string) => ({ origin: adhoc(preset_id, "/code/notes", "notes"), root: "/code/notes" })
   writeFileSync(at("state/uses"), `${HOST}\n` + [
-    useLine(1, "session:ended", { preset_id: "calm" }), useLine(2, "session:once"), useLine(20, "session:b", { preset_id: "busy" }),
+    useLine(1, "session:ended", { preset_id: "calm" }), useLine(2, "session:c", { origin: project("bet-web"), root: at("src") }), useLine(20, "session:b", { preset_id: "busy" }),
     useLine(20, "session:b", launched("busy")), useLine(30, "session:a", { preset_id: "busy" }),
     useLine(40, "session:a", launched("idle")), useLine(50, "session:a", launched("idle")), // replays, or from before the upgrade
   ].join(""))
   const { app, waitFor, screen } = launch(context)
   const rows = () => listed(screen()).map((row) => row.replace(/ {2,}.*/, "")).filter((row) => /^bet/i.test(row))
   await waitFor("Bet busy")
-  assert.deepEqual(rows(), ["bet never", "bet once", "Bet busy", "Bet calm", "Bet idle"])
+  assert.deepEqual(rows(), ["bet never", "bet-web", "Bet busy", "Bet calm", "Bet idle"])
   app.type("bet")
-  assert.deepEqual(rows(), ["Bet busy", "Bet calm", "bet once", "bet never", "Bet idle"])
+  assert.deepEqual(rows(), ["bet never", "Bet busy", "Bet calm", "bet-web", "Bet idle"])
 })
 
 test("flipping between two sessions changes their order each time, but only without a filter", async (t) => {

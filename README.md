@@ -78,9 +78,9 @@ If a step gives another result, see
 All but the last of these start on **home**, the launcher's first screen. In a list, type to filter,
 and choose with ↑ ↓ and Enter. The line at the bottom says what Enter will do.
 
-A filter finds what you type literally and in order, such as `web log` in `web-login`. What you use
-most is at or near the top. On home, each match says what it is, such as `project: api`.
-[Filtering](docs/guide/screens-and-keys.md#filtering) has the rest.
+A filter finds what you type literally and in order, such as `web log` in `web-login`. On home, a name
+that you type in full comes first, then the running sessions, then what you use most. Each match says
+what it is, such as `project: api`. [Filtering](docs/guide/screens-and-keys.md#filtering) has the rest.
 
 ### Switch to a running session
 

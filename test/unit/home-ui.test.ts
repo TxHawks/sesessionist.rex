@@ -355,7 +355,7 @@ test("with a filter, the titles go, and each match says its category instead; a 
     .join("\n").trim().split("\n")
   app.type("api")
   assert.deepEqual(list(), [
-    "project: api", "running: my api", "layout:  Rest API", "recent:  api two", "running: sapi", "recent:  rapid",
+    "project: api", "running: my api", "running: sapi", "layout:  Rest API", "recent:  api two", "recent:  rapid",
   ])
   assert.match(screen(), /6 items\n/)
   app.press("tab")

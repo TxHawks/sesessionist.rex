@@ -70,15 +70,16 @@ These rules are the same everywhere:
   characters are ordinary text, such as `-`, `_`, and those with a meaning in fzf's search: `'` `^` `$`
   `!` `|`.
 
-On home and in the history, the matches are in this order:
+On home and in the history, these matches come first. Where that leaves several, the next point
+decides between them:
 
 1. The row whose whole name you typed
-2. Those that you've used, whatever their group, first those that you
-   [use most and most recently](#how-much-something-was-used)
-3. Those where each part that you typed is at the start of a word
-4. The others
+2. On home, the running sessions, also those that you've never used
+3. What you [use most and most recently](#how-much-something-was-used), whatever its group, before
+   what you've never used
+4. Matches where each part that you typed is at the start of a word
 
-On home, matches that are equal in this go by group. Otherwise they keep the order that they have
+On home, matches that are equal in all this go by group. Otherwise they keep the order that they have
 without a filter. The other lists always keep their order.
 
 So on home, groups can mix. That's why there are no titles over them while there's a filter. Each
@@ -198,8 +199,9 @@ what you chose led to a session that already ran.
 
 With a filter, the order on home and in the history depends on all [uses](#when-a-session-counts-as-used),
 not only on the last one. Each counts half as much after 7 days, a quarter after 14, and so on. So a
-project that you use every day comes before a session that you've just used for the first time. If you
-use nothing for a while, the order stays as it was.
+project that you use every day comes before one that you've just used for the first time. If you use
+nothing for a while, the order stays as it was. Running sessions are ordered by this only among
+themselves, as [they come before the rest](#filtering).
 
 | Row | Its uses |
 |---|---|
