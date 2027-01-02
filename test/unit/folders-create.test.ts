@@ -138,7 +138,7 @@ test("a base directory that goes up from a link is the folder it leads to", (t) 
   assert.deepEqual(follow({ folder, text: "real/" }), { folder: at("elsewhere/real"), text: "" })
 })
 
-test("a new folder is likelier meant only if none has the text as it is", async (t) => {
+test("a new folder is likelier meant only if the text finds none, or only letters in order", async (t) => {
   const { at, make, zoxide, finder } = scratch(t)
   make("code/fe/", "code/theme/", "code/vex/web/", "notes/")
   zoxide([at("code/fe"), at("code/vex"), at("code/vex/web")])
@@ -148,6 +148,10 @@ test("a new folder is likelier meant only if none has the text as it is", async 
   assert.equal(likely("code", "heme"), false)
   assert.equal(likely("code", "tme"), true) // letters in order
   assert.equal(likely("code", "fe/theme"), true)
+  make("code/web-login/", "code/next-app.js/")
+  assert.equal(likely("code", "web log"), false)
+  assert.equal(likely("code", "next.js"), false)
+  assert.equal(likely("code", "log web"), true) // not in order
   assert.equal(likely("code", "v/we"), false)
   assert.equal(likely("notes", "web"), true)
   await look(() => {})

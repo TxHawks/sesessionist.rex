@@ -12,7 +12,7 @@
 //   a key typed   spot = finder.follow({ folder: spot.folder, text: field.value })   // `vex/` has gone into vex
 //                 found = finder.search(spot)
 //   a row drawn   finder.glance(row.path), and markMatches with row.matched()
-//   the highlight, until it's moved   creation.likely ? the Create line : found.folders[0]
+//   the highlight, until it's moved   creation.likely ? the Create line : found.folders[0], or nothing if it's found.held
 //   Tab           spot = expand(found, moved ? highlighted : undefined) ?? spot
 //   Enter         resolveSource(row.path, …), or createDirectory(creation.row)
 //
@@ -53,7 +53,10 @@ export interface IndexState {
 }
 
 export interface Finder {
-  /** What the text finds, or without text the folder's own children. `hidden` includes hidden folders. */
+  /**
+   * What the text finds, or without text the folder's own children. `hidden` includes hidden folders. It has the rules of every
+   * list's filter. Similar folders are only found if nothing fits by those, which isn't sure until `look` is done.
+   */
   search(spot: Spot & { hidden?: boolean }): Search
   /** What typing does at once: a whole name with a slash, `../`, `~/…/` and `/…/` go there. Otherwise nothing changes. */
   follow(spot: Spot): Spot

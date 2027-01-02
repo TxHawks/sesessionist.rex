@@ -184,13 +184,14 @@ test("results are grouped, whole paths elsewhere, and the best one is highlighte
   assert.match(ui.bar(), /^~\/code\/find /, "← clears it")
 })
 
-test("the rest of a name is shown after the text, and Tab writes out a short path", (t) => {
+test("the rest of a name is shown after the text, and Tab writes out a short path", async (t) => {
   const { at, make, context } = scratch(t)
   make("ai-foo/gogo/ohoh/inner/", "ai-foo/gogo/other/")
   const ui = open(t, { context: context(), state: { folder: at(""), text: "" } })
   ui.press("tab")
   assert.match(ui.bar(), /^~\/find /, "without text, nothing")
   ui.type("ai")
+  await found(ui)
   assert.match(ui.bar(), /^~\/ai-foo \|/)
   ui.type("-/gg/oo")
   assert.match(ui.bar(), /^~\/ai-\/gg\/oo {2}⇥ ~\/ai-foo\/gogo\/ohoh \|/)
@@ -321,6 +322,42 @@ function heldZoxide({ at, make, zoxide }: Scratch, ...paths: string[]) {
   zoxide(`while [ -e '${at("hold")}' ]; do /bin/sleep 0.02; done; ${paths.map((path) => `echo '${at(path)}'`).join("; ")}`)
   return { go: () => rmSync(at("hold")) }
 }
+
+test("similar folders are shown only once it's sure that nothing fits better, and until then nothing stands in for them", async (t) => {
+  const fx = scratch(t)
+  const { at, make, context } = fx
+  make("code/harvest/scripts/", "far/harvest/src/", "far/notes/")
+  const { go } = heldZoxide(fx, "far/notes", "far/harvest/src")
+  const [ui, none] = [0, 1].map(() => open(t, { context: context(), state: { folder: at("code"), text: "" } })) as [Ui, Ui]
+  ui.type("ha/sr")
+  none.type("hv/sr")
+  for (const each of [ui, none]) {
+    assert.match(each.screen(), /Still looking…/)
+    assert.doesNotMatch(each.screen(), /scripts|Similar/)
+    assert.match(each.screen(), /Create ~\/code\/harvest\/sr /, "it can still be created")
+    assert.equal(each.marked(), undefined, "but it isn't likelier meant")
+    assert.doesNotMatch(each.bar(), /⇥/)
+    each.press("tab", "enter")
+    assert.deepEqual(each.results, [])
+  }
+  go()
+  for (const each of [ui, none]) {
+    const seen = new Set<string>()
+    await until(() => {
+      each.rest()
+      for (const line of each.screen().match(/(Similar|In|Elsewhere)\b.*?(?= {2}|\n)/g) ?? []) seen.add(line)
+      return /of [\d,]+ folders/.test(each.bar())
+    }, each.screen)
+    assert.deepEqual([...seen], each === ui ? ["Elsewhere"] : ["Similar in ~/code", "Similar elsewhere"])
+  }
+  assert.equal(ui.marked(), "~/far/harvest/src")
+  assert.doesNotMatch(ui.screen(), /scripts/)
+  assert.equal(none.marked(), "harvest/scripts")
+  none.press("ctrl+u")
+  none.app.input("\x1b[200~../fr\x1b[201~") // typed, ../ goes there at once
+  none.rest()
+  assert.match(none.screen(), /Similar folders *\n.* ~\/far/)
+})
 
 test("a folder that the highlight was moved to stays, however many better ones are found", async (t) => {
   const fx = scratch(t)

@@ -65,9 +65,15 @@ your permission then.
 Type to find folders in the one you're in and, under **Elsewhere**, in other places. Folders
 from here come first, unless the text fits much better elsewhere. What matched is underlined.
 
-- **Bits of a path work.** `v/fe` finds `vex/fe`, and `ai-/gg/oo` finds `ai-foo/gogo/ohoh`.
-  Each part can be a name, a bit of it, or its first letter and some later ones in order.
-  Capitals never count, and accents only if you type them.
+- **Bits of a path work**, by the rules of [every list's filter](screens-and-keys.md#filtering): `v/fe`
+  finds `vex/fe`, and `web log` finds `web-login`. But on this screen:
+  - The text always has to end in the folder's own name, also with a `/` in it: `ha/sr` finds
+    `harvest/src`, but not all the folders below that.
+  - With a `/` at the end, it finds a folder and what's directly in it: `v/` finds `vex` and `vex/fe`.
+- **If nothing fits by these rules**, wherever it's looked for, you get folders that are only similar.
+  Their titles say so, such as **Similar elsewhere**. In these, each part of the text can be any bit of a
+  name, or its first letter and some later ones in order: `ai-/gg/oo` finds `ai-foo/gogo/ohoh`. So you can
+  still find a folder that you hardly remember. They're shown only once the search is done.
 - **`~/`, `/` and `../` start from there:** your home directory, the top of the disk, or the
   parent folder. `~` is expanded, but `${HOME}` is taken literally.
 - **A folder's whole name and a slash** go into it at once.
@@ -86,7 +92,8 @@ folders then take the place of zoxide's.
 
 While you type, the line above the results says which folder you could create, such as
 `Create ~/code/vex/new`, or why there's none. Alt-N creates it at once. Enter does so only if that
-line is highlighted, which it is from the start when no existing folder is likelier meant.
+line is highlighted, which it is from the start when no existing folder is likelier meant. One that fits
+by [the filter's rules](#finding-a-folder) always is, but one that's only similar may not be.
 
 Only the last part of a path can be new. The folders before it must exist, but you can type
 them short: `v/new` can create `new` in `vex`. Check the path on the Create line first, as another

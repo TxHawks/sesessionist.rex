@@ -1,4 +1,5 @@
 // The fuzzy matcher of the folder screen's search, like fzf's: it finds a word's letters in order, with others between them.
+// It's only for when nothing fits by the rules that this search shares with every list's filter: see src/folders/strict.ts.
 // fzf's extended-search operators (' ^ $ ! |) are ordinary characters here.
 import { endsInWord, lowerCase, withoutAccents } from "../catalog/text.ts"
 

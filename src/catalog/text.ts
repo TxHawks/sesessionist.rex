@@ -35,7 +35,7 @@ export function withoutCase(text: string): string {
   return same
 }
 
-/** Lowercase one character at a time: on a whole string, a final Σ would become ς. Only for the folder screen's search. */
+/** Lowercase one character at a time: on a whole string, a final Σ would become ς. Only for the folder screen's similar matches. */
 export function lowerCase(text: string): string {
   let lower = ""
   for (const char of text) lower += char.toLowerCase()

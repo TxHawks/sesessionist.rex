@@ -20,10 +20,20 @@ test("each part of a short path is a name, its start, a bit of it or letters in 
 })
 
 test("closer matches come first: a whole name, its start, a word in it, a bit, then letters in order", (t) => {
+  const { home, at, make, finder } = scratch(t)
+  make("x/fe/", "x/feeds/", "x/my-fe/", "y/my-fe/", "y/cafe/", "y/file/", "y/off/", "y/wife-fe/", "z/cafe/", "z/feeds/", "z/my-fe/", "z/fe/")
+  const { search } = finder()
+  assert.deepEqual(shown(search({ folder: home, text: "x/fe" })), ["x/fe", "x/feeds"])
+  assert.deepEqual(shown(search({ folder: home, text: "y/fe" })), ["y/my-fe", "y/wife-fe", "y/cafe", "y/file"])
+  assert.deepEqual(shown(search({ folder: at("z"), text: "fe" })), ["fe", "feeds", "my-fe", "cafe"])
+})
+
+test("several words or a dot are as close as what's typed is together: a whole name comes first", (t) => {
   const { home, make, finder } = scratch(t)
-  make("x/fe/", "x/feeds/", "x/my-fe/", "x/cafe/", "x/file/", "x/off/", "x/wife-fe/")
-  assert.deepEqual(shown(finder().search({ folder: home, text: "x/fe" })),
-    ["x/fe", "x/feeds", "x/my-fe", "x/wife-fe", "x/cafe", "x/file"])
+  make("a-web-login/", "web log/", "web logs/", "web-log/", "cobweb-log/", "next-app.js/", "next.js/", "my-next.js/")
+  const { search } = finder()
+  assert.deepEqual(shown(search({ folder: home, text: "web log" })), ["web log", "web logs", "web-log", "a-web-login", "cobweb-log"])
+  assert.deepEqual(shown(search({ folder: home, text: "next.js" })), ["next.js", "next-app.js", "my-next.js"])
 })
 
 test("a path can start at home, at the root or in the parent, wherever the user is", (t) => {
@@ -38,7 +48,7 @@ test("a path can start at home, at the root or in the parent, wherever the user 
     return near[0]!
   }
   const found = only("~/co/v/fe")
-  assert.deepEqual({ ...found, matched: found.matched() }, { path: at("code/vex/fe"), shown: "~/code/vex/fe", from: home, matched: new Set([2, 3, 7, 11, 12]) })
+  assert.deepEqual({ ...found, matched: found.matched() }, { path: at("code/vex/fe"), shown: "~/code/vex/fe", from: home, matched: new Set([0, 1, 2, 3, 6, 7, 10, 11, 12]) })
   assert.deepEqual([only("../co/vex").path, only("../co/vex").shown], [at("code/vex"), "~/code/vex"])
   assert.equal(only(`${home}/code/ve`).path, at("code/vex"))
   assert.equal(only(`${home}/code/ve`).from, "/")
@@ -59,7 +69,8 @@ test("hidden folders are found once they're shown, or by typing the dot", (t) =>
   const { search } = finder()
   assert.deepEqual(shown(search({ folder: home, text: "conf/rex" })), ["conf/rex"])
   assert.deepEqual(shown(search({ folder: home, text: ".conf/rex" })), [".config/rex"])
-  assert.deepEqual(shown(search({ folder: home, text: "conf/rex", hidden: true })).sort(), [".config/rex", "conf/.rexrc", "conf/rex"])
+  assert.deepEqual(shown(search({ folder: home, text: "conf/rex", hidden: true })).sort(), [".config/rex", "conf/rex"])
+  assert.deepEqual(shown(search({ folder: home, text: "conf/.re" })), ["conf/.rexrc"])
 })
 
 test("a link counts as the folder it leads to; files, broken links and loops aren't folders", (t) => {

@@ -101,7 +101,8 @@ interface Listed {
   creation?: Creation
   /**
    * All that can be highlighted, from the top, and what's likeliest meant. That's nothing if there's nothing to
-   * highlight, and for a clone also if Enter goes on with this folder: see `isMeant`.
+   * highlight, if the search still holds back what it has, and for a clone also if Enter goes on with this folder: see
+   * `isMeant`.
    */
   items: readonly Item[]
   best?: Item
@@ -179,8 +180,10 @@ export function createFolders({ context, state, steps, layout, clones = false, c
       if (there > 0) rows.unshift(...rows.splice(there, 1))
     }
     const [items, likely] = creation?.state === "new" ? [[creation, ...rows], !search || creation.likely] : [rows, false]
+    // The Create line doesn't stand in for folders that are still held back.
+    const waits = search?.held === true && !likely
     // If what has the clone's name is no folder, that doesn't make another one likelier.
-    const none = own || (clone !== undefined && !search && creation?.state !== "new" && !rows.some(isNamed))
+    const none = own || waits || (clone !== undefined && !search && creation?.state !== "new" && !rows.some(isNamed))
     // A clone makes the folders above its own.
     const found = search || clone || rows.length > 0 ? undefined : resolveSource(folder, "/", home)
     listed = {
@@ -592,10 +595,13 @@ export function createFolders({ context, state, steps, layout, clones = false, c
       const lines = wrapLine([said], width).slice(0, area.rows)
       return lines.forEach((line, row) => pen.put(area.x + 1, area.y + row, line, { width }))
     }
-    const near = /^(~|\/|\.\.)/.test(state.text.trim()) ? "Folders" : `In ${finder.show(state.folder)}`
+    const isPath = /^(~|\/|\.\.)/.test(state.text.trim())
+    const here = finder.show(state.folder)
+    const [near, far] = search?.similar ? [isPath ? "Similar folders" : `Similar in ${here}`, "Similar elsewhere"]
+      : [isPath ? "Folders" : `In ${here}`, "Elsewhere"]
     const at = item && !isNew(item) ? rows.indexOf(item) : -1
     const scrolled = listRows.draw(pen, area, {
-      rows, at, still, heading: search === undefined ? undefined : ({ from }: Found) => from === undefined ? "Elsewhere" : near,
+      rows, at, still, heading: search === undefined ? undefined : ({ from }: Found) => from === undefined ? far : near,
       drawRow(row, rect, index) {
         drawRow(pen, rect, rowInk(row), index === at)
         pen.hit(rect, () => select(row, true), { of: row.path, press: () => choose(row) })

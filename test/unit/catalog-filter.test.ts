@@ -1,6 +1,7 @@
 // The filter of every list (src/catalog/filter.ts): which characters of a row's name and path are marked as what matched.
 // Which rows it finds, and in which order, is in catalog-rank.test.ts, and the marks on a screen are in home-ui.test.ts,
-// history-ui.test.ts, draft-ui.test.ts, worktree-ui.test.ts and branches-ui.test.ts.
+// history-ui.test.ts, draft-ui.test.ts, worktree-ui.test.ts and branches-ui.test.ts. What it finds on the folder screen is in
+// folders-elsewhere.test.ts and folders-paths.test.ts.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { matchFilter } from "../../src/catalog/filter.ts"

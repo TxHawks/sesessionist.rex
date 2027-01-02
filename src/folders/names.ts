@@ -99,6 +99,8 @@ export const WORD = 2
 export const MIDDLE = 3
 export const LETTERS = 4
 export const LOOSE = 5
+/** What each is worth in the order of the folders found. */
+export const POINTS = [60, 40, 26, 12, 4, 0] as const
 
 export interface Fit {
   close: Closeness

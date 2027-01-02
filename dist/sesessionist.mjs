@@ -3072,11 +3072,11 @@ function createCells(columns, rows) {
   const width = cellCount(columns);
   const height = cellCount(rows);
   const total = width * height;
-  const fits2 = total <= MAX_CELLS;
-  const size = fits2 ? total : 0;
+  const fits = total <= MAX_CELLS;
+  const size = fits ? total : 0;
   const cells2 = {
-    columns: fits2 ? width : 0,
-    rows: fits2 ? height : 0,
+    columns: fits ? width : 0,
+    rows: fits ? height : 0,
     chars: new Uint32Array(size).fill(SPACE),
     styles: new Uint32Array(size),
     widths: new Uint8Array(size).fill(1),
@@ -8395,6 +8395,7 @@ var WORD = 2;
 var MIDDLE = 3;
 var LETTERS = 4;
 var LOOSE = 5;
+var POINTS = [60, 40, 26, 12, 4, 0];
 var fit = (name, part) => literalFit(name, part) ?? (inOrder(name, part) ? { close: startsAlike(name, part) ? LETTERS : LOOSE } : void 0);
 function literalFit(name, part) {
   const text2 = name[part.in];
@@ -8684,6 +8685,166 @@ function checkout(disk, kind, gitDir) {
 
 // src/folders/known.ts
 import { setImmediate as nextTurn } from "node:timers/promises";
+
+// src/catalog/filter.ts
+function matchFilter(query2, name, path, { icon = true } = {}) {
+  const parts = partsOf(query2);
+  const bare = icon ? withoutIcon(name) : name;
+  const searched = searchedText(bare, path);
+  const way = findWay(parts, searched, toMark(searched));
+  if (way === void 0) return void 0;
+  const atWords = findWay(parts, searched, ({ starts }) => starts ? 0 : void 0) !== void 0;
+  const match = { whole: isWhole(parts, bare), atWords, inName: /* @__PURE__ */ new Set(), inPath: /* @__PURE__ */ new Set() };
+  for (const at of lettersIn(way)) {
+    const offset = searched.offsetOf(at);
+    if (at >= searched.name) match.inName.add(offset + name.length - bare.length);
+    else if (offset < path.length) match.inPath.add(offset);
+  }
+  return match;
+}
+var ARROW = "[\\u2190-\\u21ff\\u2303\\u2304\\u2794\\u2798-\\u27af\\u27b1-\\u27be\\u2b00-\\u2b11\\u2b30-\\u2b4f\\u2b5a-\\u2bb9\\u2bec-\\u2bef\\u{1f800}-\\u{1f8ff}]";
+var SYMBOL = "[\\p{Co}\\p{So}\\p{Cf}\\ufe0e\\ufe0f\\u{1f3fb}-\\u{1f3ff}]";
+var EMOJI = ".[\\ufe0f\\u20e3]\\u20e3?";
+var ICON_AT_START = new RegExp(`^ *(?:(?:(?!${ARROW})${SYMBOL}|${EMOJI})\\s*)*`, "u");
+var withoutIcon = (name) => name.replace(ICON_AT_START, "");
+var ASCII2 = /^[\x00-\x7f]*$/;
+function lettersOf(text2) {
+  if (ASCII2.test(text2)) {
+    const exact2 = text2.toLowerCase().split("");
+    return { exact: exact2, plain: exact2 };
+  }
+  const exact = [];
+  const plain = [];
+  const offsets = [];
+  let offset = 0;
+  for (const [letter] of text2.matchAll(new RegExp("\\p{Script=Latin}\\p{M}*|.", "gsu"))) {
+    const same = withoutCase(letter.normalize("NFC"));
+    exact.push(same);
+    plain.push(withoutAccents(same).replace(new RegExp("^([a-z])\\p{M}+", "u"), "$1"));
+    offsets.push(offset);
+    offset += letter.length;
+  }
+  return { exact, plain, offsets };
+}
+function searchedText(name, path) {
+  const last = lettersOf(name);
+  const offsetOf = (at) => last.offsets?.[at] ?? at;
+  if (path === void 0) return { exact: last.exact, plain: last.plain, offsetOf, folder: 0, name: 0, repeated: false, isFolder: false };
+  const { exact, plain, offsets } = lettersOf(path.replace(/\/*$/, "/"));
+  const folder = lastName(exact);
+  const own = exact.length - 1 - folder;
+  return {
+    exact: [...exact, ...last.exact],
+    plain: [...plain, ...last.plain],
+    offsetOf: (at) => at < exact.length ? offsets?.[at] ?? at : offsetOf(at - exact.length),
+    folder,
+    name: exact.length,
+    isFolder: false,
+    repeated: last.exact.length === own && last.exact.every((letter, nth) => exact[folder + nth] === letter)
+  };
+}
+function searchedFolder(path) {
+  const { exact, plain, offsets } = lettersOf(`${path}/`);
+  const name = lastName(exact);
+  return { exact, plain, offsetOf: (at) => offsets?.[at] ?? at, folder: name, name, repeated: false, isFolder: true };
+}
+function lastName(path) {
+  let at = path.length - 1;
+  while (at > 0 && path[at - 1] !== "/") at--;
+  return at;
+}
+function partsOf(query2) {
+  const parts = [];
+  for (const [, slash, folder, after2, text2] of spaced(query2).matchAll(/(\/)(\.?[^ /.]*)|([. ]|^)([^ /.]*)/g)) {
+    const { exact, plain } = lettersOf(folder ?? text2);
+    const accented = exact.some((letter, at) => letter !== plain[at]);
+    parts.push({ after: slash ?? after2, letters: accented ? exact : plain, accented });
+  }
+  return parts;
+}
+var trimSpaces = (text2) => text2.replace(/^ +| +$/g, "");
+var spaced = (text2) => trimSpaces(text2).replace(/ +/g, " ");
+function nextPlace(letters, text2, from) {
+  for (let at = from; at + letters.length <= text2.length; at++) {
+    let same = 0;
+    while (same < letters.length && text2[at + same] === letters[same]) same++;
+    if (same === letters.length) return at;
+  }
+  return -1;
+}
+function isWhole(parts, name) {
+  const { exact, plain } = lettersOf(spaced(name));
+  let at = 0;
+  for (const part of parts) {
+    if (part.after !== "" && exact[at++] !== part.after) return false;
+    if (nextPlace(part.letters, part.accented ? exact : plain, at) !== at) return false;
+    at += part.letters.length;
+  }
+  return at === exact.length;
+}
+var toMark = ({ name }) => ({ part, at, starts }) => {
+  const inName = at < name ? 0 : part.letters.length + (part.after === "." ? 1 : 0);
+  return inName * 1e6 + (starts ? 1 : 0);
+};
+function lettersIn(way) {
+  const letters = [];
+  for (let part = way; part !== void 0; part = part.next) {
+    for (let at = part.from; at < part.end; at++) letters.push(at);
+  }
+  return letters;
+}
+function findWay(parts, searched, worthOf) {
+  const { exact, plain, folder, name, repeated, isFolder } = searched;
+  const lastFrom = !isFolder && parts.some(({ after: after2 }) => after2 === "/") ? 0 : folder;
+  let ways = [];
+  for (let nth = parts.length - 1; nth >= 0; nth--) {
+    const part = parts[nth];
+    const { after: after2, letters } = part;
+    const text2 = part.accented ? exact : plain;
+    const divided = after2 === "/" || after2 === ".";
+    const following = parts[nth + 1]?.after;
+    const isLast = isFolder && following === "/" && nth === parts.length - 2 && parts[nth + 1].letters.length === 0;
+    const longer = [];
+    const first = following === void 0 ? lastFrom : 0;
+    for (let at = nextPlace(letters, text2, first); at >= 0; at = nextPlace(letters, text2, at + 1)) {
+      if (divided && exact[at - 1] !== after2 && !(after2 === "/" && nth === 0 && at === 0)) continue;
+      const end = at + letters.length;
+      let until = Infinity;
+      if (following === "." || isLast) {
+        const slash = exact.indexOf("/", end);
+        if (slash >= 0) until = isLast ? slash + 1 : slash;
+      }
+      if (following === " " && repeated && at >= folder && at < name) until = name;
+      const next2 = following === void 0 ? void 0 : bestOf(ways, end, until);
+      if (following !== void 0 && next2 === void 0) continue;
+      const goesOn = following === "." ? next2?.from === end : following === " " && exact[end] === " " && next2?.from === end + 1;
+      const way = {
+        nth,
+        part,
+        at,
+        end,
+        from: divided && at > 0 ? at - 1 : at,
+        next: next2,
+        run: goesOn ? next2.run : end,
+        starts: letters.length === 0 || at === 0 || !endsInWord(plain[at - 1])
+      };
+      const worth = worthOf(way);
+      if (worth !== void 0) longer.push({ ...way, worth: worth + (next2?.worth ?? 0) });
+    }
+    if (longer.length === 0) return void 0;
+    ways = longer;
+  }
+  return bestOf(ways);
+}
+function bestOf(ways, from = 0, until = Infinity) {
+  let best;
+  for (const way of ways) {
+    if (way.from >= from && way.from < until && (best === void 0 || way.worth > best.worth)) best = way;
+  }
+  return best;
+}
+
+// src/folders/known.ts
 var MOST_FOLDERS = 12e3;
 var BELOW_BASE = 4;
 var BELOW_USED = 2;
@@ -8698,6 +8859,7 @@ function createKnown({ definitions, env, home, bases, disk, written }) {
   const ranks = /* @__PURE__ */ new Map();
   const state = { done: false };
   const realHome = canonical(home);
+  let growing = false;
   function add2(real) {
     if (seen.has(real) || entries2.length >= MOST_FOLDERS) return;
     seen.add(real);
@@ -8710,7 +8872,7 @@ function createKnown({ definitions, env, home, bases, disk, written }) {
       const cut2 = (text2) => text2.slice(at, at + shown.length);
       return { name: { shown, lower: cut2(whole.lower), plain: cut2(whole.plain) }, offset: at };
     });
-    entries2.push({ path, whole, names });
+    entries2.push({ path, whole, names, searched: searchedFolder(whole.shown) });
   }
   async function used(signal) {
     const limit = AbortSignal.timeout(ZOXIDE_MS);
@@ -8724,6 +8886,7 @@ function createKnown({ definitions, env, home, bases, disk, written }) {
     });
   }
   async function look(onProgress, signal) {
+    growing = true;
     const queue = [];
     const start = (path, below) => queue.push({ path, below: path === realHome ? BELOW_HOME : below });
     for (const path of await used(signal)) {
@@ -8747,6 +8910,7 @@ function createKnown({ definitions, env, home, bases, disk, written }) {
     queue.push(...places);
     if (await walk(queue, onProgress, signal)) return;
     state.done = true;
+    growing = false;
     onProgress();
   }
   async function walk(queue, onProgress, signal) {
@@ -8778,13 +8942,51 @@ function createKnown({ definitions, env, home, bases, disk, written }) {
     }
     return false;
   }
-  return { entries: entries2, get used() {
-    return ranks.size;
-  }, rank: (real) => ranks.get(real), state, look };
+  return {
+    entries: entries2,
+    get used() {
+      return ranks.size;
+    },
+    get growing() {
+      return growing;
+    },
+    rank: (real) => ranks.get(real),
+    state,
+    look
+  };
 }
 
 // src/folders/search.ts
 import { basename as basename3, dirname as dirname3, join as join6 } from "node:path";
+
+// src/folders/strict.ts
+function strictly(typed) {
+  const parts = partsOf(typed.replace(/\/{2,}/g, "/"));
+  const counts = ({ part, nth }) => (part.after !== "." || nth === 0) && part.letters.length > 0;
+  return {
+    fit(folder) {
+      const way = findWay(parts, folder, (at) => counts(at) ? POINTS[closeness(at, folder)] : 0);
+      if (way === void 0) return void 0;
+      let close = WHOLE;
+      let run = 0;
+      for (let at = way; at !== void 0; at = at.next) {
+        if (!counts(at) || at.at < run) continue;
+        close = Math.max(close, closeness(at, folder));
+        run = at.run;
+      }
+      return { close, points: way.worth };
+    },
+    matched(folder) {
+      const way = findWay(parts, folder, toMark(folder));
+      return way ? lettersIn(way).filter((at) => at < folder.exact.length - 1).map(folder.offsetOf) : [];
+    }
+  };
+}
+function closeness({ part, at, from, starts, run }, { exact }) {
+  const first = part.after === "." ? from : at;
+  if (first === 0 || exact[first - 1] === "/") return exact[run] === "/" ? WHOLE : START;
+  return starts ? WORD : MIDDLE;
+}
 
 // src/folders/written.ts
 var isWithin = (path, folder) => path === folder || path.startsWith(folder.endsWith("/") ? folder : `${folder}/`);
@@ -8807,9 +9009,7 @@ function createWritten(home, bases) {
 }
 
 // src/folders/search.ts
-var POINTS = [60, 40, 26, 12, 4, 0];
 var NONE = 9;
-var ANYTHING = partOf("");
 var MOST_PER_LEVEL = 40;
 var MOST_INSIDE = 60;
 var MOST_ELSEWHERE = 40;
@@ -8817,38 +9017,42 @@ var MOST_ELSEWHERE_FIRST = 12;
 function createSearch({ home, disk, known, written }) {
   const byScore = (a, b) => b.score - a.score || (a.shown < b.shown ? -1 : 1);
   const isListed = (folder, typed, hidden) => hidden || !folder.hidden || typed.startsWith(".");
-  function inside3(at, part, { hidden, clearly }) {
+  function inside3(at, { text: text2, fit: fit2 }, { hidden, clearly }) {
     const listing = disk.list(at.path);
-    return (part === ANYTHING ? listing.folders : listing.unsorted).flatMap((folder) => {
+    return (text2 === "" ? listing.folders : listing.unsorted).flatMap((folder) => {
       const { path, real, name } = folder;
-      const fits2 = isListed(folder, part.text, hidden) ? fit(name, part) : void 0;
-      if (!fits2 || fits2.close === LOOSE || clearly && fits2.vague) return [];
+      const fits = isListed(folder, text2, hidden) ? fit2(name) : void 0;
+      if (!fits || fits.close === LOOSE || clearly && fits.vague) return [];
       const often = known.rank(real);
-      const score = POINTS[fits2.close] + (often === void 0 ? 0 : Math.max(0, 20 - often * 0.3)) - (name.shown.length - part.text.length) * 0.3;
+      const score = fits.points + (often === void 0 ? 0 : Math.max(0, 20 - often * 0.3)) - (name.shown.length - text2.length) * 0.3;
       return [{
         path,
         shown: `${at.shown}${name.shown}/`,
-        close: Math.max(at.close, fits2.close),
+        close: Math.max(at.close, fits.close),
         score: at.score + score,
-        marks: [...at.marks, { offset: at.shown.length, name, part, fit: fits2 }]
+        marks: [...at.marks, { offset: at.shown.length, matched: fits.matched }]
       }];
     });
   }
   const startOf = (text2, folder) => /^~(\/|$)/.test(text2) ? home : text2.startsWith("/") ? "/" : folder;
   function levelByLevel(asked) {
-    const { folder, text: text2 } = asked;
+    const { folder, text: text2, strict = false } = asked;
     const from = startOf(text2, folder);
     const shown = from === folder ? "" : from === "/" ? "/" : "~/";
-    let level2 = [{ path: from, shown, close: WHOLE, score: 0, marks: [] }];
+    const marks = strict && shown === "~/" ? [{ offset: 0, matched: () => [0] }] : [];
+    let level2 = [{ path: from, shown, close: WHOLE, score: 0, marks }];
+    let slash = /^~?\//.test(text2);
     for (const typed of text2.replace(/^~?(\/|$)/, "").split("/")) {
-      const part = partOf(typed);
-      if (part.text === "" || part.text === ".") continue;
-      level2 = part.text === ".." ? level2.map(parentOf2) : level2.flatMap((at) => inside3(at, part, asked)).sort(byScore).slice(0, MOST_PER_LEVEL);
+      const wanted = wantedName(typed.trim(), strict, slash);
+      slash = true;
+      if (wanted.text === "" || wanted.text === ".") continue;
+      level2 = wanted.text === ".." ? level2.map(parentOf2) : level2.flatMap((at) => inside3(at, wanted, asked)).sort(byScore).slice(0, MOST_PER_LEVEL);
     }
     if (text2.endsWith("/")) {
       const all = [];
+      const anything = wantedName("", strict, slash);
       for (const at of level2) {
-        if (all.length < MOST_INSIDE) all.push(at, ...inside3(at, ANYTHING, asked));
+        if (all.length < MOST_INSIDE) all.push(at, ...inside3(at, anything, asked));
       }
       level2 = all.slice(0, MOST_INSIDE);
     }
@@ -8858,15 +9062,16 @@ function createSearch({ home, disk, known, written }) {
     const path = dirname3(at.path);
     return { ...at, path, shown: written.show(path).replace(/\/?$/, "/"), marks: [] };
   }
-  function named({ folder, text: text2, hidden }) {
-    const part = partOf(text2);
+  function named({ folder, text: text2, hidden, strict = false }) {
+    const wanted = wantedName(text2, strict, false);
     return disk.list(folder).folders.flatMap((child) => {
       const { path, name } = child;
-      const fits2 = isListed(child, text2, hidden) ? fit(name, part) : void 0;
-      return fits2 ? [{ path, shown: name.shown, close: fits2.close, score: 0, marks: [{ offset: 0, name, part, fit: fits2 }] }] : [];
-    }).sort((a, b) => a.close - b.close);
+      const fits = isListed(child, text2, hidden) ? wanted.fit(name) : void 0;
+      if (!fits) return [];
+      return [{ path, shown: name.shown, close: fits.close, score: fits.points, marks: [{ offset: 0, matched: fits.matched }] }];
+    }).sort((a, b) => a.close - b.close || b.score - a.score);
   }
-  function elsewhere({ folder, text: text2, clearly }) {
+  function elsewhere({ folder, text: text2, strict, clearly }) {
     const under = written.path(folder);
     const typed = text2.split(/[/\s]+/);
     if (typed[0] === "" || typed[0] === "~") typed.shift();
@@ -8875,6 +9080,17 @@ function createSearch({ home, disk, known, written }) {
     const own = parts.length - 1;
     const found = [];
     const rank = ({ path, whole }, at) => (at < known.used ? Math.max(0, 40 - at * 0.5) : 0) + (path !== under && isWithin(path, under) ? 12 : 0) - whole.shown.length * 0.4;
+    if (strict) {
+      const { fit: fit2, matched: matched4 } = strictly(text2);
+      known.entries.forEach((entry2, at) => {
+        const { path, whole: { shown }, searched } = entry2;
+        const fits = fit2(searched);
+        if (!fits) return;
+        const marks = [{ offset: 0, matched: () => matched4(searched) }];
+        found.push({ path, shown, close: fits.close, score: rank(entry2, at) + fits.points, marks });
+      });
+      return found.sort(byScore);
+    }
     known.entries.forEach((entry2, at) => {
       const { path, whole, names } = entry2;
       if (!parts.every((part) => whole[part.in].includes(part.text))) return;
@@ -8883,18 +9099,19 @@ function createSearch({ home, disk, known, written }) {
       for (let nth = own; nth >= 0; nth--) {
         const part = parts[nth];
         const fixed = nth === own || nth === own - 1 && parts[own].text === "";
-        let fits2;
-        for (; level2 >= 0 && !fits2; level2--) {
+        let fits;
+        for (; level2 >= 0 && !fits; level2--) {
           const { name, offset } = names[level2];
-          fits2 = literalFit(name, part);
-          if (clearly && fits2?.vague) fits2 = void 0;
-          if (!fits2 && fixed) return;
-          if (!fits2 || part.text === "") continue;
-          candidate.close = Math.max(candidate.close, fits2.close);
-          candidate.score += POINTS[fits2.close];
-          candidate.marks.push({ offset, name, part, fit: fits2 });
+          fits = literalFit(name, part);
+          if (clearly && fits?.vague) fits = void 0;
+          if (!fits && fixed) return;
+          if (!fits || part.text === "") continue;
+          candidate.close = Math.max(candidate.close, fits.close);
+          candidate.score += POINTS[fits.close];
+          const at2 = fits;
+          candidate.marks.push({ offset, matched: () => matchedIn(name, part, at2) });
         }
-        if (!fits2) return;
+        if (!fits) return;
       }
       found.push(candidate);
     });
@@ -8903,13 +9120,13 @@ function createSearch({ home, disk, known, written }) {
       known.entries.forEach((entry2, at) => {
         const { path, whole } = entry2;
         if (!inOrder(whole, part)) return;
-        const marks = [{ offset: 0, name: whole, part, fit: { close: LETTERS } }];
+        const marks = [{ offset: 0, matched: () => matchedIn(whole, part, { close: LETTERS }) }];
         found.push({ path, shown: whole.shown, close: LETTERS, score: rank(entry2, at), marks });
       });
     }
     return found.sort(byScore);
   }
-  function parentFor(asked, here, away) {
+  function parentFor(asked, found, similar) {
     const { folder, text: text2 } = asked;
     if (!text2.includes("/")) return folder;
     const head = text2.slice(0, text2.lastIndexOf("/"));
@@ -8920,8 +9137,9 @@ function createSearch({ home, disk, known, written }) {
     const far = near.some(isClear) ? [] : elsewhere(parent).filter(isClear);
     const fitting = far.length > 0 ? far : near.some(isClear) ? near.filter(isClear) : near;
     const equal = new Set(fitting.filter(({ close }) => close === fitting[0].close).map(({ path }) => path));
-    const whole = text2.endsWith("/") ? [] : far.length > 0 ? away : here;
-    return whole.map(({ path }) => dirname3(path)).find((path) => equal.has(path)) ?? fitting[0]?.path;
+    if (equal.size < 2 || text2.endsWith("/")) return fitting[0]?.path;
+    const bestIn = ({ here, away }) => (far.length > 0 ? away : here).map(({ path }) => dirname3(path)).find((path) => equal.has(path));
+    return bestIn(found) ?? bestIn(similar()) ?? fitting[0].path;
   }
   function creationOf(text2, parent, likely) {
     const cut2 = text2.lastIndexOf("/");
@@ -8936,12 +9154,18 @@ function createSearch({ home, disk, known, written }) {
     if (!disk.closed(parent) && isTaken(path)) return { state: "exists", folder: parent, name };
     return { state: "new", folder: parent, name, likely, row: rowFor(path) };
   }
+  function both(asked, isPath) {
+    const { folder } = asked;
+    const here = isPath ? levelByLevel(asked).filter(({ path }) => path !== folder) : named(asked);
+    const own = new Set([folder, ...here.map(({ path }) => path)].map(written.path));
+    return { here, away: elsewhere(asked).filter(({ path }) => !own.has(path)) };
+  }
   const finish = ({ path, shown, marks }, from) => ({
     path,
     shown,
     ...from !== void 0 && { from },
     // Worked out when a row is drawn: there can be thousands that aren't.
-    matched: () => new Set(marks.flatMap(({ offset, name, part, fit: fit2 }) => matchedIn(name, part, fit2).map((at) => offset + at)))
+    matched: () => new Set(marks.flatMap(({ offset, matched: matched4 }) => matched4().map((at) => offset + at)).filter((at) => at >= 0))
   });
   return {
     search({ folder: at, text: typed, hidden = false }) {
@@ -8955,20 +9179,27 @@ function createSearch({ home, disk, known, written }) {
       }
       const isPath = text2.includes("/") || text2 === "~" || text2 === "..";
       const from = startOf(text2, folder);
-      const here = isPath ? levelByLevel(asked).filter(({ path }) => path !== folder) : named(asked);
-      const own = new Set([folder, ...here.map(({ path }) => path)].map(written.path));
-      const away = elsewhere(asked).filter(({ path }) => !own.has(path));
+      const strict = both({ ...asked, strict: true }, isPath);
+      const isStrict = strict.here.length + strict.away.length > 0;
+      const similar = () => both(asked, isPath);
+      const found = isStrict ? strict : similar();
+      const { here, away } = found;
       const bestHere = here.reduce((best, { close }) => Math.min(best, close), NONE);
       const bestAway = away[0]?.close ?? NONE;
       const awayFirst = bestHere >= MIDDLE && bestAway < bestHere;
-      const likely = isPath ? here.length === 0 && bestAway >= WORD : bestHere >= LETTERS && bestAway >= LETTERS;
-      const creation = creationOf(text2, parentFor(asked, here, away), likely);
+      const likely = !isStrict && (isPath ? here.length === 0 && bestAway >= WORD : bestHere >= LETTERS && bestAway >= LETTERS);
+      const creation = creationOf(text2, parentFor(asked, found, isStrict ? similar : () => found), likely);
+      const total = here.length + away.length;
+      if (!isStrict && total > 0 && known.growing) {
+        return { spot, folders: [], total: 0, held: true, ...creation !== void 0 && { creation } };
+      }
       const nearby = here.map((at2) => finish(at2, from));
       const distant = away.slice(0, awayFirst && here.length > 0 ? MOST_ELSEWHERE_FIRST : MOST_ELSEWHERE).map((at2) => finish(at2));
       return {
         spot,
         folders: awayFirst ? [...distant, ...nearby] : [...nearby, ...distant],
-        total: here.length + away.length,
+        total,
+        ...!isStrict && total > 0 && { similar: true },
         ...creation !== void 0 && { creation }
       };
     },
@@ -8991,6 +9222,24 @@ function createSearch({ home, disk, known, written }) {
     }
   };
 }
+function wantedName(typed, strict, slash) {
+  const part = partOf(typed);
+  const { text: text2 } = part;
+  const marked = strict && slash ? [-1] : [];
+  if (text2 === "") return { text: text2, fit: () => ({ close: WHOLE, points: POINTS[WHOLE], matched: () => marked }) };
+  if (!strict) {
+    return { text: text2, fit(name) {
+      const fits = fit(name, part);
+      return fits && { ...fits, points: POINTS[fits.close], matched: () => matchedIn(name, part, fits) };
+    } };
+  }
+  const wanted = strictly(slash ? `/${typed}` : typed);
+  return { text: text2, fit({ shown }) {
+    const folder = searchedFolder(shown);
+    const fits = wanted.fit(folder);
+    return fits && { ...fits, matched: () => [...marked, ...wanted.matched(folder)] };
+  } };
+}
 function rowFor(literal) {
   try {
     const { path, dev, ino } = createDestination(literal);
@@ -8999,9 +9248,10 @@ function rowFor(literal) {
     return { path: literal, literal };
   }
 }
-function expand({ spot, folders, creation }, chosen) {
+function expand({ spot, folders, creation, held }, chosen) {
   if (spot.text === "") return void 0;
   const likely = creation?.state === "new" && creation.likely;
+  if (held && !likely && !chosen) return void 0;
   const meant = chosen ?? (likely ? folders.find(({ from }) => from !== void 0) : folders[0]);
   if (meant && "path" in meant) return { folder: meant.path, text: "" };
   if (!spot.text.includes("/") || !creation || creation.state === "nowhere") return void 0;
@@ -9491,110 +9741,6 @@ function recordArrivals(statePath, now, current, target) {
   }
 }
 
-// src/catalog/filter.ts
-function matchFilter(query2, name, path, { icon = true } = {}) {
-  const parts = partsOf(query2);
-  const bare = icon ? withoutIcon(name) : name;
-  const searched = searchedText(bare, path);
-  let way = findWay(parts, searched);
-  if (way === void 0) return void 0;
-  const atWords = findWay(parts, searched, { atWords: true }) !== void 0;
-  const match = { whole: isWhole(parts, bare), atWords, inName: /* @__PURE__ */ new Set(), inPath: /* @__PURE__ */ new Set() };
-  for (; way !== void 0; way = way.next) {
-    for (let at = way.from; at < way.end; at++) {
-      const { offset } = searched.text[at];
-      if (at >= searched.name) match.inName.add(offset + name.length - bare.length);
-      else if (offset < path.length) match.inPath.add(offset);
-    }
-  }
-  return match;
-}
-var ARROW = "[\\u2190-\\u21ff\\u2303\\u2304\\u2794\\u2798-\\u27af\\u27b1-\\u27be\\u2b00-\\u2b11\\u2b30-\\u2b4f\\u2b5a-\\u2bb9\\u2bec-\\u2bef\\u{1f800}-\\u{1f8ff}]";
-var SYMBOL = "[\\p{Co}\\p{So}\\p{Cf}\\ufe0e\\ufe0f\\u{1f3fb}-\\u{1f3ff}]";
-var EMOJI = ".[\\ufe0f\\u20e3]\\u20e3?";
-var ICON_AT_START = new RegExp(`^ *(?:(?:(?!${ARROW})${SYMBOL}|${EMOJI})\\s*)*`, "u");
-var withoutIcon = (name) => name.replace(ICON_AT_START, "");
-function lettersOf(text2) {
-  const letters = [];
-  let offset = 0;
-  for (const [letter] of text2.matchAll(new RegExp("\\p{Script=Latin}\\p{M}*|.", "gsu"))) {
-    const exact = withoutCase(letter.normalize("NFC"));
-    letters.push({ offset, exact, plain: withoutAccents(exact).replace(new RegExp("^([a-z])\\p{M}+", "u"), "$1") });
-    offset += letter.length;
-  }
-  return letters;
-}
-function searchedText(name, path) {
-  const last = lettersOf(name);
-  if (path === void 0) return { text: last, folder: 0, name: 0, repeated: false };
-  const text2 = lettersOf(path.replace(/\/*$/, "/"));
-  let folder = text2.length - 1;
-  while (folder > 0 && text2[folder - 1].exact !== "/") folder--;
-  const repeated = last.length === text2.length - 1 - folder && last.every(({ exact }, nth) => text2[folder + nth].exact === exact);
-  return { text: [...text2, ...last], folder, name: text2.length, repeated };
-}
-function partsOf(query2) {
-  const parts = [];
-  for (const [, slash, folder, after2, text2] of spaced(query2).matchAll(/(\/)(\.?[^ /.]*)|([. ]|^)([^ /.]*)/g)) {
-    const letters = lettersOf(folder ?? text2);
-    parts.push({ after: slash ?? after2, letters, accented: letters.some(({ exact, plain }) => exact !== plain) });
-  }
-  return parts;
-}
-var trimSpaces = (text2) => text2.replace(/^ +| +$/g, "");
-var spaced = (text2) => trimSpaces(text2).replace(/ +/g, " ");
-var fits = ({ letters, accented }, text2, at) => letters.every(({ exact, plain }, nth) => accented ? text2[at + nth]?.exact === exact : text2[at + nth]?.plain === plain);
-function isWhole(parts, name) {
-  const letters = lettersOf(spaced(name));
-  let at = 0;
-  for (const part of parts) {
-    if (part.after !== "" && letters[at++]?.exact !== part.after) return false;
-    if (!fits(part, letters, at)) return false;
-    at += part.letters.length;
-  }
-  return at === letters.length;
-}
-function findWay(parts, { text: text2, folder, name, repeated }, { atWords = false } = {}) {
-  const lastFrom = parts.some(({ after: after2 }) => after2 === "/") ? 0 : folder;
-  let ways = [];
-  for (let nth = parts.length - 1; nth >= 0; nth--) {
-    const part = parts[nth];
-    const { after: after2, letters } = part;
-    const divided = after2 === "/" || after2 === ".";
-    const following = parts[nth + 1]?.after;
-    const longer = [];
-    for (let at = following === void 0 ? lastFrom : 0; at + letters.length <= text2.length; at++) {
-      if (!fits(part, text2, at)) continue;
-      if (divided && text2[at - 1]?.exact !== after2 && !(after2 === "/" && nth === 0 && at === 0)) continue;
-      const starts = letters.length === 0 || at === 0 || !endsInWord(text2[at - 1].plain);
-      if (atWords && !starts) continue;
-      const end = at + letters.length;
-      let until = following === "." ? text2.findIndex(({ exact }, index) => index >= end && exact === "/") : -1;
-      if (following === " " && repeated && at >= folder && at < name) until = name;
-      const next2 = bestOf(ways, end, until < 0 ? Infinity : until);
-      if (following !== void 0 && next2 === void 0) continue;
-      longer.push({
-        from: divided && at > 0 ? at - 1 : at,
-        end,
-        next: next2,
-        // A slash doesn't count: the one before the name isn't in it.
-        inName: (at < name ? 0 : letters.length + (after2 === "." ? 1 : 0)) + (next2?.inName ?? 0),
-        starts: (starts ? 1 : 0) + (next2?.starts ?? 0)
-      });
-    }
-    ways = longer;
-  }
-  return bestOf(ways);
-}
-function bestOf(ways, from = 0, until = Infinity) {
-  let best;
-  for (const way of ways) {
-    if (way.from < from || way.from >= until) continue;
-    if (best === void 0 || way.inName > best.inName || way.inName === best.inName && way.starts > best.starts) best = way;
-  }
-  return best;
-}
-
 // src/catalog/rank.ts
 var GROUPS = ["running", "project", "preset", "adhoc"];
 function rankRows(rows, query2, { grouped }) {
@@ -9791,8 +9937,8 @@ function penIn(frame, hits, look, bounds, edge) {
       const room2 = Math.min(width, edge - x);
       if (room2 <= 0 || y < bounds.y || y >= bounds.y + bounds.rows) return x;
       const line = layPath(ink, room2);
-      const fits2 = cut2 || inkWidth(line) <= room2;
-      const end = x + (fits2 ? room2 : room2 - 1);
+      const fits = cut2 || inkWidth(line) <= room2;
+      const end = x + (fits ? room2 : room2 - 1);
       const clip = (to) => overlap({ x, y, columns: to - x, rows: 1 }, bounds);
       const [shown, whole] = [clip(end), clip(x + room2)];
       let style = {};
@@ -9803,7 +9949,7 @@ function penIn(frame, hits, look, bounds, edge) {
         x = text(frame, x, y, span.text, style, shown);
         if (span.press) pen.hit({ x: start, y, columns: x - start, rows: 1 }, span.press);
       }
-      return fits2 ? x : text(frame, Math.min(x, end), y, "…", style, whole);
+      return fits ? x : text(frame, Math.min(x, end), y, "…", style, whole);
     },
     hit(rect, press, twice) {
       const area = overlap(rect, bounds);
@@ -12018,7 +12164,8 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
       if (there > 0) rows.unshift(...rows.splice(there, 1));
     }
     const [items, likely] = creation?.state === "new" ? [[creation, ...rows], !search || creation.likely] : [rows, false];
-    const none = own || clone2 !== void 0 && !search && creation?.state !== "new" && !rows.some(isNamed);
+    const waits = search?.held === true && !likely;
+    const none = own || waits || clone2 !== void 0 && !search && creation?.state !== "new" && !rows.some(isNamed);
     const found = search || clone2 || rows.length > 0 ? void 0 : resolveSource(folder, "/", home);
     listed = {
       search,
@@ -12369,13 +12516,15 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
       const lines = wrapLine([said], width).slice(0, area.rows);
       return lines.forEach((line, row) => pen.put(area.x + 1, area.y + row, line, { width }));
     }
-    const near = /^(~|\/|\.\.)/.test(state.text.trim()) ? "Folders" : `In ${finder.show(state.folder)}`;
+    const isPath = /^(~|\/|\.\.)/.test(state.text.trim());
+    const here = finder.show(state.folder);
+    const [near, far] = search?.similar ? [isPath ? "Similar folders" : `Similar in ${here}`, "Similar elsewhere"] : [isPath ? "Folders" : `In ${here}`, "Elsewhere"];
     const at = item && !isNew(item) ? rows.indexOf(item) : -1;
     const scrolled = listRows.draw(pen, area, {
       rows,
       at,
       still,
-      heading: search === void 0 ? void 0 : ({ from }) => from === void 0 ? "Elsewhere" : near,
+      heading: search === void 0 ? void 0 : ({ from }) => from === void 0 ? far : near,
       drawRow(row, rect, index) {
         drawRow(pen, rect, rowInk4(row), index === at);
         pen.hit(rect, () => select(row, true), { of: row.path, press: () => choose(row) });
@@ -14001,8 +14150,8 @@ function createBranchList(app, repository, { last, names } = {}) {
       const text2 = trimSpaces(query2);
       const same = withoutCase(text2);
       const ways = [(name) => name === text2, (name) => withoutCase(name) === same, (name) => withoutCase(name).includes(same)];
-      for (const fits2 of ways) {
-        const at = items.findIndex((item) => item.kind !== "new" && fits2(item.name));
+      for (const fits of ways) {
+        const at = items.findIndex((item) => item.kind !== "new" && fits(item.name));
         if (at >= 0) return at;
       }
       return 0;

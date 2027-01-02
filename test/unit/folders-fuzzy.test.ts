@@ -1,5 +1,5 @@
-// The fuzzy matcher (src/folders/fuzzy.ts): which characters are highlighted. What the folder screen finds with it is in
-// folders-elsewhere.test.ts and folders-paths.test.ts. Every list has another filter: see catalog-filter.test.ts.
+// The fuzzy matcher (src/folders/fuzzy.ts): which characters are highlighted. What the folder screen finds with it, and when, is
+// in folders-elsewhere.test.ts and folders-paths.test.ts. The filter that comes first is in catalog-filter.test.ts.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { matchPositions } from "../../src/folders/fuzzy.ts"

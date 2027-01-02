@@ -26,13 +26,48 @@ test("bits of a path find a folder from anywhere, also with levels left out", as
   const { at, search } = await looked(t, "code/vex/fe/", "code/vex/be/", "code/misc/fe/", "code/vex/apps/web/")
   const folder = at("notes")
   const { folders: [first], total } = search({ folder, text: "v/fe" })
-  assert.deepEqual({ ...first, matched: first?.matched() }, { path: at("code/vex/fe"), shown: "~/code/vex/fe", matched: new Set([7, 11, 12]) })
+  assert.deepEqual({ ...first, matched: first?.matched() }, { path: at("code/vex/fe"), shown: "~/code/vex/fe", matched: new Set([7, 10, 11, 12]) })
   assert.equal(total, 1)
   assert.deepEqual(shown(search({ folder, text: "vex/web" })), ["~/code/vex/apps/web"])
   assert.deepEqual(shown(search({ folder, text: "v web" })), ["~/code/vex/apps/web"])
   assert.deepEqual(shown(search({ folder, text: "fe" })), ["~/code/vex/fe", "~/code/misc/fe"])
-  assert.deepEqual(shown(search({ folder, text: "vex/" })), ["~/code/vex/be", "~/code/vex/fe", "~/code/vex/apps"])
+  assert.deepEqual(shown(search({ folder, text: "vex/" })), ["~/code/vex", "~/code/vex/be", "~/code/vex/fe", "~/code/vex/apps"])
   assert.deepEqual(shown(search({ folder, text: "fe/v" })), []) // in order
+})
+
+test("the rules are those of every list's filter, but it always ends in the folder's own name", async (t) => {
+  const { at, search } = await looked(t, "code/harvest/src/deep/", "code/harvest/scripts/", "code/sharp/x/src-old/",
+    "code/web-login/", "code/login-web/", "code/sesessionist.rex/", "code/sesessionist-rex/", "code/.config/", "notes/hats/spare/")
+  const cases: [text: string, here: string[], elsewhere: string[]][] = [
+    ["ha/sr", ["harvest/src"], ["~/code/sharp/x/src-old"]], // not scripts, nor what's in src
+    ["web log", ["web-login"], []],
+    ["ses.rex", ["sesessionist.rex"], []],
+    ["har src", [], ["~/code/harvest/src", "~/code/sharp/x/src-old"]],
+    ["/sharp", [], ["~/code/sharp"]],
+    [".conf", [".config"], []],
+    ["~/co/ha/sr", ["~/code/harvest/src"], []],
+    ["harvest/", ["harvest", "harvest/scripts", "harvest/src"], []],
+  ]
+  for (const [text, here, elsewhere] of cases) {
+    const found = search({ folder: at("code"), text })
+    assert.deepEqual([near(found.folders), found.similar], [here, undefined], text)
+    assert.deepEqual(shown(found).filter((path) => !here.includes(path)), elsewhere, text)
+    assert.equal(found.total, here.length + elsewhere.length, text)
+  }
+})
+
+test("only if nothing that's searched fits by these rules are similar folders found, and the search says so", async (t) => {
+  const { at, search } = await looked(t, "code/harvest/src/", "code/harvest/scripts/", "code/cafe/", "notes/hats/spare/")
+  const found = (folder: string, text: string) => {
+    const { folders, similar = false } = search({ folder: at(folder), text })
+    return [similar, ...folders.map(({ shown }) => shown)]
+  }
+  assert.deepEqual(found("notes", "ha/sr"), [false, "~/code/harvest/src"], "hats/spare has the letters, and is nearer")
+  assert.deepEqual(found("notes", "ha/spr"), [true, "hats/spare"])
+  assert.deepEqual(found("code", "hst/sr"), [true, "harvest/src", "harvest/scripts"])
+  assert.deepEqual(found("code", "code/afe"), [true, "~/code/cafe"], "a bit from inside a name, after a slash")
+  assert.deepEqual(found("code", "/arvest"), [true, "~/code/harvest"])
+  assert.deepEqual(found("code", "qqq"), [false])
 })
 
 test("letters in order find a path only if nothing has the bits as they are", async (t) => {
@@ -92,7 +127,7 @@ test("offsets of what matched fit the shown text, with accents and wide characte
   assert.deepEqual(search({ folder: home, text: "日本 CAFÉ" }).creation, { state: "exists", folder: home, name: "日本 café" })
   assert.deepEqual([there!.shown, there!.matched()], ["~/code/日本 café 🎉fe", new Set([10, 11, 12, 13])])
   const [party] = search({ folder: home, text: "🎉f" }).folders
-  assert.deepEqual([...party!.matched()].map((unit) => party!.shown[unit]).join(""), "🎉f")
+  assert.deepEqual([...party!.matched()].map((at) => String.fromCodePoint(party!.shown.codePointAt(at)!)).join(""), "🎉f")
   const [bad] = search({ folder: home, text: "bad" }).folders
   assert.deepEqual([bad!.shown, bad!.path], ["~/code/bad\ufffdna\ufffdme", at("code/bad\nna\u202eme")])
 })

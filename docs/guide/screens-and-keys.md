@@ -34,9 +34,9 @@ own](startup-command.md#when-it-closes-its-session).
 
 ### Filtering
 
-All lists have the same filter. Only the [folder screen](new-sessions.md#finding-a-folder) searches in
-its own way. The filter finds what has everything that you type, literally and in order, so `sst`
-doesn't find `sesessionist`:
+All lists have the same filter. Only on the [folder screen](new-sessions.md#finding-a-folder), you get
+similar names if it finds nothing. The filter finds what has everything that you type, literally and in
+order, so `sst` doesn't find `sesessionist`:
 
 | In a filter | Goes to | Finds | Doesn't find |
 |---|---|---|---|
@@ -55,20 +55,22 @@ What's searched depends on the list:
   path and name are one text, as on home.
 - **[Branches](new-sessions.md#branch):** the branch's name. A `/` in it divides folders, too: `f/pi`
   and `pick` both find `fix/picker`.
+- **[Folders](new-sessions.md#finding-a-folder):** the path as it's shown in the list, such as
+  `~/code/rex`, or `rex` if you're in `~/code`.
 
-These rules are the same everywhere:
+These rules are the same everywhere, except for the first one on the folder screen:
 
 - **Without a `/`**, a filter has to end in the row's name or its folder's own name: `code` finds
   `~/code` and `vscode`, but not everything below `~/code`. `code/` does, and `code/r` finds
-  `~/code/rex`.
+  `~/code/rex`. Folders [always have to end like that](new-sessions.md#finding-a-folder), also with a `/`.
 - **A row's name that's the same as its folder's** isn't something later for a space: that's why
   `web log` doesn't find `login-web` in a folder `login-web`.
 - **A `.` right after a `/`** is the dot that a name starts with, as in `/.config`.
 - **Capitals never count.** Accents on Latin letters count only in a part of the filter that you type
   with one.
-- **Icons aren't searched**, also those at the start of a name, unless it's a branch's. All other
-  characters are ordinary text, such as `-`, `_`, and those with a meaning in fzf's search: `'` `^` `$`
-  `!` `|`.
+- **Icons aren't searched**, also those at the start of a name, unless it's a branch's or a
+  folder's. All other characters are ordinary text, such as `-`, `_`, and those with a meaning in fzf's
+  search: `'` `^` `$` `!` `|`.
 
 On home and in the history, these matches come first. Where that leaves several, the next point
 decides between them:

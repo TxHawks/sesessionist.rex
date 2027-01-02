@@ -101,7 +101,8 @@ session starts.
 
 1. Highlight the layout and press Enter. (Or press Alt-Z to choose the folder first, then the layout.)
 2. Type part of the [folder](docs/guide/new-sessions.md#folder)'s name or path, and press Enter on
-   the right one. To create a folder, type its name and press Alt-N.
+   the right one. If nothing fits, you get folders with a similar name. To create a folder, type its name
+   and press Alt-N.
 3. Keep the suggested session name or edit it, and press Enter.
 
 ### Work on a branch in its own worktree

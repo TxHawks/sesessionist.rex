@@ -3,6 +3,8 @@
 // the disk is never waited for.
 import { setImmediate as nextTurn } from "node:timers/promises"
 import type { AppContext } from "../app/api.ts"
+import { searchedFolder } from "../catalog/filter.ts"
+import type { Searched } from "../catalog/filter.ts"
 import { parseZoxide, projectRoot, queryZoxide } from "../launch/paths.ts"
 import { canonical } from "./disk.ts"
 import type { Disk } from "./disk.ts"
@@ -15,6 +17,8 @@ export interface Entry {
   /** The whole path as it's shown, and each name in it with its offset. */
   whole: Name
   names: { name: Name; offset: number }[]
+  /** The same path for the strict search (src/folders/strict.ts). */
+  searched: Searched
 }
 
 export interface Known {
@@ -23,6 +27,8 @@ export interface Known {
   readonly used: number
   /** How often a folder is used, compared with others: 0 is the most used. Undefined if zoxide doesn't know it. */
   rank(real: string): number | undefined
+  /** More of them may still be added. */
+  readonly growing: boolean
   /** Whether that's all, and why zoxide has no part in it. */
   readonly state: { done: boolean; problem?: string }
   look(onProgress: () => void, signal?: AbortSignal): Promise<void>
@@ -54,6 +60,7 @@ export function createKnown({ definitions, env, home, bases, disk, written }: Kn
   const ranks = new Map<string, number>()
   const state: { done: boolean; problem?: string } = { done: false }
   const realHome = canonical(home)
+  let growing = false
 
   function add(real: string): void {
     if (seen.has(real) || entries.length >= MOST_FOLDERS) return
@@ -67,7 +74,7 @@ export function createKnown({ definitions, env, home, bases, disk, written }: Kn
       const cut = (text: string) => text.slice(at, at + shown.length)
       return { name: { shown, lower: cut(whole.lower), plain: cut(whole.plain) }, offset: at }
     })
-    entries.push({ path, whole, names })
+    entries.push({ path, whole, names, searched: searchedFolder(whole.shown) })
   }
 
   /** The folders zoxide knows, or without it the projects' roots. */
@@ -84,6 +91,7 @@ export function createKnown({ definitions, env, home, bases, disk, written }: Kn
   }
 
   async function look(onProgress: () => void, signal?: AbortSignal): Promise<void> {
+    growing = true
     const queue: { path: string; below: number }[] = []
     const start = (path: string, below: number) => queue.push({ path, below: path === realHome ? BELOW_HOME : below })
     for (const path of await used(signal)) {
@@ -107,6 +115,7 @@ export function createKnown({ definitions, env, home, bases, disk, written }: Kn
     queue.push(...places)
     if (await walk(queue, onProgress, signal)) return
     state.done = true
+    growing = false
     onProgress()
   }
 
@@ -143,5 +152,7 @@ export function createKnown({ definitions, env, home, bases, disk, written }: Kn
     return false
   }
 
-  return { entries, get used() { return ranks.size }, rank: (real) => ranks.get(real), state, look }
+  return {
+    entries, get used() { return ranks.size }, get growing() { return growing }, rank: (real) => ranks.get(real), state, look,
+  }
 }
