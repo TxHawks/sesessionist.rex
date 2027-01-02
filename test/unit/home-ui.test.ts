@@ -60,7 +60,7 @@ function catalog(over: { definitions?: Definitions; state?: StateDoc; sessions?:
   }).home
 }
 
-type Size = { columns: number; rows: number }
+type Size = { columns: number; rows: number; background?: string }
 
 /** Home on a screen of its own. */
 function open(size: Size = { columns: 120, rows: 40 }, over: Partial<HomeOptions> = {}) {
@@ -343,13 +343,18 @@ test("the details shorten a path unless that hides a match, also one by way of a
   assert.equal(show(`${HOME}/Cafe\u0301/re\u0301x`, "users/rex"), "/[Users]/u/Caf\u00e9[/r\u00e9x]")
 })
 
-test("with a filter, the titles go, and each match says its category instead; a single group has neither", () => {
+/** Rows of each category with "api" in their names. */
+function apis(): Row[] {
   const origin = (base_name: string) => ({ kind: "adhoc" as const, preset_id: "plain", source_dir: `${HOME}/code/notes`, base_name })
   const presets = { ...definitions.presets, rest: { label: "Rest API", tabs: [{ layout: {} }] } }
-  const rows = catalog({
+  return catalog({
     definitions: { ...definitions, presets }, sessions: [["session:1", "sapi"], ["session:2", "my api"]],
     state: { ...state, sessions: {}, entries: [origin("rapid"), origin("api two")] },
   })
+}
+
+test("with a filter, the titles go, and each match says its category instead; a single group has neither", () => {
+  const rows = apis()
   const { app, screen } = open(undefined, { rows: () => rows })
   const list = () => app.screen().slice(4, 38).map((line) => line.slice(30, 66).trim().replace(/^▌?\S (?= )/u, "").trim().replace(/(?<=\w) {2,}.*/, ""))
     .join("\n").trim().split("\n")
@@ -390,8 +395,52 @@ test("a row's category isn't searched or marked, and is quieter than its name, a
       assert.equal(app.screen()[y]!.includes("▌"), category === highlighted)
       assert.ok(light(name.fg) - light(quiet.fg) > 60, `${category}${quiet.fg}, and its name ${name.fg}`)
       assert.ok(light(quiet.fg) - light(quiet.bg) > 60, `${category}${quiet.fg} on ${quiet.bg}`)
+      const [red, green] = [1, 3].map((from) => Number.parseInt(String(quiet.fg).slice(from, from + 2), 16))
+      assert.equal(red! > 1.5 * green!, category === "project: ", `${category}${quiet.fg}`)
     }
     app.press("down")
+  }
+})
+
+test("each category has a colour of its own, in its title and on its rows, and none stands out more than the others", () => {
+  const luminance = (color: unknown) => [0.2126, 0.7152, 0.0722].reduce((sum, weight, at) => {
+    const value = Number.parseInt(String(color).slice(1 + 2 * at, 3 + 2 * at), 16) / 255
+    return sum + weight * (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+  }, 0)
+  const contrast = ({ fg, bg }: { fg: unknown; bg: unknown }) => {
+    const [less, more] = [luminance(fg), luminance(bg)].sort((a, b) => a - b)
+    return (more! + 0.05) / (less! + 0.05)
+  }
+  const categories = [["Running", "running: "], ["Projects", "project: "], ["Layouts", "layout:  "], ["Recent", "recent:  "]] as const
+  const rows = apis()
+  for (const background of [undefined, "#000000", "#282a36", "#fbf1c7", "#ffffff"]) {
+    const { app, screen } = open({ columns: 100, rows: 40, background }, { rows: () => rows }) // no rail, which has the titles, too
+    const cell = (text: string, after = 0) => {
+      const at = app.find(text) ?? assert.fail(`no ${text} in\n${screen()}`)
+      return app.cell(at.x + after, at.y)
+    }
+    /** A row's category and the start of its name, once it's highlighted, or not any more. */
+    const row = (word: string, highlighted: boolean) => {
+      for (let presses = 0; app.screen()[app.find(word)!.y]!.includes("▌") !== highlighted; presses++) {
+        assert.ok(presses < rows.length, `${word}never changes`)
+        app.press("down")
+      }
+      const [said, name] = [cell(word), cell(word, word.length)]
+      assert.ok(name.underline || contrast(said) < 0.6 * contrast(name), `${said.fg} beside ${name.fg}`) // a match has another colour
+      return said
+    }
+    const titles = categories.map(([title]) => cell(title))
+    app.type("api")
+    const rest = categories.map(([, word]) => row(word, false))
+    const highlighted = categories.map(([, word]) => row(word, true))
+    assert.deepEqual(rest.map(({ fg }) => fg), titles.map(({ fg }) => fg))
+    for (const words of [rest, highlighted]) {
+      const colours = `${words.map(({ fg }) => fg)} on ${words.map(({ bg }) => bg)}`
+      assert.equal(new Set(words.map(({ fg }) => fg)).size, 4, colours)
+      const against = words.map(({ fg, bg }) => contrast({ fg, bg }))
+      assert.ok(Math.min(...against) > 4, `${against} for ${colours}`)
+      assert.ok(Math.max(...against) < 1.1 * Math.min(...against), `${against} for ${colours}`)
+    }
   }
 })
 

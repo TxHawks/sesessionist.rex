@@ -83,9 +83,10 @@ On home, matches that are equal in all this go by group. Otherwise they keep the
 without a filter. The other lists always keep their order.
 
 So on home, groups can mix. That's why there are no titles over them while there's a filter. Each
-match says its group before its name instead: `running:`, `project:`, `layout:` or `recent:`. That
-isn't searched. It's left out if you chose a single group with Tab, and in a pane with fewer than 34
-columns, to leave room for the names.
+match says its group before its name instead: `running:`, `project:`, `layout:` or `recent:`. Each of
+them has a soft colour of its own, the same as its group's title. If the row can't be launched, it's red.
+That word isn't searched. It's left out if you chose a single group with Tab, and in a pane with fewer
+than 34 columns, to leave room for the names.
 
 What matched is marked, in the row or, for a path, in the details. Of several ways to match a filter,
 it's the one with the most in the row's name, then the one at the starts of words, then the first. A

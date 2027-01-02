@@ -10,7 +10,7 @@ import { createTextEditing, matchesShortcut, scrollIntoView } from "tui"
 import type { Frame, Key, Rect } from "tui"
 import type { Screen } from "../app/api.ts"
 import { drawRow } from "./draw.ts"
-import type { Ink, Pen, RowInk } from "./draw.ts"
+import type { Ink, Pen, RowInk, Span, Tone } from "./draw.ts"
 import { createFrame } from "./frame.ts"
 import type { FrameContent } from "./frame.ts"
 
@@ -59,6 +59,8 @@ export interface ListFrame<R> {
   row?: (row: R, query: string) => RowInk
   /** What a row's group is called, over the first of its rows. Default: no headings. */
   heading?: (row: R) => string | undefined
+  /** Default: "title". */
+  headingTone?: (row: R) => Tone
   /** There's nothing to type: a screen to read, say. Give it a `lead` instead. */
   field?: false
   /**
@@ -224,9 +226,9 @@ export function createList<R>(options: ListOptions<R>): ListScreen<R> {
 
   function drawBody(pen: Pen, area: Rect) {
     page = area.rows
-    const { row: inkOf = (row: R): RowInk => ({ name: [{ text: rowKey(row) }] }), heading } = options.frame
+    const { row: inkOf = (row: R): RowInk => ({ name: [{ text: rowKey(row) }] }), heading, headingTone } = options.frame
     framed.draw(pen, area, {
-      rows: current(), at: index, still: clicked, heading, gapBetween: options.gapBetween,
+      rows: current(), at: index, still: clicked, heading, headingTone, gapBetween: options.gapBetween,
       drawRow(row, rect, at) {
         drawRow(pen, rect, inkOf(row, query), at === index)
         pen.hit(rect, () => {
@@ -301,6 +303,8 @@ export interface RowsLook<R> {
   still?: boolean
   /** What a row's group is called, over the first of its rows. */
   heading?: (row: R) => string | undefined
+  /** Default: "title". */
+  headingTone?: (row: R) => Tone
   gapBetween?: (above: R, below: R) => boolean
   /** One line. */
   drawRow: (row: R, rect: Rect, at: number) => void
@@ -311,15 +315,15 @@ export function createRows() {
   let offset = 0
   return {
     /** Returns how many lines are above, and how many there are. */
-    draw<R>(pen: Pen, area: Rect, { rows, at: index, still = false, heading, gapBetween, drawRow }: RowsLook<R>) {
+    draw<R>(pen: Pen, area: Rect, { rows, at: index, still = false, heading, headingTone, gapBetween, drawRow }: RowsLook<R>) {
       // A row, the heading of a group, or a blank line.
-      const lines: (number | string | undefined)[] = []
+      const lines: (number | Span | undefined)[] = []
       rows.forEach((row, at) => {
         const above = at > 0 ? rows[at - 1]! : undefined
         const group = heading?.(row)
         const begins = group !== undefined && (above === undefined || heading?.(above) !== group)
         if (above !== undefined && (begins || gapBetween?.(above, row))) lines.push(undefined)
-        if (begins) lines.push(group)
+        if (begins) lines.push({ text: group, tone: headingTone?.(row) ?? "title", bold: true })
         lines.push(at)
       })
       // The first row comes with its heading. A line or two around the highlight show that the list goes on.
@@ -329,10 +333,8 @@ export function createRows() {
       offset = scrollIntoView(offset, Math.min(lines.length - 1, at + margin), area.rows, lines.length)
       lines.slice(offset, offset + area.rows).forEach((line, y) => {
         const rect = { ...area, y: area.y + y, rows: 1 }
-        if (typeof line === "string") {
-          pen.put(area.x + 1, rect.y, [{ text: line, tone: "title", bold: true }], { width: area.columns - 2 })
-        }
         if (typeof line === "number") drawRow(rows[line]!, rect, line)
+        else if (line) pen.put(area.x + 1, rect.y, [line], { width: area.columns - 2 })
       })
       return { above: offset, lines: lines.length }
     },

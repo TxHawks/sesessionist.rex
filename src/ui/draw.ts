@@ -5,6 +5,7 @@
 // colour. The colours come from the terminal's own background, so that a light theme works too.
 import { clusterAt, clusterEnd, clusterWidth, createCanvas, drawCanvas, fill, scrollIntoView, text, widthOf, wrap } from "tui"
 import type { Frame, Rect, StyleInput } from "tui"
+import type { Category } from "../catalog/rows.ts"
 import type { LayoutNode, Tab } from "../types.ts"
 
 // ---- Colour -------------------------------------------------------------------
@@ -41,10 +42,11 @@ const hex = (color: Rgb): `#${string}` => `#${color.toString(16).padStart(6, "0"
 /**
  * What a text is, or how much it matters. `hot` is the launcher itself, `live` is what runs, `wrong` is a problem, and
  * `refused` a row that can't be chosen. A `title` is over a group. `place`, `layout` and `branch` are for the names of a
- * folder, a layout, and a branch or worktree. `onHot` is for text on a ground of `hot`.
+ * folder, a layout, and a branch or worktree. `onHot` is for text on a ground of `hot`. A Category is for the word that says
+ * it, on home.
  */
 export type Tone = "strong" | "text" | "soft" | "dim" | "faint" | "rule" | "title" | "hot" | "onHot" | "live" | "wrong" | "refused" |
-  "place" | "layout" | "branch"
+  "place" | "layout" | "branch" | Category
 
 export interface Look extends Record<Tone, Rgb> {
   ground: Rgb
@@ -56,9 +58,9 @@ export interface Look extends Record<Tone, Rgb> {
   shadow: Rgb
   /** The quiet colour of a language's icon. */
   hue: (degrees: number) => Rgb
-  /** The highlighted row, and its quieter words. */
+  /** The highlighted row, and the tones that change in it. */
   pick: Rgb
-  onPick: Rgb
+  picked: Partial<Record<Tone, Rgb>>
   /** A row that makes something new, and the same highlighted. */
   fresh: Rgb
   freshPick: Rgb
@@ -82,14 +84,24 @@ function lookOf(background: string | null): Look {
   const wrong = dark ? 0xf2594b : 0xb3261e
   const pick = mix(ground, VEIN, dark ? 0.2 : 0.22)
   const name = dark ? mix(VEIN, WING, 0.45) : 0x4a505a
+  const onPick = mix(pick, ink, 0.8)
+  // What bees fly to, for home's categories: leaves, water, lavender and clover. Only the hue differs, so that none stands
+  // out. It's about 40° or more from those with a meaning: red (28), honey (87) and the branches' blue (258). With these
+  // values, they're also four colours in a terminal with 256, and the same grey in one with 16.
+  const categories = (lightness: number): Record<Category, Rgb> => ({
+    running: oklch(lightness, 0.05, 130), project: oklch(lightness, 0.05, 200),
+    preset: oklch(lightness, 0.05, 300), adhoc: oklch(lightness, 0.05, 350),
+  })
   return {
-    ground, grey, shadow: 0x000000, hot: honey, onHot: dark ? ground : 0xffffff, match: honey, live: honey, pick, onPick: mix(pick, ink, 0.8),
+    ground, grey, shadow: 0x000000, hot: honey, onHot: dark ? ground : 0xffffff, match: honey, live: honey, pick,
+    picked: { text: ink, soft: onPick, dim: onPick, faint: onPick, ...categories(dark ? 0.74 : 0.51) },
     fresh: mix(ground, honey, dark ? 0.15 : 0.12), freshPick: mix(ground, honey, dark ? 0.3 : 0.26),
     wrong, refused: mix(ground, wrong, dark ? 0.72 : 0.85), wrongGround: dark ? mix(ground, 0x6e0c08, 0.26) : mix(ground, wrong, 0.07),
     hue: (degrees) => mix(oklch(dark ? 0.72 : 0.53, 0.07, degrees), grey(0.5), 0.3),
     strong: ink, text: grey(0.9), soft: grey(0.72), dim: grey(dark ? 0.56 : 0.64), faint: grey(dark ? 0.44 : 0.54), rule: grey(0.15),
     title: dark ? mix(ground, honey, 0.58) : honey,
     place: name, layout: name, branch: dark ? mix(VEIN, SHEEN, 0.16) : 0x49566f,
+    ...categories(dark ? 0.67 : 0.54),
   }
 }
 
@@ -250,9 +262,6 @@ interface Box { x: number; y: number; width: number; height: number }
 
 const canvas = createCanvas("blocks")
 
-/** The tones that change in the highlighted row, which has a ground of its own. */
-const PICKED: Partial<Record<Tone, "strong" | "onPick">> = { text: "strong", soft: "onPick", dim: "onPick", faint: "onPick" }
-
 const overlap = (a: Rect, b: Rect): Rect => {
   const [x, y] = [Math.max(a.x, b.x), Math.max(a.y, b.y)]
   return {
@@ -271,8 +280,8 @@ export function createPen(frame: Frame, hits: Hit[]): Pen {
 function penIn(frame: Frame, hits: Hit[], look: Look, bounds: Rect, edge: number): Pen {
   const colour = ({ tone = "text", hue, matched, faded }: Span, bg: Rgb, picked: boolean): Rgb => {
     if (matched) return look.match
-    const shown = hue !== undefined ? look.hue(hue) : look[picked ? PICKED[tone] ?? tone : tone]
-    return faded ? mix(shown, bg, 0.4) : shown
+    const shown = hue !== undefined ? look.hue(hue) : (picked ? look.picked[tone] : undefined) ?? look[tone]
+    return faded ? mix(shown, bg, tone === "refused" ? 0.3 : 0.4) : shown // fainter, the red would be a grey in 256 colours
   }
   const pen: Pen = {
     look,
@@ -350,10 +359,10 @@ export const ICON_GAP = " ".repeat(ICON_COLUMNS - 1)
 export interface RowInk {
   icon?: Span
   /**
-   * What kind of row it is, before the name and fainter. The names line up if all rows' kinds are equally wide. In a narrow
-   * list, they all go, so that there's room for the names.
+   * What kind of row it is, before the name, and never bold. The names line up if all rows' kinds are equally wide. In a
+   * narrow list, they all go, so that there's room for the names.
    */
-  kind?: string
+  kind?: Span
   name: Ink
   /** A few dim words flush right. They give way to the name. */
   note?: Ink
@@ -375,20 +384,21 @@ const NAME_LEAST = 20
 /** One row, in the whole width of `rect`. The highlighted one has a ground and a mark of its own. */
 export function drawRow(pen: Pen, rect: Rect, row: RowInk, picked: boolean): void {
   const { look } = pen
-  const { icon, kind = "", name, note = [], noteWhole = false, mark, refused = false, fresh = false } = row
+  const { icon, kind, name, note = [], noteWhole = false, mark, refused = false, fresh = false } = row
   const bg = picked ? refused ? look.wrongGround : fresh ? look.freshPick : look.pick : fresh ? look.fresh : look.ground
   pen.fill(rect, bg)
   if (picked) pen.put(rect.x, rect.y, [{ text: "▌", tone: refused ? "wrong" : "hot" }], { bg })
   const inked = (ink: Ink): Ink => refused ? ink.map((span): Span => ({ ...span, tone: picked ? "wrong" : "refused" })) : ink
   const [x, columns] = [rect.x + 1, rect.columns - 2]
-  const kinds = columns - ICON_COLUMNS - widthOf(kind) >= NAME_LEAST // the same for every row, whatever else is in it
+  const kinds = kind && columns - ICON_COLUMNS - widthOf(kind.text) >= NAME_LEAST // the same for every row, whatever else is in it
   const left: Ink = [
-    ...(icon ? [...inked([icon]), { text: ICON_GAP }] : []), ...(kinds ? inked([{ text: kind, faded: true }]) : []), ...inked(name),
+    ...(icon ? [...inked([icon]), { text: ICON_GAP }] : []),
+    ...(kinds ? inked([{ ...kind, bold: false, faded: refused || undefined }]) : []), ...inked(name),
   ]
   const markWidth = mark ? widthOf(mark.text) + 1 : 0
   const room = columns - inkWidth(left) - 2 - markWidth
   const noteWidth = inkWidth(note) <= room ? inkWidth(note) : room >= NOTE_LEAST && !noteWhole ? room : 0
-  pen.put(x, rect.y, left.map((span) => ({ ...span, bold: (picked && !span.faded) || span.bold })), { width: columns - markWidth, bg, picked })
+  pen.put(x, rect.y, left.map((span) => ({ ...span, bold: span.bold ?? picked })), { width: columns - markWidth, bg, picked })
   if (noteWidth > 0) pen.put(x + columns - markWidth - noteWidth, rect.y, inked(note), { width: noteWidth, bg, picked })
   if (mark) pen.put(x + columns - markWidth + 1, rect.y, [mark], { bg, picked })
 }

@@ -100,8 +100,12 @@ export function createHome(options: HomeOptions): ListScreen<Row> {
     },
     frame: {
       // A filter's matches are in one order across the groups, so each row says its own. A single group needs neither.
-      row: (row, query) => ({ ...look.row(row, query), kind: group.category === undefined && filtered() ? groupOf(row).kind : undefined }),
+      row: (row, query) => ({
+        ...look.row(row, query),
+        kind: group.category === undefined && filtered() ? { text: groupOf(row).kind!, tone: row.category } : undefined,
+      }),
       heading: (row) => group.category === undefined && !filtered() ? groupOf(row).name : undefined,
+      headingTone: ({ category }) => category,
       around(view) {
         const known = options.rows().length > 0 || !view.busy
         return {

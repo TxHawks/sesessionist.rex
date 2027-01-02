@@ -9649,6 +9649,13 @@ function lookOf(background) {
   const wrong = dark ? 15882571 : 11740702;
   const pick = mix(ground, VEIN, dark ? 0.2 : 0.22);
   const name = dark ? mix(VEIN, WING, 0.45) : 4870234;
+  const onPick = mix(pick, ink, 0.8);
+  const categories = (lightness) => ({
+    running: oklch(lightness, 0.05, 130),
+    project: oklch(lightness, 0.05, 200),
+    preset: oklch(lightness, 0.05, 300),
+    adhoc: oklch(lightness, 0.05, 350)
+  });
   return {
     ground,
     grey,
@@ -9658,7 +9665,7 @@ function lookOf(background) {
     match: honey,
     live: honey,
     pick,
-    onPick: mix(pick, ink, 0.8),
+    picked: { text: ink, soft: onPick, dim: onPick, faint: onPick, ...categories(dark ? 0.74 : 0.51) },
     fresh: mix(ground, honey, dark ? 0.15 : 0.12),
     freshPick: mix(ground, honey, dark ? 0.3 : 0.26),
     wrong,
@@ -9674,7 +9681,8 @@ function lookOf(background) {
     title: dark ? mix(ground, honey, 0.58) : honey,
     place: name,
     layout: name,
-    branch: dark ? mix(VEIN, SHEEN, 0.16) : 4806255
+    branch: dark ? mix(VEIN, SHEEN, 0.16) : 4806255,
+    ...categories(dark ? 0.67 : 0.54)
   };
 }
 var inkWidth = (ink) => ink.reduce((width, span) => width + widthOf(span.text), 0);
@@ -9755,7 +9763,6 @@ function scrollField(text2, cursor, columns, hidden) {
   return passed > column ? { from: cursor, hidden: column } : { from, hidden: passed };
 }
 var canvas = createCanvas("blocks");
-var PICKED = { text: "strong", soft: "onPick", dim: "onPick", faint: "onPick" };
 var overlap = (a, b) => {
   const [x, y] = [Math.max(a.x, b.x), Math.max(a.y, b.y)];
   return {
@@ -9771,8 +9778,8 @@ function createPen(frame, hits) {
 function penIn(frame, hits, look, bounds, edge) {
   const colour = ({ tone = "text", hue, matched: matched4, faded }, bg, picked) => {
     if (matched4) return look.match;
-    const shown = hue !== void 0 ? look.hue(hue) : look[picked ? PICKED[tone] ?? tone : tone];
-    return faded ? mix(shown, bg, 0.4) : shown;
+    const shown = hue !== void 0 ? look.hue(hue) : (picked ? look.picked[tone] : void 0) ?? look[tone];
+    return faded ? mix(shown, bg, tone === "refused" ? 0.3 : 0.4) : shown;
   };
   const pen = {
     look,
@@ -9842,22 +9849,22 @@ var NOTE_LEAST = 8;
 var NAME_LEAST = 20;
 function drawRow(pen, rect, row, picked) {
   const { look } = pen;
-  const { icon, kind = "", name, note = [], noteWhole = false, mark: mark2, refused: refused2 = false, fresh = false } = row;
+  const { icon, kind, name, note = [], noteWhole = false, mark: mark2, refused: refused2 = false, fresh = false } = row;
   const bg = picked ? refused2 ? look.wrongGround : fresh ? look.freshPick : look.pick : fresh ? look.fresh : look.ground;
   pen.fill(rect, bg);
   if (picked) pen.put(rect.x, rect.y, [{ text: "▌", tone: refused2 ? "wrong" : "hot" }], { bg });
   const inked = (ink) => refused2 ? ink.map((span) => ({ ...span, tone: picked ? "wrong" : "refused" })) : ink;
   const [x, columns] = [rect.x + 1, rect.columns - 2];
-  const kinds = columns - ICON_COLUMNS - widthOf(kind) >= NAME_LEAST;
+  const kinds = kind && columns - ICON_COLUMNS - widthOf(kind.text) >= NAME_LEAST;
   const left = [
     ...icon ? [...inked([icon]), { text: ICON_GAP }] : [],
-    ...kinds ? inked([{ text: kind, faded: true }]) : [],
+    ...kinds ? inked([{ ...kind, bold: false, faded: refused2 || void 0 }]) : [],
     ...inked(name)
   ];
   const markWidth = mark2 ? widthOf(mark2.text) + 1 : 0;
   const room2 = columns - inkWidth(left) - 2 - markWidth;
   const noteWidth = inkWidth(note) <= room2 ? inkWidth(note) : room2 >= NOTE_LEAST && !noteWhole ? room2 : 0;
-  pen.put(x, rect.y, left.map((span) => ({ ...span, bold: picked && !span.faded || span.bold })), { width: columns - markWidth, bg, picked });
+  pen.put(x, rect.y, left.map((span) => ({ ...span, bold: span.bold ?? picked })), { width: columns - markWidth, bg, picked });
   if (noteWidth > 0) pen.put(x + columns - markWidth - noteWidth, rect.y, inked(note), { width: noteWidth, bg, picked });
   if (mark2) pen.put(x + columns - markWidth + 1, rect.y, [mark2], { bg, picked });
 }
@@ -11024,12 +11031,13 @@ function createList(options) {
   }
   function drawBody(pen, area) {
     page = area.rows;
-    const { row: inkOf = (row) => ({ name: [{ text: rowKey(row) }] }), heading } = options.frame;
+    const { row: inkOf = (row) => ({ name: [{ text: rowKey(row) }] }), heading, headingTone } = options.frame;
     framed.draw(pen, area, {
       rows: current(),
       at: index,
       still: clicked,
       heading,
+      headingTone,
       gapBetween: options.gapBetween,
       drawRow(row, rect, at) {
         drawRow(pen, rect, inkOf(row, query2), at === index);
@@ -11100,14 +11108,14 @@ function createRows() {
   let offset = 0;
   return {
     /** Returns how many lines are above, and how many there are. */
-    draw(pen, area, { rows, at: index, still = false, heading, gapBetween, drawRow: drawRow2 }) {
+    draw(pen, area, { rows, at: index, still = false, heading, headingTone, gapBetween, drawRow: drawRow2 }) {
       const lines = [];
       rows.forEach((row, at2) => {
         const above = at2 > 0 ? rows[at2 - 1] : void 0;
         const group = heading?.(row);
         const begins = group !== void 0 && (above === void 0 || heading?.(above) !== group);
         if (above !== void 0 && (begins || gapBetween?.(above, row))) lines.push(void 0);
-        if (begins) lines.push(group);
+        if (begins) lines.push({ text: group, tone: headingTone?.(row) ?? "title", bold: true });
         lines.push(at2);
       });
       const at = index <= 0 && !still && area.rows > 1 ? 0 : Math.max(0, lines.indexOf(index));
@@ -11116,10 +11124,8 @@ function createRows() {
       offset = scrollIntoView(offset, Math.min(lines.length - 1, at + margin), area.rows, lines.length);
       lines.slice(offset, offset + area.rows).forEach((line, y) => {
         const rect = { ...area, y: area.y + y, rows: 1 };
-        if (typeof line === "string") {
-          pen.put(area.x + 1, rect.y, [{ text: line, tone: "title", bold: true }], { width: area.columns - 2 });
-        }
         if (typeof line === "number") drawRow2(rows[line], rect, line);
+        else if (line) pen.put(area.x + 1, rect.y, [line], { width: area.columns - 2 });
       });
       return { above: offset, lines: lines.length };
     }
@@ -11250,8 +11256,12 @@ function createHome(options) {
     },
     frame: {
       // A filter's matches are in one order across the groups, so each row says its own. A single group needs neither.
-      row: (row, query2) => ({ ...look.row(row, query2), kind: group.category === void 0 && filtered() ? groupOf(row).kind : void 0 }),
+      row: (row, query2) => ({
+        ...look.row(row, query2),
+        kind: group.category === void 0 && filtered() ? { text: groupOf(row).kind, tone: row.category } : void 0
+      }),
       heading: (row) => group.category === void 0 && !filtered() ? groupOf(row).name : void 0,
+      headingTone: ({ category }) => category,
       around(view) {
         const known = options.rows().length > 0 || !view.busy;
         return {
