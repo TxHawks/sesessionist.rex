@@ -86,12 +86,11 @@ function lookOf(background: string | null): Look {
   const name = dark ? mix(VEIN, WING, 0.45) : 0x4a505a
   const onPick = mix(pick, ink, 0.8)
   // What bees fly to, for home's categories: leaves, water, lavender and clover. Only the hue differs, so that none stands
-  // out. It's about 40° or more from those with a meaning: red (28), honey (87) and the branches' blue (258). With these
-  // values, they're also four colours in a terminal with 256, and the same grey in one with 16.
-  const categories = (lightness: number): Record<Category, Rgb> => ({
-    running: oklch(lightness, 0.05, 130), project: oklch(lightness, 0.05, 200),
-    preset: oklch(lightness, 0.05, 300), adhoc: oklch(lightness, 0.05, 350),
-  })
+  // out. It's about 40° or more from those with a meaning: red (28), honey (87) and the branches' blue (258).
+  const categories = (lightness: number): Record<Category, Rgb> => {
+    const soft = (degrees: number) => oklch(lightness, 0.03, degrees)
+    return { running: soft(130), project: soft(200), preset: soft(300), adhoc: soft(350) }
+  }
   return {
     ground, grey, shadow: 0x000000, hot: honey, onHot: dark ? ground : 0xffffff, match: honey, live: honey, pick,
     picked: { text: ink, soft: onPick, dim: onPick, faint: onPick, ...categories(dark ? 0.74 : 0.51) },
@@ -281,7 +280,7 @@ function penIn(frame: Frame, hits: Hit[], look: Look, bounds: Rect, edge: number
   const colour = ({ tone = "text", hue, matched, faded }: Span, bg: Rgb, picked: boolean): Rgb => {
     if (matched) return look.match
     const shown = hue !== undefined ? look.hue(hue) : (picked ? look.picked[tone] : undefined) ?? look[tone]
-    return faded ? mix(shown, bg, tone === "refused" ? 0.3 : 0.4) : shown // fainter, the red would be a grey in 256 colours
+    return faded ? mix(shown, bg, 0.4) : shown
   }
   const pen: Pen = {
     look,
