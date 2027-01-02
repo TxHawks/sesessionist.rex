@@ -225,7 +225,7 @@ export function createController(context: AppContext, options: ControllerOptions
           slotFor("clone")
           await app.hooks.startClone(app)
           break
-        case "alt+z":
+        case "alt+f":
           await app.hooks.startAdhoc(app, { route: "directory-first", slot: slotFor("directory-first") })
           break
         case "ctrl+d":

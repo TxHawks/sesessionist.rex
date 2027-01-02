@@ -99,7 +99,7 @@ session starts.
 
 ### Use a layout in any folder
 
-1. Highlight the layout and press Enter. (Or press Alt-Z to choose the folder first, then the layout.)
+1. Highlight the layout and press Enter. (Or press Alt-F to choose the folder first, then the layout.)
 2. Type part of the [folder](docs/guide/new-sessions.md#folder)'s name or path, and press Enter on
    the right one. If nothing fits, you get folders with a similar name. To create a folder, type its name
    and press Alt-N.
@@ -110,7 +110,7 @@ session starts.
 This works in a bare repository and its worktrees, such as one that the launcher cloned. In an
 ordinary clone, the session starts directly in the folder.
 
-1. Press Alt-Z and choose the repository's folder, a layout and a name. Or press Enter on a project
+1. Press Alt-F and choose the repository's folder, a layout and a name. Or press Enter on a project
    in that repository.
 2. Choose the branch's worktree if it's listed. Otherwise choose **Create worktree…** (or
    **Create first worktree…**).
@@ -148,7 +148,7 @@ These work on home:
 |---|---|
 | Enter | Switch to the session, launch the project or recent launch, or choose a folder for the layout |
 | Tab, Shift-Tab | Go to the next or the previous group: everything, running, projects, layouts, recent |
-| Alt-Z | Start from a folder |
+| Alt-F | Start from a folder |
 | Alt-G | Clone from GitHub |
 | Alt-M | Open the history |
 | Ctrl-R | Refresh the list |

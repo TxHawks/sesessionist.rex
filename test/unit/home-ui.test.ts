@@ -105,7 +105,7 @@ test("in a wide pane, home has a rail, the grouped list, the details with a pict
   assert.deepEqual(rail.map((line) => line.replace(/^[^\w⌥] /u, "")), [
     "SE/SESSION/IST",
     "Sessions", "Everything 8", "Running 2", "Projects 2", "Layouts 3", "Recent 1",
-    "Start from", "A folder ⌥ Z", "GitHub ⌥ G", "History ⌥ M",
+    "Start from", "A folder ⌥ F", "GitHub ⌥ G", "History ⌥ M",
   ])
   const list = app.screen().slice(4, 38).map((line) => line.slice(30, 66).trim().replace(/^▌?\S +/u, "").replace(/ {2,}/g, " | "))
   assert.deepEqual(list.slice(0, 16), [
@@ -123,7 +123,7 @@ test("in a wide pane, home has a rail, the grouped list, the details with a pict
 
 test("without a rail, the shortcuts are at the top, and the chosen group is in the bar", () => {
   const { app, click } = open({ columns: 96, rows: 44 })
-  assert.equal(app.screen()[1]!.trim().replace(/ {4,}/, " | "), "SE/SESSION/IST | ⌥ Z folder   ⌥ G GitHub   ⌥ M history")
+  assert.equal(app.screen()[1]!.trim().replace(/ {4,}/, " | "), "SE/SESSION/IST | ⌥ F folder   ⌥ G GitHub   ⌥ M history")
   assert.match(app.screen()[3]!, /^ +⚡ Pick a session, any session… +8 items$/)
   app.press("tab")
   assert.match(app.screen()[3]!, /^ +⚡ +Running +Pick a session, any session… +2 items$/)
@@ -155,9 +155,18 @@ test("a click on a group shows it, and one on a way to start does what its key d
   assert.equal(marked(), "api")
   assert.equal(click("Everything"), undefined)
   assert.equal(marked(), "beta")
-  for (const [name, key] of [["A folder", "alt+z"], ["GitHub", "alt+g"], ["History", "alt+m"]] as const) {
+  for (const [name, key] of [["A folder", "alt+f"], ["GitHub", "alt+g"], ["History", "alt+m"]] as const) {
     assert.equal(open().click(name)?.key, key)
   }
+})
+
+test("Alt-Z, which once opened the folders, does nothing", () => {
+  const { app, result, screen } = open()
+  app.type("api")
+  const before = screen()
+  app.press("alt+z")
+  assert.equal(result(), undefined)
+  assert.equal(screen(), before)
 })
 
 test("a click on a way to start, and what follows a held Enter, wait for the rows as the keys do", () => {

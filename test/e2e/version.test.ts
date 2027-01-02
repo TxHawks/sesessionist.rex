@@ -35,7 +35,7 @@ test("a launcher from another branch than main says so on every screen, also for
   const app = fx.spawnApp({ command, args: LAUNCHER, cols: 100 })
   await app.waitFor(READY)
   assert.match(app.screen()[1]!, cue)
-  app.press("alt+z")
+  app.press("alt+f")
   assert.match((await app.waitFor("Folder"))[1]!, cue)
 
   const picker = fx.spawnApp({ command, args: [...LAUNCHER, "--startup"], cols: 100 })
@@ -48,7 +48,7 @@ test("the installed version's launcher, or one without Git's files, says nothing
   for (const branch of ["main", undefined]) {
     const app = fx.spawnApp({ command: checkout(fx, `on-${branch}`, branch).command, args: LAUNCHER, cols: 100 })
     await app.waitFor(READY)
-    assert.match(app.screen()[1]!, /^ +SE\/SESSION\/IST +⌥ Z folder/)
+    assert.match(app.screen()[1]!, /^ +SE\/SESSION\/IST +⌥ F folder/)
   }
 })
 

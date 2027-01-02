@@ -127,14 +127,14 @@ test("creating stops if the reviewed parent was replaced, and what was typed is 
   assert.deepEqual([fs.readdirSync(base("parent")), fs.readdirSync(base("moved"))], [[], []])
 })
 
-test("Alt-Z on home goes through a folder that zoxide knows, a layout and a name, and Back returns through each of them", async (t) => {
+test("Alt-F on home goes through a folder that zoxide knows, a layout and a name, and Back returns through each of them", async (t) => {
   const { fx, base, open, zoxideLists, assertOnlyDismissed } = launcher(t)
   fs.mkdirSync(fx.path("far/work"), { recursive: true })
   const link = fx.path("far/jump $(: >pwned)")
   fs.symlinkSync(fx.path("far/work"), link)
   zoxideLists(base(), link)
   const app = await open()
-  app.press("alt+z")
+  app.press("alt+f")
   await folder(app, "~/")
   app.write("far/w")
   await highlighted(app, fx.path("far/work"))
@@ -167,7 +167,7 @@ test("a directory made while browsing, a preset and a name launch one session, s
   ] }
   const saved = fx.recordPublications(stateFile)
   const app = await open()
-  app.press("alt+z") // there is no zoxide
+  app.press("alt+f") // there is no zoxide
   await folder(app, "~/")
   app.write("sou/new $(: >pwned)")
   const source = home("sources", "new $(: >pwned)")
@@ -246,7 +246,7 @@ test("a missing or failing zoxide says so, and the screen works", async (t) => {
   ] as const) {
     prepare()
     const app = await open()
-    app.press("alt+z")
+    app.press("alt+f")
     await app.waitFor(reason)
     app.press("enter")
     await app.waitFor("Folder    ~/sources")
@@ -255,11 +255,11 @@ test("a missing or failing zoxide says so, and the screen works", async (t) => {
   }
 })
 
-test("without layouts, Alt-Z explains itself and Esc returns to home", async (t) => {
+test("without layouts, Alt-F explains itself and Esc returns to home", async (t) => {
   const { definitions, open } = launcher(t)
   definitions.presets = {}
   const app = await open()
-  app.press("alt+z")
+  app.press("alt+f")
   await app.waitFor("No layouts are defined. A folder alone cannot launch a session.")
   app.press("esc")
   await app.waitFor(READY)
@@ -279,7 +279,7 @@ n=0; while [ $((n += 1)) -le 1500 ]; do /bin/sleep 0.02; done`)
     await app.waitFor("Which layout?")
   }]) {
     const app = await open()
-    app.press("alt+z")
+    app.press("alt+f")
     await folder(app, "~/")
     await until(() => fs.existsSync(file("started")), "zoxide")
     await go(app)

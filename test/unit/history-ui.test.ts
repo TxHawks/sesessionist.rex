@@ -110,6 +110,16 @@ test("the filter finds names and paths, whole names first, then matches at the s
   assert.deepEqual(names(), [], "scattered letters")
 })
 
+test("Alt-F goes a word on in the filter, and doesn't open the folders as on home", () => {
+  const { app, screen, result } = open()
+  app.type("web api")
+  app.press("ctrl+a")
+  app.press("alt+f")
+  app.type("x")
+  assert.equal(result(), undefined)
+  assert.match(screen(), /⚡ webx api /)
+})
+
 test("an empty history says so, in the field and in place of the list", () => {
   const { app, screen, result } = open(undefined, { rows: () => [] })
   assert.match(screen(), /⚡ No launch history +0 items\n/)

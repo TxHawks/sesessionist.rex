@@ -5,7 +5,7 @@ sheets that show waits, messages and confirmations. The screens that ask for a f
 name, worktree, branch or repository are described in
 [Starting a session in a new place](new-sessions.md).
 
-On screen, keys are written as on a Mac's keyboard: `⌥ Z` is Alt-Z, `⌃ R` is Ctrl-R, and `⇧` is
+On screen, keys are written as on a Mac's keyboard: `⌥ F` is Alt-F, `⌃ R` is Ctrl-R, and `⇧` is
 Shift. The line at the bottom says what Enter does and lists other keys, as many as there's room
 for.
 
@@ -24,8 +24,12 @@ These keys work wherever a screen has the part that they're for: a list, a text 
 | Ctrl-C | Close the launcher |
 
 Text fields have a shell's editing keys: ← → Home End, Ctrl-A and Ctrl-E, Alt-B and Alt-F,
-Ctrl-W, Alt-D, Ctrl-K, and Ctrl-U, which deletes everything before the cursor. On the
-[folder screen](new-sessions.md#folder), ← and → go through folders instead.
+Ctrl-W, Alt-D, Ctrl-K, and Ctrl-U, which deletes everything before the cursor. There are two
+exceptions:
+
+- On the [folder screen](new-sessions.md#folder), ← and → go through folders instead.
+- On [home](#home), Alt-F opens the folder screen instead of going a word forward. In Rex on a Mac,
+  Option-→ does the same there. Esc goes back to home with the filter as it was.
 
 Closing the launcher gives the focus back to the pane that it was opened from, if that's still
 there, unless a switch or the handoff to a new session has already started. It never closes a
@@ -125,7 +129,7 @@ them or a folder inside on the folder screen.
 |---|---|
 | Enter | Depends on the row: see below |
 | Tab, Shift-Tab | Show only the next or the previous group, or everything. The filter stays |
-| Alt-Z | Choose a [folder](new-sessions.md#folder) first, then a [layout](new-sessions.md#layout) |
+| Alt-F | Choose a [folder](new-sessions.md#folder) first, then a [layout](new-sessions.md#layout) |
 | Alt-G | [Clone from GitHub](new-sessions.md#clone-from-github) |
 | Alt-M | Open the [history](#history) |
 | Ctrl-R | List the sessions and read the history, the uses and the branches again. The filter stays, and the definitions [aren't reloaded](configuration.md#definitions) |

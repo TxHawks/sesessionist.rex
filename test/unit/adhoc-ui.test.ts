@@ -27,7 +27,7 @@ process.env.PATH = "/usr/bin:/bin"
 const HOST = "session:host"
 const TABS = [{ layout: {} }]
 
-/** `dev` starts at home/sources, `plain` at home, and so does ⌥ Z. PATH has no zoxide until a test adds the stand-in. */
+/** `dev` starts at home/sources, `plain` at home, and so does ⌥ F. PATH has no zoxide until a test adds the stand-in. */
 function scratch(t: Cleanup) {
   const root = realpathSync(mkdtempSync("/tmp/sst-adhoc-"))
   t.after(() => rmSync(root, { recursive: true, force: true }))
@@ -376,7 +376,7 @@ test("the name defaults to the canonical directory's name, literally, and to not
   assert.deepEqual(ui.launches[1], request("dev", "/", ""))
 })
 
-test("Alt-G on a layout's folder screen starts a clone with that layout, and Back returns to it as it was; ⌥ Z's doesn't offer it", async (t) => {
+test("Alt-G on a layout's folder screen starts a clone with that layout, and Back returns to it as it was; ⌥ F's doesn't offer it", async (t) => {
   const { context } = scratch(t)
   const ui = await launcher(context)
   await ui.choosePreset("dev")
@@ -385,7 +385,7 @@ test("Alt-G on a layout's folder screen starts a clone with that layout, and Bac
   assert.deepEqual(ui.clones, ["dev"])
   assert.equal(ui.folder(), "~/sources/unfinished")
   await ui.press("escape")
-  await ui.press("alt+z")
+  await ui.press("alt+f")
   assert.doesNotMatch(ui.screen(), /⌥ G/)
   await ui.press("alt+g")
   assert.equal(ui.clones.length, 1)
@@ -400,7 +400,7 @@ test("a folder that zoxide knows, a layout and a name make a launch; the source 
   symlinkSync(at("far/work"), at("far/jump $(touch pwned)"))
   zoxideLists(at("far/jump $(touch pwned)"), "relative/ignored")
   const ui = await launcher(context)
-  await ui.press("alt+z")
+  await ui.press("alt+f")
   assert.equal(ui.folder(), "~/")
   ui.app.type("far/wo")
   await ui.waitFor("of")
@@ -417,18 +417,38 @@ test("a folder that zoxide knows, a layout and a name make a launch; the source 
   assert.equal(existsSync(home("far")), false)
 })
 
-test("⌥ Z starts in the base directory of the layout with the ID code, or else at home", async (t) => {
+test("⌥ F starts in the base directory of the layout with the ID code, or else at home", async (t) => {
   const { home, base, context } = scratch(t)
   mkdirSync(home("wrong"))
   const { presets } = context.definitions
   for (const [code, folder] of [[undefined, "~/"], [{ base_dir: base(), tabs: TABS }, "~/sources/"], [{ tabs: TABS }, "~/"]] as const) {
     context.definitions.presets = { ...presets, Code: { base_dir: home("wrong"), tabs: TABS }, ...(code && { code }) }
     const ui = await launcher(context)
-    await ui.press("alt+z")
+    await ui.press("alt+f")
     assert.equal(ui.folder(), folder)
     await ui.press("ctrl+c")
     await ui.run
   }
+})
+
+test("⌥ F opens the folders from anywhere in home's filter, which Esc goes back to; in the draft's fields it goes a word on", async (t) => {
+  const { context } = scratch(t)
+  const ui = await launcher(context)
+  const bar = () => ui.app.screen()[1]!
+  await ui.retype("web api")
+  await ui.press("alt+b", "alt+f")
+  assert.equal(ui.folder(), "~/")
+  await ui.press("escape", "x")
+  assert.match(bar(), /⚡ web xapi /, "the filter and the cursor are as they were")
+
+  await ui.press("alt+f")
+  await ui.retype("web api")
+  await ui.press("ctrl+a", "alt+f", "x")
+  assert.match(bar(), /⚡ ~\/webx api /)
+  await ui.press("ctrl+u", "ctrl+k", "enter", "enter")
+  await ui.retype("web api")
+  await ui.press("ctrl+a", "alt+f", "x")
+  assert.equal(ui.field(), "Name › webx api")
 })
 
 test("presets are sorted by display name, and the literal ID is launched", async (t) => {
@@ -438,7 +458,7 @@ test("presets are sorted by display name, and the literal ID is launched", async
     dev: { label: "editor", base_dir: base(), tabs: TABS }, B: { tabs: TABS }, "a\tb": { tabs: TABS },
   }
   const ui = await launcher(context)
-  await ui.press("alt+z", "enter") // home is empty, so it's home itself
+  await ui.press("alt+f", "enter") // home is empty, so it's home itself
   assert.deepEqual(ui.rows(), ["a b | 1 tab, 1 pane", "B | 1 tab, 1 pane", "editor | dev · 1 tab, 1 pane"])
   await ui.press("up", "enter", "enter")
   assert.deepEqual(ui.launches, [request("dev", home(), "home")])
@@ -454,7 +474,7 @@ test("the layouts keep their order, whichever was chosen most, unlike on home", 
   const layouts = () => ui.rows().map((row) => /my-\w+/.exec(row)?.[0]).filter((name) => name !== undefined)
   ui.app.type("my")
   assert.deepEqual(layouts(), ["my-two", "my-one"])
-  await ui.press("alt+z", "enter")
+  await ui.press("alt+f", "enter")
   assert.deepEqual([ui.field(), layouts()], ["Layout ›", ["my-one", "my-two"]])
   await ui.retype("my")
   assert.deepEqual(layouts(), ["my-one", "my-two"])
@@ -464,7 +484,7 @@ test("Back returns to the chosen layout and folder, and keeps the name of an unc
   const { home, context } = scratch(t)
   mkdirSync(home("second"))
   const ui = await launcher(context)
-  await ui.press("alt+z")
+  await ui.press("alt+f")
   assert.equal(ui.highlighted(), "second")
   await ui.press("enter", "down", "enter")
   ui.app.type(" edited")
@@ -474,7 +494,7 @@ test("Back returns to the chosen layout and folder, and keeps the name of an unc
   assert.equal(ui.highlighted(), "second")
   await ui.press("escape")
   assert.match(ui.screen(), /Everything/)
-  await ui.press("alt+z", "enter", "enter", "enter") // the draft resumes from home, too
+  await ui.press("alt+f", "enter", "enter", "enter") // the draft resumes from home, too
   assert.deepEqual(ui.launches, [request("plain", home("second"), "second edited")])
 
   // Choosing another folder resets the name, even if no layout was chosen for it.
@@ -489,7 +509,7 @@ test("a zoxide directory with a control character is shown safely and used liter
   mkdirSync(at("far/tab\there"), { recursive: true })
   zoxideLists(at("far/tab\there"))
   const ui = await launcher(context)
-  await ui.press("alt+z")
+  await ui.press("alt+f")
   ui.app.type("far/ta")
   await until(() => ui.highlighted() === at("far/tab\ufffdhere"), ui.screen)
   await ui.press("enter", "enter", "enter")
@@ -507,7 +527,7 @@ echo '${base()}'; echo '${home("second")}'`)
   writeFileSync(at("hold"), "")
   const ui = await launcher(context)
   const began = performance.now()
-  await ui.press("alt+z")
+  await ui.press("alt+f")
   assert.equal(ui.folder(), "~/")
   ui.app.type("second")
   await ui.press("enter")
@@ -522,12 +542,12 @@ echo '${base()}'; echo '${home("second")}'`)
   assert.ok(performance.now() - began < 1900, "not because it took too long, which is 2 s")
 })
 
-test("without presets, Alt-Z only explains that a directory isn't enough", async (t) => {
+test("without presets, Alt-F only explains that a directory isn't enough", async (t) => {
   const { context, zoxide, at } = scratch(t)
   zoxide(`echo >'${at("asked")}'`)
   context.definitions.presets = {}
   const ui = await launcher(context)
-  await ui.press("alt+z")
+  await ui.press("alt+f")
   ui.says("!  No layouts are defined. A folder alone cannot launch a session.", "↵ esc b back | ⌃ C cancel")
   await ui.press("escape")
   assert.match(ui.screen(), /⚡/)
@@ -560,7 +580,7 @@ test("a click on a step that's done goes back to it, past those between, as it w
   const { home, context } = scratch(t)
   mkdirSync(home("second"))
   const ui = await launcher(context)
-  await ui.press("alt+z")
+  await ui.press("alt+f")
   await ui.retype("sec")
   await ui.press("enter", "down", "enter")
   ui.app.type(" mine")
@@ -612,7 +632,7 @@ test("Ctrl-C cancels the launcher from every screen, launches nothing, and leave
       await ui.press("enter", "ctrl+u")
     },
     "Which layout\\?": async (ui) => {
-      await ui.press("alt+z", "enter")
+      await ui.press("alt+f", "enter")
     },
   }
   for (const [shows, go] of Object.entries(reach)) {

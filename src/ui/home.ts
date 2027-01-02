@@ -50,7 +50,7 @@ const GROUPS: readonly Group[] = [
   { category: "adhoc", name: "Recent", kind: "recent:  ", icon: GLYPHS.adhoc },
 ]
 const WAYS = [
-  { keys: "alt+z", name: "A folder", short: "folder", icon: "\u{f07c}" },
+  { keys: "alt+f", name: "A folder", short: "folder", icon: "\u{f07c}" },
   { keys: "alt+g", name: "GitHub", icon: "\u{f09b}" },
   { keys: "alt+m", name: "History", short: "history", icon: "\u{f1da}" },
 ]

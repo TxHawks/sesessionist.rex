@@ -11355,7 +11355,7 @@ var GROUPS2 = [
   { category: "adhoc", name: "Recent", kind: "recent:  ", icon: GLYPHS.adhoc }
 ];
 var WAYS = [
-  { keys: "alt+z", name: "A folder", short: "folder", icon: "" },
+  { keys: "alt+f", name: "A folder", short: "folder", icon: "" },
   { keys: "alt+g", name: "GitHub", icon: "" },
   { keys: "alt+m", name: "History", short: "history", icon: "" }
 ];
@@ -15865,7 +15865,7 @@ function createController(context, options = {}) {
           slotFor("clone");
           await app.hooks.startClone(app);
           break;
-        case "alt+z":
+        case "alt+f":
           await app.hooks.startAdhoc(app, { route: "directory-first", slot: slotFor("directory-first") });
           break;
         case "ctrl+d":

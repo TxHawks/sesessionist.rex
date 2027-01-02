@@ -100,7 +100,7 @@ For three or more panes, put a split inside a split. A split has no `label`; its
 - An empty label counts as none.
 - Layouts are listed alphabetically by the name shown, not in the order you wrote them.
 - A layout whose `base_dir` doesn't exist has a red ✕, but you can still use it in another folder.
-- The ID `code` is special. When you choose the folder before the layout (Alt-Z), browsing starts in
+- The ID `code` is special. When you choose the folder before the layout (Alt-F), browsing starts in
   the `base_dir` of the layout `code`, or in your home directory if there's none. When you clone from
   GitHub without choosing a layout first, `code` is preselected if it exists.
 

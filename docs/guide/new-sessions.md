@@ -7,7 +7,7 @@ you're asked for, and in which order, depends on where you start on
 | On home | Steps |
 |---|---|
 | Enter on a layout | [Folder](#folder) → [Name](#name) → [Worktree](#worktree), if the folder belongs to a bare repository |
-| Alt-Z | [Folder](#folder) → [Layout](#layout) → [Name](#name) → [Worktree](#worktree), if the folder belongs to a bare repository |
+| Alt-F | [Folder](#folder) → [Layout](#layout) → [Name](#name) → [Worktree](#worktree), if the folder belongs to a bare repository |
 | Alt-G | [Repository, layout and name](#clone-from-github) on one form → [Folder](#where-the-clone-goes) to clone into → [Branch](#choosing-a-branch), if it had to be cloned |
 | Enter on a project or a recent launch | [Worktree](#worktree), if the folder belongs to a bare repository |
 
@@ -17,7 +17,7 @@ you chose.
 Esc or a click on an earlier step [goes back](screens-and-keys.md#steps-of-a-new-session). The
 folder, layout and name are as you left them, but check the highlight before you press Enter: a list
 can have lost its filter or be on another row. If you go all the way back to home, Enter on the same
-layout, or Alt-Z again, opens the folder screen as you left it, until you choose something else on
+layout, or Alt-F again, opens the folder screen as you left it, until you choose something else on
 home or in the history. Clone from GitHub starts over each time you open it with Alt-G.
 
 The tables of keys below have only what's special to a screen. The rest is in
@@ -26,7 +26,7 @@ The tables of keys below have only what's special to a screen. The rest is in
 ## Folder
 
 Choose the folder to start in by going through folders or by typing. The screen opens at the
-layout's `base_dir`, or after Alt-Z, at that of the layout with the ID `code`. If there's no such
+layout's `base_dir`, or after Alt-F, at that of the layout with the ID `code`. If there's no such
 layout or it has no `base_dir`, the screen opens in your home directory.
 
 | Key | Does |
@@ -109,11 +109,11 @@ doesn't remove it.
 
 ## Layout
 
-After Alt-Z, choose one of your [layouts](configuration.md#layouts), listed with their numbers of
+After Alt-F, choose one of your [layouts](configuration.md#layouts), listed with their numbers of
 tabs and panes. Type to [filter](screens-and-keys.md#filtering) them by name or by ID. The details
 show the session you'd get.
 
-Without any layouts, Alt-Z only explains that a folder alone can't launch a session.
+Without any layouts, Alt-F only explains that a folder alone can't launch a session.
 
 ## Name
 
@@ -321,7 +321,7 @@ Work inside the worktrees; `git status` and the like fail in `~/code/app` itself
 fetched branches are shared by all worktrees, while each has its own files and uncommitted
 changes.
 
-- **Open another branch:** press Alt-Z on home and choose `~/code/app`. The
+- **Open another branch:** press Alt-F on home and choose `~/code/app`. The
   [worktree chooser](#worktree) lists the worktrees and can create one for an existing or a new
   [branch](#branch).
 - **Pull and push:** the branches that came with the clone have no upstream, so with Git's default

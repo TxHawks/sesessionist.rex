@@ -1,7 +1,7 @@
 // The ad hoc draft: folder, layout and name, then a launch. Its screens are in src/ui/folders.ts and adhoc.ts.
 //
 //   a layout chosen on home   Folder → Name
-//   ⌥ Z on home               Folder → Layout → Name
+//   ⌥ F on home               Folder → Layout → Name
 //
 // Each function below shows one step's screen and calls the next one's. It returns the step to go back to, with what was
 // typed kept in the draft: see src/app/steps.ts. Ctrl-C cancels the launcher from every screen; the controller sees to that.
@@ -26,7 +26,7 @@ export type AdhocRequest = {
 } & (
   /** Enter on a layout: Folder, then Name. */
   | { route: "preset"; presetId: string }
-  /** Alt-Z: Folder, then Layout, then Name. Also called without any preset defined, to explain that. */
+  /** Alt-F: Folder, then Layout, then Name. Also called without any preset defined, to explain that. */
   | { route: "directory-first" }
 )
 

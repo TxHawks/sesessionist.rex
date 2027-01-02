@@ -35,7 +35,7 @@ export interface Entry {
   name: string
   /** Flush right: how many there are. */
   count?: number
-  /** Flush right: the shortcut that does the same, "alt+z". Without a rail, it's on the top line. */
+  /** Flush right: the shortcut that does the same, "alt+f". Without a rail, it's on the top line. */
   keys?: string
   /** Its name on the top line. */
   short?: string
@@ -138,7 +138,7 @@ const MODIFIERS: Record<string, string> = { alt: "⌥", ctrl: "⌃", shift: "⇧
 
 // ---- How it's written, on sheets too ------------------------------------------------
 
-/** How a tui shortcut is written: "alt+z" is ⌥ Z, "escape" is esc. */
+/** How a tui shortcut is written: "alt+f" is ⌥ F, "escape" is esc. */
 export function keyLabel(shortcut: string): string {
   const parts = shortcut.split("+")
   const key = parts.pop()!
