@@ -7,6 +7,7 @@ import { test } from "node:test"
 import { isDeepStrictEqual } from "node:util"
 import type { Definitions, Origin, StateDoc } from "../../src/types.ts"
 import { CLIENT, HOSTILE_LABEL, HOST_SESSION, RETURN_BLOCK, SESSIONS, createFixture } from "../support/fixture.ts"
+import { CATEGORY } from "../support/screen.ts"
 import type { AppOptions } from "../support/terminal.ts"
 
 const LIST = ["api", "call", "session.list"]
@@ -46,8 +47,9 @@ const text = (screen: string[]) => screen.map((line) => line.trimEnd()).join("\n
 /** For patterns over several lines: cleared cells are blanks that screen() keeps. */
 const shows = (pattern: RegExp) => (screen: string[]) => pattern.test(text(screen))
 
-/** Home's rows in a pane with a rail, without the highlight, the glyphs, the headings and the blank lines. */
-const listed = (screen: string[]) => screen.flatMap((line) => /^.{30}[ ▌][^\s↵⚡] +(\S.*)$/u.exec(line.slice(0, 67).trimEnd())?.[1] ?? [])
+/** Home's rows in a pane with a rail, without the highlight, the glyphs, the categories, the headings and the blank lines. */
+const listed = (screen: string[]) =>
+  screen.flatMap((line) => /^.{30}[ ▌][^\s↵⚡] +(\S.*)$/u.exec(line.slice(0, 67).trimEnd())?.[1]!.replace(CATEGORY, "") ?? [])
 /** Wait until exactly these rows are listed, in this order. */
 const lists = (...rows: string[]) => (screen: string[]) => isDeepStrictEqual(listed(screen).map((row) => row.replace(/ {2,}/g, "  ")), rows)
 /** What home's details say. */
@@ -111,6 +113,7 @@ test("a refresh without matches keeps the query and finds a new session", async 
   const screen = await app.waitFor("session:new")
   assert.match(screen[1]!, /⚡.? *newcomer +1 item *$/)
   assert.deepEqual(listed(screen), ["newcomer"])
+  assert.match(text(screen), /▌● +running: newcomer/)
   assert.deepEqual(requests(), [LIST, LIST])
 })
 

@@ -79,8 +79,12 @@ On home and in the history, the matches are in this order:
 4. The others
 
 On home, matches that are equal in this go by group. Otherwise they keep the order that they have
-without a filter. So on home, groups can mix, and a group's heading can be there more than once. The
-other lists always keep their order.
+without a filter. The other lists always keep their order.
+
+So on home, groups can mix. That's why there are no titles over them while there's a filter. Each
+match says its group before its name instead: `running:`, `project:`, `layout:` or `recent:`. That
+isn't searched. It's left out if you chose a single group with Tab, and in a pane with fewer than 34
+columns, to leave room for the names.
 
 What matched is marked, in the row or, for a path, in the details. Of several ways to match a filter,
 it's the one with the most in the row's name, then the one at the starts of words, then the first. A
@@ -97,7 +101,7 @@ to home. A project or an earlier launch was chosen as a whole, so its steps can'
 
 ## Home
 
-Without a filter, home lists, in this order:
+Without a filter, home lists these groups, each under its title, in this order:
 
 1. **Running**: the running sessions, [most recently used first](#when-a-session-counts-as-used),
    without the one that you're in

@@ -79,7 +79,8 @@ All but the last of these start on **home**, the launcher's first screen. In a l
 and choose with ↑ ↓ and Enter. The line at the bottom says what Enter will do.
 
 A filter finds what you type literally and in order, such as `web log` in `web-login`. What you use
-most is at or near the top. [Filtering](docs/guide/screens-and-keys.md#filtering) has the rest.
+most is at or near the top. On home, each match says what it is, such as `project: api`.
+[Filtering](docs/guide/screens-and-keys.md#filtering) has the rest.
 
 ### Switch to a running session
 

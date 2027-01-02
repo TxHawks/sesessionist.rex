@@ -28,7 +28,7 @@ export interface WorktreeSource { source: string; root?: string }
 export interface Row {
   /** Unique in its list, and the same after a refresh even if availability changed. */
   key: string
-  /** Leave a blank line between adjacent visible rows whose category differs (home only). */
+  /** On home, it's in the title over the rows, or with a filter, before each name. Shown, never searched. */
   category: Category
   glyph: string
   name: string

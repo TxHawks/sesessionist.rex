@@ -349,6 +349,11 @@ export const ICON_GAP = " ".repeat(ICON_COLUMNS - 1)
 
 export interface RowInk {
   icon?: Span
+  /**
+   * What kind of row it is, before the name and fainter. The names line up if all rows' kinds are equally wide. In a narrow
+   * list, they all go, so that there's room for the names.
+   */
+  kind?: string
   name: Ink
   /** A few dim words flush right. They give way to the name. */
   note?: Ink
@@ -364,21 +369,26 @@ export interface RowInk {
 
 /** The fewest cells in which a cut note still says something. */
 const NOTE_LEAST = 8
+/** The fewest cells for a name, and the ✕ after it, beside the row's kind. */
+const NAME_LEAST = 20
 
 /** One row, in the whole width of `rect`. The highlighted one has a ground and a mark of its own. */
 export function drawRow(pen: Pen, rect: Rect, row: RowInk, picked: boolean): void {
   const { look } = pen
-  const { icon, name, note = [], noteWhole = false, mark, refused = false, fresh = false } = row
+  const { icon, kind = "", name, note = [], noteWhole = false, mark, refused = false, fresh = false } = row
   const bg = picked ? refused ? look.wrongGround : fresh ? look.freshPick : look.pick : fresh ? look.fresh : look.ground
   pen.fill(rect, bg)
   if (picked) pen.put(rect.x, rect.y, [{ text: "▌", tone: refused ? "wrong" : "hot" }], { bg })
   const inked = (ink: Ink): Ink => refused ? ink.map((span): Span => ({ ...span, tone: picked ? "wrong" : "refused" })) : ink
-  const left = [...(icon ? [...inked([icon]), { text: ICON_GAP }] : []), ...inked(name)]
   const [x, columns] = [rect.x + 1, rect.columns - 2]
+  const kinds = columns - ICON_COLUMNS - widthOf(kind) >= NAME_LEAST // the same for every row, whatever else is in it
+  const left: Ink = [
+    ...(icon ? [...inked([icon]), { text: ICON_GAP }] : []), ...(kinds ? inked([{ text: kind, faded: true }]) : []), ...inked(name),
+  ]
   const markWidth = mark ? widthOf(mark.text) + 1 : 0
   const room = columns - inkWidth(left) - 2 - markWidth
   const noteWidth = inkWidth(note) <= room ? inkWidth(note) : room >= NOTE_LEAST && !noteWhole ? room : 0
-  pen.put(x, rect.y, left.map((span) => ({ ...span, bold: picked || span.bold })), { width: columns - markWidth, bg, picked })
+  pen.put(x, rect.y, left.map((span) => ({ ...span, bold: (picked && !span.faded) || span.bold })), { width: columns - markWidth, bg, picked })
   if (noteWidth > 0) pen.put(x + columns - markWidth - noteWidth, rect.y, inked(note), { width: noteWidth, bg, picked })
   if (mark) pen.put(x + columns - markWidth + 1, rect.y, [mark], { bg, picked })
 }

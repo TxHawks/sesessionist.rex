@@ -1,6 +1,6 @@
 // The home screen, in the launcher's frame, and what Edit MRU's list of the same rows shares with it.
 import { matchesShortcut } from "tui"
-import { matchFilter } from "../catalog/filter.ts"
+import { matchFilter, trimSpaces } from "../catalog/filter.ts"
 import { rankRows } from "../catalog/rank.ts"
 import { GLYPHS } from "../catalog/rows.ts"
 import type { Category, Row } from "../catalog/rows.ts"
@@ -38,15 +38,16 @@ export interface HomeOptions extends CatalogListOptions {
 
 // ---- Home ---------------------------------------------------------------------
 
-type Group = { category?: Category; name: string; icon: string }
+/** `kind` is what each of its rows is called, in the same width. */
+type Group = { category?: Category; name: string; kind?: string; icon: string }
 
 /** The groups of the list, as the rail has them. The first one is all of them. */
 const GROUPS: readonly Group[] = [
   { name: "Everything", icon: "\u{f0ca}" },
-  { category: "running", name: "Running", icon: GLYPHS.running },
-  { category: "project", name: "Projects", icon: GLYPHS.project },
-  { category: "preset", name: "Layouts", icon: GLYPHS.preset },
-  { category: "adhoc", name: "Recent", icon: GLYPHS.adhoc },
+  { category: "running", name: "Running", kind: "running: ", icon: GLYPHS.running },
+  { category: "project", name: "Projects", kind: "project: ", icon: GLYPHS.project },
+  { category: "preset", name: "Layouts", kind: "layout:  ", icon: GLYPHS.preset },
+  { category: "adhoc", name: "Recent", kind: "recent:  ", icon: GLYPHS.adhoc },
 ]
 const WAYS = [
   { keys: "alt+z", name: "A folder", short: "folder", icon: "\u{f07c}" },
@@ -59,6 +60,9 @@ export function createHome(options: HomeOptions): ListScreen<Row> {
   const look = createCatalogLook(options)
   let group = GROUPS[0]!
   const inGroup = ({ category }: Group) => options.rows().filter((row) => category === undefined || row.category === category)
+
+  const groupOf = (row: Row) => GROUPS.find(({ category }) => category === row.category)!
+  const filtered = () => trimSpaces(list.query) !== ""
 
   function choose(next: Group) {
     group = next
@@ -95,9 +99,9 @@ export function createHome(options: HomeOptions): ListScreen<Row> {
       return true
     },
     frame: {
-      row: look.row,
-      // A single group needs none.
-      heading: ({ category }) => group.category ? undefined : GROUPS.find((entry) => entry.category === category)!.name,
+      // A filter's matches are in one order across the groups, so each row says its own. A single group needs neither.
+      row: (row, query) => ({ ...look.row(row, query), kind: group.category === undefined && filtered() ? groupOf(row).kind : undefined }),
+      heading: (row) => group.category === undefined && !filtered() ? groupOf(row).name : undefined,
       around(view) {
         const known = options.rows().length > 0 || !view.busy
         return {

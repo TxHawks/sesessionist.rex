@@ -53,8 +53,11 @@ function marksAt(app: App, x: number, y: number): string[] {
     underlined = cell.underline
     text += cell.text
   }
-  return text.slice(text.search(/ /)).trimStart().split(/ {2,}/)
+  return text.slice(text.search(/ /)).trimStart().replace(CATEGORY, "").split(/ {2,}/)
 }
+
+/** What a row on home says before its name while there's a filter. What isn't about that reads the names without it. */
+export const CATEGORY = /^(?:running|project|layout|recent): +/
 
 /** The highlighted row's name, and what's flush right, with what the filter matched in brackets. */
 export function markedRow(app: App): string[] {

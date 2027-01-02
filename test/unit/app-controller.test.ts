@@ -21,7 +21,7 @@ import { createList } from "../../src/ui/list.ts"
 import { createMessage } from "../../src/ui/message.ts"
 import { scratch as scratchHome } from "../support/folders.ts"
 import { ScratchGit } from "../support/git-fixture.ts"
-import { folderOf } from "../support/screen.ts"
+import { CATEGORY, folderOf } from "../support/screen.ts"
 import { writeProgram } from "../support/stand-in.ts"
 import { sheetOf } from "../support/sheet.ts"
 
@@ -114,13 +114,14 @@ function launch(context: AppContext, hooks: Recorded = {}, size = { columns: 100
 }
 
 /**
- * Home's rows, without the highlight, the glyphs, the headings and the blank lines. In 100 columns,
+ * Home's rows, without the highlight, the glyphs, the categories, the headings and the blank lines. In 100 columns,
  * the details begin in the 45th.
  */
-const listed = (screen: string) => screen.split("\n").flatMap((line) => /^ {2}[ ▌][^\s↵⚡] +(\S.*)$/u.exec(line.slice(0, 42).trimEnd())?.[1] ?? [])
+const listed = (screen: string) => screen.split("\n")
+  .flatMap((line) => /^ {2}[ ▌][^\s↵⚡] +(\S.*)$/u.exec(line.slice(0, 42).trimEnd())?.[1]!.replace(CATEGORY, "") ?? [])
 
-/** Home's highlighted row. */
-const picked = (screen: string) => /▌\S +(.*?)(?: {2}|$)/mu.exec(screen)?.[1]
+/** Home's highlighted row, without the same. */
+const picked = (screen: string) => /▌\S +(.*)$/mu.exec(screen)?.[1]!.replace(CATEGORY, "").split("  ")[0]
 
 /** What home's details and its footer say. */
 const says = (screen: string, label: "Session" | "Folder" | "Layout" | "Git" | "↵") => new RegExp(`${label} {2,}(\\S.*?)(?: {3,}|$)`, "m").exec(screen)?.[1]
@@ -882,7 +883,7 @@ test("a project at a running session's root stays on home only if it has checkou
   await waitFor("beta")
   assert.doesNotMatch(screen(), /atlas/)
   app.type("container")
-  await waitFor(/▌\S+ +container/)
+  await waitFor(/▌\S+ +project: container/)
   assert.match(await waitFor(/Git {7}chosen after Enter/), /1 of 1 usable/)
   assert.equal(says(screen(), "↵"), "Choose a worktree of Container with Dev")
 

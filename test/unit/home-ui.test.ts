@@ -13,7 +13,7 @@ import type { Definitions, StateDoc } from "../../src/types.ts"
 import { createHome } from "../../src/ui/home.ts"
 import type { HomeOptions } from "../../src/ui/home.ts"
 import type { ListResult } from "../../src/ui/list.ts"
-import { matchesIn } from "../support/screen.ts"
+import { CATEGORY, matchesIn } from "../support/screen.ts"
 
 const HOME = "/Users/u"
 const DIRECTORIES = ["code", "code/api", "code/beta", "code/notes"].map((name) => `${HOME}/${name}`)
@@ -80,8 +80,9 @@ function open(size: Size = { columns: 120, rows: 40 }, over: Partial<HomeOptions
     app.click(at.x, at.y)
     return result
   }
-  /** The highlighted row, without its mark and glyph. */
-  const marked = () => app.screen().find((line) => line.includes("▌"))?.split("▌")[1]!.replace(/^\S +/u, "").split(/ {2,}/)[0]
+  /** The highlighted row's name. */
+  const marked = () =>
+    app.screen().find((line) => line.includes("▌"))?.split("▌")[1]!.replace(/^\S +/u, "").replace(CATEGORY, "").split(/ {2,}/)[0]
   return { app, home, screen, click, marked, result: () => result }
 }
 
@@ -342,17 +343,21 @@ test("the details shorten a path unless that hides a match, also one by way of a
   assert.equal(show(`${HOME}/Cafe\u0301/re\u0301x`, "users/rex"), "/[Users]/u/Caf\u00e9[/r\u00e9x]")
 })
 
-test("matches are in their order whatever their group, each under its group's heading, and Tab filters one group alike", () => {
+test("with a filter, the titles go, and each match says its category instead; a single group has neither", () => {
   const origin = (base_name: string) => ({ kind: "adhoc" as const, preset_id: "plain", source_dir: `${HOME}/code/notes`, base_name })
+  const presets = { ...definitions.presets, rest: { label: "Rest API", tabs: [{ layout: {} }] } }
   const rows = catalog({
-    sessions: [["session:1", "sapi"], ["session:2", "my api"]],
+    definitions: { ...definitions, presets }, sessions: [["session:1", "sapi"], ["session:2", "my api"]],
     state: { ...state, sessions: {}, entries: [origin("rapid"), origin("api two")] },
   })
   const { app, screen } = open(undefined, { rows: () => rows })
-  const list = () => app.screen().slice(4, 38).map((line) => line.slice(30, 66).trim().replace(/^▌?\S (?= )/u, "").trim()).filter(Boolean)
+  const list = () => app.screen().slice(4, 38).map((line) => line.slice(30, 66).trim().replace(/^▌?\S (?= )/u, "").trim().replace(/(?<=\w) {2,}.*/, ""))
+    .join("\n").trim().split("\n")
   app.type("api")
-  assert.deepEqual(list(), ["Projects", "api", "Running", "my api", "Recent", "api two", "Running", "sapi", "Recent", "rapid"])
-  assert.match(screen(), /5 items\n/)
+  assert.deepEqual(list(), [
+    "project: api", "running: my api", "layout:  Rest API", "recent:  api two", "running: sapi", "recent:  rapid",
+  ])
+  assert.match(screen(), /6 items\n/)
   app.press("tab")
   assert.deepEqual(list(), ["my api", "sapi"])
   app.press("shift+tab")
@@ -360,6 +365,34 @@ test("matches are in their order whatever their group, each under its group's he
   assert.deepEqual(list(), ["api two", "rapid"])
   app.press("ctrl+u")
   assert.deepEqual(list(), ["rapid", "api two"])
+  app.press("tab")
+  app.type("  ") // which filters nothing
+  assert.deepEqual(list().slice(0, 5), ["Running", "my api", "sapi", "", "Projects"])
+})
+
+test("a row's category isn't searched or marked, and is quieter than its name, also in a row that's highlighted or refused", () => {
+  const { app, screen } = open()
+  for (const category of ["running", "project:", "layout", "recent"]) {
+    app.type(category)
+    assert.match(screen(), /No matches$/m, category)
+    app.press("ctrl+u")
+  }
+  app.type("e")
+  const at = (text: string) => app.find(text) ?? assert.fail(`no ${text} in\n${screen()}`)
+  const { x, y } = at("running: ")
+  assert.deepEqual(Array.from("running: ", (_, n) => app.cell(x + n, y).underline), Array(9).fill(false))
+
+  const light = (color: unknown) => [1, 3, 5].reduce((sum, from) => sum + Number.parseInt(String(color).slice(from, from + 2), 16), 0)
+  for (const highlighted of ["running: ", "project: "]) {
+    for (const category of ["running: ", "project: "]) { // the project can't be launched
+      const { x, y } = at(category)
+      const [quiet, name] = [app.cell(x, y), app.cell(x + category.length, y)]
+      assert.equal(app.screen()[y]!.includes("▌"), category === highlighted)
+      assert.ok(light(name.fg) - light(quiet.fg) > 60, `${category}${quiet.fg}, and its name ${name.fg}`)
+      assert.ok(light(quiet.fg) - light(quiet.bg) > 60, `${category}${quiet.fg} on ${quiet.bg}`)
+    }
+    app.press("down")
+  }
 })
 
 test("the rest of the highlighted name follows what's typed, and isn't part of it", () => {
@@ -510,6 +543,29 @@ test("from 170×56 down to 20×10, the highlight is in view, the list has three 
     for (const word of ["NAME", "FOLDER", "4panes", "REASON", "unknown.", "STATE", "SAVED", "Switchcloses", "keepsit."]) {
       assert.ok(read.includes(word), `${size}: no ${word} in\n${screen()}`)
     }
+  }
+})
+
+test("at any width, a filter's matches line up, and a name has at least 18 columns or all that it has without one", () => {
+  const name = "a-name-that-is-longer-than-any-of-the-lists-in-these-panes-has-room-for"
+  const rows = catalog().map((row) => ["beta", "gone", "Coding", "notes"].includes(row.name) ? { ...row, name } : row)
+  const { app, home, screen } = open({ columns: 170, rows: 40 }, { rows: () => rows })
+  /** Where the long names begin, and how many columns they have. */
+  const names = () => app.screen().flatMap((line) => {
+    const [, before, shown] = /^(.{0,31}[ ▌]\S {2}(?:[a-z]+: +)?)(a-name[a-z-]*…)/u.exec(line) ?? []
+    return shown === undefined ? [] : [{ x: before!.length, columns: shown.length }]
+  })
+  for (const columns of [...new Set(SIZES.map(([columns]) => columns)), 36, 35, 34, 33, 32]) {
+    app.resize(columns, 40)
+    home.setQuery("")
+    const before = names()
+    home.setQuery("a-name")
+    const after = names()
+    const said = `${columns} columns\n${screen()}`
+    assert.equal(after.length, 4, said)
+    assert.equal(new Set(after.map(({ x }) => x)).size, 1, said)
+    after.forEach(({ columns }, at) => assert.ok(columns >= Math.min(18, before[at]!.columns), said))
+    assert.equal(/running: a-name/.test(screen()), columns >= 34, said)
   }
 })
 

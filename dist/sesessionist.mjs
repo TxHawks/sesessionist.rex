@@ -9832,19 +9832,25 @@ var ICONS = { folder: "", layout: "", branch: "", plus: "" };
 var ICON_COLUMNS = 3;
 var ICON_GAP = " ".repeat(ICON_COLUMNS - 1);
 var NOTE_LEAST = 8;
+var NAME_LEAST = 20;
 function drawRow(pen, rect, row, picked) {
   const { look } = pen;
-  const { icon, name, note = [], noteWhole = false, mark: mark2, refused: refused2 = false, fresh = false } = row;
+  const { icon, kind = "", name, note = [], noteWhole = false, mark: mark2, refused: refused2 = false, fresh = false } = row;
   const bg = picked ? refused2 ? look.wrongGround : fresh ? look.freshPick : look.pick : fresh ? look.fresh : look.ground;
   pen.fill(rect, bg);
   if (picked) pen.put(rect.x, rect.y, [{ text: "▌", tone: refused2 ? "wrong" : "hot" }], { bg });
   const inked = (ink) => refused2 ? ink.map((span) => ({ ...span, tone: picked ? "wrong" : "refused" })) : ink;
-  const left = [...icon ? [...inked([icon]), { text: ICON_GAP }] : [], ...inked(name)];
   const [x, columns] = [rect.x + 1, rect.columns - 2];
+  const kinds = columns - ICON_COLUMNS - widthOf(kind) >= NAME_LEAST;
+  const left = [
+    ...icon ? [...inked([icon]), { text: ICON_GAP }] : [],
+    ...kinds ? inked([{ text: kind, faded: true }]) : [],
+    ...inked(name)
+  ];
   const markWidth = mark2 ? widthOf(mark2.text) + 1 : 0;
   const room2 = columns - inkWidth(left) - 2 - markWidth;
   const noteWidth = inkWidth(note) <= room2 ? inkWidth(note) : room2 >= NOTE_LEAST && !noteWhole ? room2 : 0;
-  pen.put(x, rect.y, left.map((span) => ({ ...span, bold: picked || span.bold })), { width: columns - markWidth, bg, picked });
+  pen.put(x, rect.y, left.map((span) => ({ ...span, bold: picked && !span.faded || span.bold })), { width: columns - markWidth, bg, picked });
   if (noteWidth > 0) pen.put(x + columns - markWidth - noteWidth, rect.y, inked(note), { width: noteWidth, bg, picked });
   if (mark2) pen.put(x + columns - markWidth + 1, rect.y, [mark2], { bg, picked });
 }
@@ -11168,10 +11174,10 @@ function createWorktreeLine(preview3, redraw) {
 // src/ui/home.ts
 var GROUPS2 = [
   { name: "Everything", icon: "" },
-  { category: "running", name: "Running", icon: GLYPHS.running },
-  { category: "project", name: "Projects", icon: GLYPHS.project },
-  { category: "preset", name: "Layouts", icon: GLYPHS.preset },
-  { category: "adhoc", name: "Recent", icon: GLYPHS.adhoc }
+  { category: "running", name: "Running", kind: "running: ", icon: GLYPHS.running },
+  { category: "project", name: "Projects", kind: "project: ", icon: GLYPHS.project },
+  { category: "preset", name: "Layouts", kind: "layout:  ", icon: GLYPHS.preset },
+  { category: "adhoc", name: "Recent", kind: "recent:  ", icon: GLYPHS.adhoc }
 ];
 var WAYS = [
   { keys: "alt+z", name: "A folder", short: "folder", icon: "" },
@@ -11183,6 +11189,8 @@ function createHome(options) {
   const look = createCatalogLook(options);
   let group = GROUPS2[0];
   const inGroup = ({ category }) => options.rows().filter((row) => category === void 0 || row.category === category);
+  const groupOf = (row) => GROUPS2.find(({ category }) => category === row.category);
+  const filtered = () => trimSpaces(list2.query) !== "";
   function choose(next2) {
     group = next2;
     list2.setQuery(list2.query);
@@ -11220,9 +11228,9 @@ function createHome(options) {
       return true;
     },
     frame: {
-      row: look.row,
-      // A single group needs none.
-      heading: ({ category }) => group.category ? void 0 : GROUPS2.find((entry2) => entry2.category === category).name,
+      // A filter's matches are in one order across the groups, so each row says its own. A single group needs neither.
+      row: (row, query2) => ({ ...look.row(row, query2), kind: group.category === void 0 && filtered() ? groupOf(row).kind : void 0 }),
+      heading: (row) => group.category === void 0 && !filtered() ? groupOf(row).name : void 0,
       around(view) {
         const known = options.rows().length > 0 || !view.busy;
         return {
