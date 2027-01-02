@@ -67,7 +67,7 @@ test("only if nothing that's searched fits by these rules are similar folders fo
   assert.deepEqual(found("code", "hst/sr"), [true, "harvest/src", "harvest/scripts"])
   assert.deepEqual(found("code", "code/afe"), [true, "~/code/cafe"], "a bit from inside a name, after a slash")
   assert.deepEqual(found("code", "/arvest"), [true, "~/code/harvest"])
-  assert.deepEqual(found("code", "qqq"), [false])
+  assert.deepEqual(found("code", "qqq"), [true], "not even those")
 })
 
 test("with a slash, each part has to be at a word's start, as a path is being shortened", async (t) => {

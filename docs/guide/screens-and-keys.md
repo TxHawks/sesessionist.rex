@@ -83,7 +83,8 @@ decides between them:
 4. Matches where each part that you typed is at the start of a word
 
 On home, matches that are equal in all this go by group. Otherwise they keep the order that they have
-without a filter. The other lists always keep their order.
+without a filter. The lists of layouts, worktrees and branches always keep their order, and the folder
+screen has [an order of its own](new-sessions.md#finding-a-folder).
 
 So on home, groups can mix. That's why there are no titles over them while there's a filter. Each
 match says its group before its name instead: `running:`, `project:`, `layout:` or `recent:`. Each of

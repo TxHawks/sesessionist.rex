@@ -16,8 +16,11 @@ export interface Strict {
 /** `typed` is a name or a path, which can be short, or a part of one. `inPath`: there's a slash in all that's typed. */
 export function strictly(typed: string, inPath: boolean): Strict {
   const parts = partsOf(typed.replace(/\/{2,}/g, "/"))
-  /** What's after a dot is the end of another part, and a slash at the end has nothing that can fit. */
-  const counts = ({ part, nth }: Omit<Way, "worth">) => (part.after !== "." || nth === 0) && part.letters.length > 0
+  /**
+   * What's after a dot is the end of another part, unless the text starts with the dot, which can be all of it. A slash at the
+   * end has nothing that can fit.
+   */
+  const counts = ({ part, nth }: Omit<Way, "worth">) => part.after === "." ? nth === 0 : part.letters.length > 0
   const fits = ({ starts }: Omit<Way, "worth">) => starts || !inPath
   return {
     fit(folder) {

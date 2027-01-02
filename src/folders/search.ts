@@ -26,6 +26,8 @@ export interface Found {
    * The folder it was found from, level by level: the user's own, home for `~/…`, or `/`. Without it, it's from elsewhere.
    */
   from?: string
+  /** See `Search`. */
+  similar?: true
 }
 
 /** The folder that the typed text would make: `name` in `folder`. */
@@ -53,8 +55,8 @@ export interface Search {
   /** How many were found; `folders` has the best of them. */
   total: number
   /**
-   * Nothing has the text as the rules want it (src/folders/strict.ts), and these are only similar: a part can be anywhere in a
-   * name, or have other letters between its own.
+   * It's sure that nothing has the text as the rules want it (src/folders/strict.ts), and if there are folders, they're only
+   * similar: a part can be anywhere in a name, or have other letters between its own.
    */
   similar?: true
   /** There are only similar ones so far. They aren't in `folders` while others may still be found, which would replace them. */
@@ -278,8 +280,8 @@ export function createSearch({ home, disk, known, written }: SearchOptions) {
     return { here, away: elsewhere(asked).filter(({ path }) => !own.has(path)) }
   }
 
-  const finish = ({ path, shown, marks }: Candidate, from?: string): Found => ({
-    path, shown, ...(from !== undefined && { from }),
+  const finish = ({ path, shown, marks }: Candidate, similar: boolean, from?: string): Found => ({
+    path, shown, ...(from !== undefined && { from }), ...(similar && { similar }),
     // Worked out when a row is drawn: there can be thousands that aren't.
     matched: () => new Set(marks.flatMap(({ offset, matched }) => matched().map((at) => offset + at)).filter((at) => at >= 0)),
   })
@@ -300,8 +302,8 @@ export function createSearch({ home, disk, known, written }: SearchOptions) {
       const from = startOf(text, folder)
       const strict = both({ ...asked, strict: true }, isPath)
       const isStrict = strict.here.length + strict.away.length > 0
-      const similar = () => both(asked, isPath)
-      const found = isStrict ? strict : similar()
+      const loose = () => both(asked, isPath)
+      const found = isStrict ? strict : loose()
       const { here, away } = found
       const bestHere = here.reduce((best, { close }) => Math.min(best, close), NONE)
       const bestAway = away[0]?.close ?? NONE
@@ -310,17 +312,18 @@ export function createSearch({ home, disk, known, written }: SearchOptions) {
       // A name that only similar folders are there for is probably a new one's. A short path rather stands for a folder that's
       // there; if it stands for none, its end is a new name, unless a folder farther down starts with it: `fe/theme`.
       const likely = !isStrict && (isPath ? here.length === 0 && bestAway >= WORD : bestHere >= LETTERS && bestAway >= LETTERS)
-      const creation = creationOf(text, parentFor(asked, found, isStrict ? similar : () => found), likely)
+      const creation = creationOf(text, parentFor(asked, found, isStrict ? loose : () => found), likely)
       const total = here.length + away.length
       // Strict ones may still come, and the list mustn't change from one kind to the other before the user's eyes.
       if (!isStrict && total > 0 && known.growing) {
         return { spot, folders: [], total: 0, held: true, ...(creation !== undefined && { creation }) }
       }
-      const nearby = here.map((at) => finish(at, from))
-      const distant = away.slice(0, awayFirst && here.length > 0 ? MOST_ELSEWHERE_FIRST : MOST_ELSEWHERE).map((at) => finish(at))
+      const similar = !isStrict && !known.growing
+      const nearby = here.map((at) => finish(at, similar, from))
+      const distant = away.slice(0, awayFirst && here.length > 0 ? MOST_ELSEWHERE_FIRST : MOST_ELSEWHERE).map((at) => finish(at, similar))
       return {
         spot, folders: awayFirst ? [...distant, ...nearby] : [...nearby, ...distant], total,
-        ...(!isStrict && total > 0 && { similar: true }), ...(creation !== undefined && { creation }),
+        ...(similar && { similar }), ...(creation !== undefined && { creation }),
       }
     },
 
@@ -383,7 +386,7 @@ function rowFor(literal: string): NewDirectory {
 export function expand({ spot, folders, creation, held }: Search, chosen?: Found | Creation): Spot | undefined {
   if (spot.text === "") return undefined
   const likely = creation?.state === "new" && creation.likely
-  if (held && !likely && !chosen) return undefined // what's meant isn't known yet
+  if (held && !chosen) return undefined // what's meant isn't known yet
   const meant = chosen ?? (likely ? folders.find(({ from }) => from !== undefined) : folders[0])
   if (meant && "path" in meant) return { folder: meant.path, text: "" }
   if (!spot.text.includes("/") || !creation || creation.state === "nowhere") return undefined

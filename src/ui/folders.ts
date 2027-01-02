@@ -169,7 +169,8 @@ export function createFolders({ context, state, steps, layout, clones = false, c
     let creation = search ? search.creation : clone && !own ? finder.search({ folder, text: clone.name }).creation : undefined
     if (chosen && !rows.some((row) => isSame(row, chosen))) {
       if (isNew(chosen)) creation = isTaken(pathOf(chosen)) ? creation : chosen
-      else if (isDirectory(chosen.path)) rows.splice(endOfGroup(rows, chosen), 0, chosen)
+      // A similar one only among others, not beside what fits by the rules, or before it's sure that nothing does.
+      else if ((!chosen.similar || search?.similar) && isDirectory(chosen.path)) rows.splice(endOfGroup(rows, chosen), 0, chosen)
     }
     if (creation?.state === "new") {
       if (reviewed && isSame(reviewed, creation)) creation = { ...creation, row: reviewed.row }
@@ -180,10 +181,10 @@ export function createFolders({ context, state, steps, layout, clones = false, c
       if (there > 0) rows.unshift(...rows.splice(there, 1))
     }
     const [items, likely] = creation?.state === "new" ? [[creation, ...rows], !search || creation.likely] : [rows, false]
-    // The Create line doesn't stand in for folders that are still held back.
-    const waits = search?.held === true && !likely
+    // While folders are held back, one that fits better may still be found, so a new one isn't likelier either.
     // If what has the clone's name is no folder, that doesn't make another one likelier.
-    const none = own || waits || (clone !== undefined && !search && creation?.state !== "new" && !rows.some(isNamed))
+    const none = own || search?.held === true ||
+      (clone !== undefined && !search && creation?.state !== "new" && !rows.some(isNamed))
     // A clone makes the folders above its own.
     const found = search || clone || rows.length > 0 ? undefined : resolveSource(folder, "/", home)
     listed = {
@@ -292,7 +293,9 @@ export function createFolders({ context, state, steps, layout, clones = false, c
   }
 
   function end(result: FoldersResult) {
-    state.chosen = highlighted() // the next screen may not have found it yet
+    const item = highlighted()
+    // The next screen may not have found it yet. The Create line stays highlighted only if the user chose it.
+    if (item && !isNew(item)) state.chosen = item
     const resolve = done
     done = undefined
     resolve?.(result)

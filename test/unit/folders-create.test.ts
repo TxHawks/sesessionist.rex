@@ -96,6 +96,19 @@ test("letters in order from the first count, even if they're also together in th
   assert.equal(made(search({ folder: at("d"), text: "tlz/new" })).folder, at("d/t-long-name-with-z"))
 })
 
+test("while similar folders are held back, Tab writes nothing out, as another one may be meant", async (t) => {
+  const { at, make, zoxide, finder } = scratch(t)
+  make("far/fe/themes/", "code/fe/thm-old/", "notes/")
+  zoxide([at("far/fe"), at("far/fe/themes")])
+  const { search, look } = finder({ presets: { code: { base_dir: at("code"), tabs: [] } } })
+  const seen: unknown[] = []
+  await look(() => {
+    const found = search({ folder: at("notes"), text: "fe/thm" })
+    seen.push([found.held, expand(found)])
+  })
+  assert.deepEqual(seen, [[true, undefined], [undefined, { folder: at("code/fe/thm-old"), text: "" }]])
+})
+
 test("a parent elsewhere has to fit clearly", async (t) => {
   const { outside, at, make, zoxide, finder } = scratch(t)
   make("ai-foo/gogo/ohoh/", "exam/vex/y/")

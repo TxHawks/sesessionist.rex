@@ -2,7 +2,7 @@
 // the screens say so. Where they say it is in frame.test.ts; the launcher's own checkout and --version are in
 // test/e2e/version.test.ts.
 import assert from "node:assert/strict"
-import { mkdirSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { test } from "node:test"
 import { cueOf, readVersion } from "../../src/app/version.ts"
@@ -29,6 +29,26 @@ test("the branch and the commit's start are read in a clone and in a linked work
   // Git leaves the packed commit there when the branch moves on.
   const next = scratch.commit(worktree, "three")
   assert.deepEqual(read(worktree), { ...other, commit: next.slice(0, 7) })
+})
+
+test("a commit that was packed earlier is never shown for a branch whose own file can't be read", (t) => {
+  const { scratch, bare, worktree, tried } = withCheckouts(t)
+  const read = () => readVersion(worktree, scratch.home)
+  scratch.git("-C", bare, "pack-refs", "--all")
+  const next = scratch.commit(worktree, "three")
+  assert.deepEqual(read(), { branch: "fix/the-cue", commit: next.slice(0, 7) })
+  const folder = join(worktree, "../.bare/refs/heads/fix")
+  const file = join(folder, "the-cue")
+  for (const path of [file, folder]) {
+    chmodSync(path, 0)
+    const version = read()
+    chmodSync(path, 0o700)
+    assert.equal(version, undefined, path)
+  }
+  for (const text of ["", `${tried.slice(0, 20)}\n`]) {
+    writeFileSync(file, text)
+    assert.equal(read(), undefined, text)
+  }
 })
 
 test("another branch than main is shown, but not main, nor a detached commit, which is how Amber pins a version", (t) => {

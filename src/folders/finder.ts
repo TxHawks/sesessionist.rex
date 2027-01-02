@@ -12,7 +12,7 @@
 //   a key typed   spot = finder.follow({ folder: spot.folder, text: field.value })   // `vex/` has gone into vex
 //                 found = finder.search(spot)
 //   a row drawn   finder.glance(row.path), and markMatches with row.matched()
-//   the highlight, until it's moved   creation.likely ? the Create line : found.folders[0], or nothing if it's found.held
+//   the highlight, until it's moved   found.held ? nothing : creation.likely ? the Create line : found.folders[0]
 //   Tab           spot = expand(found, moved ? highlighted : undefined) ?? spot
 //   Enter         resolveSource(row.path, …), or createDirectory(creation.row)
 //

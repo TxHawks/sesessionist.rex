@@ -8962,7 +8962,7 @@ import { basename as basename3, dirname as dirname3, join as join6 } from "node:
 // src/folders/strict.ts
 function strictly(typed, inPath) {
   const parts = partsOf(typed.replace(/\/{2,}/g, "/"));
-  const counts = ({ part, nth }) => (part.after !== "." || nth === 0) && part.letters.length > 0;
+  const counts = ({ part, nth }) => part.after === "." ? nth === 0 : part.letters.length > 0;
   const fits = ({ starts }) => starts || !inPath;
   return {
     fit(folder) {
@@ -9162,10 +9162,11 @@ function createSearch({ home, disk, known, written }) {
     const own = new Set([folder, ...here.map(({ path }) => path)].map(written.path));
     return { here, away: elsewhere(asked).filter(({ path }) => !own.has(path)) };
   }
-  const finish = ({ path, shown, marks }, from) => ({
+  const finish = ({ path, shown, marks }, similar, from) => ({
     path,
     shown,
     ...from !== void 0 && { from },
+    ...similar && { similar },
     // Worked out when a row is drawn: there can be thousands that aren't.
     matched: () => new Set(marks.flatMap(({ offset, matched: matched4 }) => matched4().map((at) => offset + at)).filter((at) => at >= 0))
   });
@@ -9183,25 +9184,26 @@ function createSearch({ home, disk, known, written }) {
       const from = startOf(text2, folder);
       const strict = both({ ...asked, strict: true }, isPath);
       const isStrict = strict.here.length + strict.away.length > 0;
-      const similar = () => both(asked, isPath);
-      const found = isStrict ? strict : similar();
+      const loose = () => both(asked, isPath);
+      const found = isStrict ? strict : loose();
       const { here, away } = found;
       const bestHere = here.reduce((best, { close }) => Math.min(best, close), NONE);
       const bestAway = away[0]?.close ?? NONE;
       const awayFirst = bestHere >= MIDDLE && bestAway < bestHere;
       const likely = !isStrict && (isPath ? here.length === 0 && bestAway >= WORD : bestHere >= LETTERS && bestAway >= LETTERS);
-      const creation = creationOf(text2, parentFor(asked, found, isStrict ? similar : () => found), likely);
+      const creation = creationOf(text2, parentFor(asked, found, isStrict ? loose : () => found), likely);
       const total = here.length + away.length;
       if (!isStrict && total > 0 && known.growing) {
         return { spot, folders: [], total: 0, held: true, ...creation !== void 0 && { creation } };
       }
-      const nearby = here.map((at2) => finish(at2, from));
-      const distant = away.slice(0, awayFirst && here.length > 0 ? MOST_ELSEWHERE_FIRST : MOST_ELSEWHERE).map((at2) => finish(at2));
+      const similar = !isStrict && !known.growing;
+      const nearby = here.map((at2) => finish(at2, similar, from));
+      const distant = away.slice(0, awayFirst && here.length > 0 ? MOST_ELSEWHERE_FIRST : MOST_ELSEWHERE).map((at2) => finish(at2, similar));
       return {
         spot,
         folders: awayFirst ? [...distant, ...nearby] : [...nearby, ...distant],
         total,
-        ...!isStrict && total > 0 && { similar: true },
+        ...similar && { similar },
         ...creation !== void 0 && { creation }
       };
     },
@@ -9253,7 +9255,7 @@ function rowFor(literal) {
 function expand({ spot, folders, creation, held }, chosen) {
   if (spot.text === "") return void 0;
   const likely = creation?.state === "new" && creation.likely;
-  if (held && !likely && !chosen) return void 0;
+  if (held && !chosen) return void 0;
   const meant = chosen ?? (likely ? folders.find(({ from }) => from !== void 0) : folders[0]);
   if (meant && "path" in meant) return { folder: meant.path, text: "" };
   if (!spot.text.includes("/") || !creation || creation.state === "nowhere") return void 0;
@@ -12153,7 +12155,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
     let creation = search ? search.creation : clone2 && !own ? finder.search({ folder, text: clone2.name }).creation : void 0;
     if (chosen && !rows.some((row) => isSame(row, chosen))) {
       if (isNew(chosen)) creation = isTaken(pathOf(chosen)) ? creation : chosen;
-      else if (isDirectory2(chosen.path)) rows.splice(endOfGroup(rows, chosen), 0, chosen);
+      else if ((!chosen.similar || search?.similar) && isDirectory2(chosen.path)) rows.splice(endOfGroup(rows, chosen), 0, chosen);
     }
     if (creation?.state === "new") {
       if (reviewed && isSame(reviewed, creation)) creation = { ...creation, row: reviewed.row };
@@ -12164,8 +12166,7 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
       if (there > 0) rows.unshift(...rows.splice(there, 1));
     }
     const [items, likely] = creation?.state === "new" ? [[creation, ...rows], !search || creation.likely] : [rows, false];
-    const waits = search?.held === true && !likely;
-    const none = own || waits || clone2 !== void 0 && !search && creation?.state !== "new" && !rows.some(isNamed);
+    const none = own || search?.held === true || clone2 !== void 0 && !search && creation?.state !== "new" && !rows.some(isNamed);
     const found = search || clone2 || rows.length > 0 ? void 0 : resolveSource(folder, "/", home);
     listed = {
       search,
@@ -12244,7 +12245,8 @@ function createFolders({ context, state, steps, layout: layout2, clones = false,
     if (spot) change({ ...spot, cursor: spot.text.length, chosen: void 0, left: void 0 });
   }
   function end(result) {
-    state.chosen = highlighted();
+    const item = highlighted();
+    if (item && !isNew(item)) state.chosen = item;
     const resolve5 = done;
     done = void 0;
     resolve5?.(result);
@@ -15964,6 +15966,7 @@ function markUnavailable(row, reason) {
 }
 
 // src/app/version.ts
+import { lstatSync as lstatSync8 } from "node:fs";
 import { resolve as resolve3 } from "node:path";
 var MOST_BYTES = 1 << 20;
 function readVersion(root, home) {
@@ -15977,7 +15980,15 @@ function readVersion(root, home) {
   if (ref === void 0) return versionOf(head);
   const repository = resolve3(gitDir, read(gitDir, "commondir"));
   const packed = () => read(repository, "packed-refs").split("\n").find((line) => line.endsWith(` ${ref}`)) ?? "";
-  return versionOf(read(repository, ref) || packed(), safe(ref.replace("refs/heads/", "")));
+  const commit = isMissing(resolve3(repository, ref)) ? packed() : read(repository, ref);
+  return versionOf(commit, safe(ref.replace("refs/heads/", "")));
+}
+function isMissing(path) {
+  try {
+    return lstatSync8(path, { throwIfNoEntry: false }) === void 0;
+  } catch {
+    return false;
+  }
 }
 function versionOf(commit, branch) {
   const [, start] = /^([0-9a-f]{7})[0-9a-f]{33}/.exec(commit) ?? [];

@@ -63,7 +63,9 @@ your permission then.
 ### Finding a folder
 
 Type to find folders in the one you're in and, under **Elsewhere**, in other places. Folders
-from here come first, unless the text fits much better elsewhere. What matched is underlined.
+from here come first, unless the text fits much better elsewhere. In each of the two groups, what fits
+best comes first, such as a whole name before the start of one. Elsewhere and for a path, folders that
+you use often come higher, too. What matched is underlined.
 
 - **Bits of a path work**, by the rules of [every list's filter](screens-and-keys.md#filtering): `v/fe`
   finds `vex/fe`, and `web log` finds `web-login`. But on this screen:
@@ -95,7 +97,8 @@ folders then take the place of zoxide's.
 While you type, the line above the results says which folder you could create, such as
 `Create ~/code/vex/new`, or why there's none. Alt-N creates it at once. Enter does so only if that
 line is highlighted, which it is from the start when no existing folder is likelier meant. One that fits
-by [the filter's rules](#finding-a-folder) always is, but one that's only similar may not be.
+by [the filter's rules](#finding-a-folder) always is, but one that's only similar may not be. If only
+similar ones were found so far, nothing is highlighted until the search is done.
 
 Only the last part of a path can be new. The folders before it must exist, but you can type
 them short: `v/new` can create `new` in `vex`. Check the path on the Create line first, as another

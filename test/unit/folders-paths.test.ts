@@ -73,6 +73,13 @@ test("hidden folders are found once they're shown, or by typing the dot", (t) =>
   assert.deepEqual(shown(search({ folder: home, text: "conf/.re" })), ["conf/.rexrc"])
 })
 
+test("a dot alone finds hidden folders first, then those with a dot in their name", (t) => {
+  const { home, make, finder } = scratch(t)
+  make(".config/", ".zsh/", "a.b/", "next.js/", "plain/")
+  const { folders } = finder().search({ folder: home, text: "." })
+  assert.deepEqual(folders.map(({ shown, matched }) => [shown, ...matched()]), [[".config", 0], [".zsh", 0], ["a.b", 1], ["next.js", 4]])
+})
+
 test("a link counts as the folder it leads to; files, broken links and loops aren't folders", (t) => {
   const { home, at, make, finder } = scratch(t)
   make("code/real/deep/", "code/readme.md")

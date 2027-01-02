@@ -359,6 +359,39 @@ test("similar folders are shown only once it's sure that nothing fits better, an
   assert.match(none.screen(), /Similar folders *\n.* ~\/far/)
 })
 
+test("while similar folders are held back, Enter creates none by itself, but one that the user chose", async (t) => {
+  const fx = scratch(t)
+  const { at, make, context } = fx
+  make("code/sesessionist/", "far/sst/", "notes/")
+  const { go } = heldZoxide(fx, "far/sst")
+  const typed = (folder: string) => {
+    const ui = open(t, { context: context(), state: { folder: at(folder), text: "" } })
+    ui.type("sst")
+    return ui
+  }
+  const [ui, moved, direct, left, empty] = [typed("code"), typed("code"), typed("code"), typed("code"), typed("notes")]
+  assert.match(ui.screen(), /Create ~\/code\/sst .*⌥ N[^]*Still looking…/)
+  assert.equal(ui.marked(), undefined)
+  ui.press("enter")
+  assert.deepEqual(ui.results, [])
+  moved.press("down")
+  assert.equal(moved.marked(), "Create ~/code/sst")
+  moved.press("enter")
+  direct.press("alt+n")
+  for (const { results: [result] } of [moved, direct]) assert.equal((result as { create: NewDirectory }).create.path, at("code/sst"))
+
+  // Nobody chose the highlight that it had when it was left.
+  assert.equal(empty.marked(), "Create ~/notes/sst", "nothing is held back here")
+  for (const each of [moved, left, empty]) {
+    if (each !== moved) each.press("escape")
+    each.show()
+  }
+  go()
+  for (const each of [ui, moved, left, empty]) await found(each)
+  assert.deepEqual([ui, left, empty].map((each) => each.marked()), ["~/far/sst", "~/far/sst", "~/far/sst"])
+  assert.equal(moved.marked(), "Create ~/code/sst")
+})
+
 test("a folder that the highlight was moved to stays, however many better ones are found", async (t) => {
   const fx = scratch(t)
   const { at, make, context } = fx
@@ -396,6 +429,56 @@ test("a folder elsewhere that the highlight was moved to is there at once on a n
   assert.equal(again.marked(), "~/far/web-2")
   again.press("enter")
   assert.equal(again.results[0]!.path, at("far/web-2"))
+})
+
+test("a similar folder that was highlighted is there again only if still nothing fits better", async (t) => {
+  const fx = scratch(t)
+  const { at, make, zoxide, context } = fx
+  make("code/harvest/scripts/", "code/harvest/spare/", "code/.hat/sr/", "code/.hat-two/", "far/harvest/src/", "far/notes/")
+  zoxide([at("far/notes")])
+  const start = async (moves: string[]) => {
+    const state = { folder: at("code"), text: "" }
+    const ui = open(t, { context: context(), state })
+    ui.type("ha/sr")
+    await found(ui)
+    assert.match(ui.screen(), /Similar in ~\/code/)
+    ui.press(...moves)
+    return { ui, state }
+  }
+  const [untouched, moved, same] = [await start([]), await start(["down"]), await start(["down"])]
+  assert.deepEqual([untouched, moved].map(({ ui }) => ui.marked()), ["harvest/spare", "harvest/scripts"])
+  const toggled = await start(["down", "alt+."])
+  assert.equal(toggled.ui.marked(), ".hat/sr")
+  assert.doesNotMatch(toggled.ui.screen(), /Similar|scripts|spare/)
+  toggled.ui.press("ctrl+u")
+  toggled.ui.type("htt")
+  toggled.ui.press("down")
+  assert.equal(toggled.ui.marked(), ".hat-two")
+  toggled.ui.press("alt+.")
+  assert.equal(toggled.ui.marked(), ".hat-two", "it stays, as nothing fits")
+  assert.match(toggled.ui.screen(), /Similar in ~\/code/)
+
+  same.ui.press("escape")
+  const again = open(t, { context: context(), state: same.state })
+  await found(again)
+  assert.equal(again.marked(), "harvest/scripts")
+  assert.match(again.screen(), /Similar in ~\/code/)
+
+  const { go } = heldZoxide(fx, "far/harvest/src")
+  const later = [untouched, moved].map(({ ui, state }) => {
+    ui.press("escape")
+    return open(t, { context: context(), state })
+  })
+  for (const ui of later) {
+    assert.match(ui.screen(), /Still looking…/)
+    assert.equal(ui.marked(), undefined)
+  }
+  go()
+  for (const ui of later) {
+    await found(ui)
+    assert.equal(ui.marked(), "~/far/harvest/src")
+    assert.doesNotMatch(ui.screen(), /Similar|scripts|spare/)
+  }
 })
 
 test("a new folder that was chosen, or clicked, stays where it was shown, though another place fits better now", async (t) => {
