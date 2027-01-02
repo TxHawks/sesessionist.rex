@@ -55,7 +55,8 @@ export interface IndexState {
 export interface Finder {
   /**
    * What the text finds, or without text the folder's own children. `hidden` includes hidden folders. It has the rules of every
-   * list's filter. Similar folders are only found if nothing fits by those, which isn't sure until `look` is done.
+   * list's filter, and with a slash, each part has to be at a word's start. Similar folders are only found if nothing fits by
+   * those, which isn't sure until `look` is done.
    */
   search(spot: Spot & { hidden?: boolean }): Search
   /** What typing does at once: a whole name with a slash, `../`, `~/…/` and `/…/` go there. Otherwise nothing changes. */

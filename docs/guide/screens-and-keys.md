@@ -58,11 +58,12 @@ What's searched depends on the list:
 - **[Folders](new-sessions.md#finding-a-folder):** the path as it's shown in the list, such as
   `~/code/rex`, or `rex` if you're in `~/code`.
 
-These rules are the same everywhere, except for the first one on the folder screen:
+These rules are the same everywhere, but the folder screen
+[is stricter with a `/`](new-sessions.md#finding-a-folder):
 
 - **Without a `/`**, a filter has to end in the row's name or its folder's own name: `code` finds
   `~/code` and `vscode`, but not everything below `~/code`. `code/` does, and `code/r` finds
-  `~/code/rex`. Folders [always have to end like that](new-sessions.md#finding-a-folder), also with a `/`.
+  `~/code/rex`.
 - **A row's name that's the same as its folder's** isn't something later for a space: that's why
   `web log` doesn't find `login-web` in a folder `login-web`.
 - **A `.` right after a `/`** is the dot that a name starts with, as in `/.config`.

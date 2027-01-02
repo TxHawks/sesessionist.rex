@@ -67,6 +67,8 @@ from here come first, unless the text fits much better elsewhere. What matched i
 
 - **Bits of a path work**, by the rules of [every list's filter](screens-and-keys.md#filtering): `v/fe`
   finds `vex/fe`, and `web log` finds `web-login`. But on this screen:
+  - With a `/` in the text, each part has to be at the start of a word: `ha/sr` finds `harvest/src` and
+    `my-harvest/src`, but not `support-jonathan/src`. Without one, `script` still finds `typescript`.
   - The text always has to end in the folder's own name, also with a `/` in it: `ha/sr` finds
     `harvest/src`, but not all the folders below that.
   - With a `/` at the end, it finds a folder and what's directly in it: `v/` finds `vex` and `vex/fe`.

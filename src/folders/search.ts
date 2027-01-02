@@ -53,8 +53,8 @@ export interface Search {
   /** How many were found; `folders` has the best of them. */
   total: number
   /**
-   * Nothing has the text as the filter of the other lists wants it (src/folders/strict.ts), and these are only similar: a part
-   * can be anywhere in a name, or have other letters between its own.
+   * Nothing has the text as the rules want it (src/folders/strict.ts), and these are only similar: a part can be anywhere in a
+   * name, or have other letters between its own.
    */
   similar?: true
   /** There are only similar ones so far. They aren't in `folders` while others may still be found, which would replace them. */
@@ -75,7 +75,7 @@ interface Candidate {
 }
 
 /**
- * What's searched, by the rules of the other lists' filter if it's `strict`. `clearly` leaves out what only a bit from the
+ * What's searched, by the rules in src/folders/strict.ts if it's `strict`. `clearly` leaves out what only a bit from the
  * middle of a word leads to.
  */
 interface Asked extends Spot { hidden: boolean; strict?: boolean; clearly?: true }
@@ -136,7 +136,7 @@ export function createSearch({ home, disk, known, written }: SearchOptions) {
     let level: Candidate[] = [{ path: from, shown, close: WHOLE, score: 0, marks }]
     let slash = /^~?\//.test(text)
     for (const typed of text.replace(/^~?(\/|$)/, "").split("/")) {
-      const wanted = wantedName(typed.trim(), strict, slash)
+      const wanted = wantedName(typed.trim(), { strict, slash, inPath: true })
       slash = true
       if (wanted.text === "" || wanted.text === ".") continue
       level = wanted.text === ".." ? level.map(parentOf)
@@ -144,7 +144,7 @@ export function createSearch({ home, disk, known, written }: SearchOptions) {
     }
     if (text.endsWith("/")) {
       const all: Candidate[] = []
-      const anything = wantedName("", strict, slash)
+      const anything = wantedName("", { strict, slash, inPath: true })
       for (const at of level) {
         if (all.length < MOST_INSIDE) all.push(at, ...inside(at, anything, asked))
       }
@@ -160,7 +160,7 @@ export function createSearch({ home, disk, known, written }: SearchOptions) {
 
   /** The folder's own children that match a name, closest first. */
   function named({ folder, text, hidden, strict = false }: Asked): Candidate[] {
-    const wanted = wantedName(text, strict, false)
+    const wanted = wantedName(text, { strict, slash: false, inPath: false })
     return disk.list(folder).folders.flatMap((child): Candidate[] => {
       const { path, name } = child
       const fits = isListed(child, text, hidden) ? wanted.fit(name) : undefined
@@ -185,7 +185,7 @@ export function createSearch({ home, disk, known, written }: SearchOptions) {
       (at < known.used ? Math.max(0, 40 - at * 0.5) : 0) + (path !== under && isWithin(path, under) ? 12 : 0) - whole.shown.length * 0.4
 
     if (strict) {
-      const { fit, matched } = strictly(text)
+      const { fit, matched } = strictly(text, text.includes("/"))
       known.entries.forEach((entry, at) => {
         const { path, whole: { shown }, searched } = entry
         const fits = fit(searched)
@@ -345,8 +345,8 @@ export function createSearch({ home, disk, known, written }: SearchOptions) {
   }
 }
 
-/** `typed` is all that's typed, or a part of a path. `slash`: there's one before it. */
-function wantedName(typed: string, strict: boolean, slash: boolean): Wanted {
+/** `typed` is all that's typed, or if it's `inPath`, a part of that. `slash`: there's one before it. */
+function wantedName(typed: string, { strict, slash, inPath }: { strict: boolean; slash: boolean; inPath: boolean }): Wanted {
   const part = partOf(typed)
   const { text } = part
   const marked = strict && slash ? [-1] : []
@@ -357,7 +357,7 @@ function wantedName(typed: string, strict: boolean, slash: boolean): Wanted {
       return fits && { ...fits, points: POINTS[fits.close], matched: () => matchedIn(name, part, fits) }
     } }
   }
-  const wanted = strictly(slash ? `/${typed}` : typed)
+  const wanted = strictly(slash ? `/${typed}` : typed, inPath)
   return { text, fit({ shown }) {
     const folder = searchedFolder(shown)
     const fits = wanted.fit(folder)

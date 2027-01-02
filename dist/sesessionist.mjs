@@ -8960,12 +8960,13 @@ function createKnown({ definitions, env, home, bases, disk, written }) {
 import { basename as basename3, dirname as dirname3, join as join6 } from "node:path";
 
 // src/folders/strict.ts
-function strictly(typed) {
+function strictly(typed, inPath) {
   const parts = partsOf(typed.replace(/\/{2,}/g, "/"));
   const counts = ({ part, nth }) => (part.after !== "." || nth === 0) && part.letters.length > 0;
+  const fits = ({ starts }) => starts || !inPath;
   return {
     fit(folder) {
-      const way = findWay(parts, folder, (at) => counts(at) ? POINTS[closeness(at, folder)] : 0);
+      const way = findWay(parts, folder, (at) => !fits(at) ? void 0 : counts(at) ? POINTS[closeness(at, folder)] : 0);
       if (way === void 0) return void 0;
       let close = WHOLE;
       let run = 0;
@@ -8977,7 +8978,8 @@ function strictly(typed) {
       return { close, points: way.worth };
     },
     matched(folder) {
-      const way = findWay(parts, folder, toMark(folder));
+      const worthOf = toMark(folder);
+      const way = findWay(parts, folder, (at) => fits(at) ? worthOf(at) : void 0);
       return way ? lettersIn(way).filter((at) => at < folder.exact.length - 1).map(folder.offsetOf) : [];
     }
   };
@@ -9043,14 +9045,14 @@ function createSearch({ home, disk, known, written }) {
     let level2 = [{ path: from, shown, close: WHOLE, score: 0, marks }];
     let slash = /^~?\//.test(text2);
     for (const typed of text2.replace(/^~?(\/|$)/, "").split("/")) {
-      const wanted = wantedName(typed.trim(), strict, slash);
+      const wanted = wantedName(typed.trim(), { strict, slash, inPath: true });
       slash = true;
       if (wanted.text === "" || wanted.text === ".") continue;
       level2 = wanted.text === ".." ? level2.map(parentOf2) : level2.flatMap((at) => inside3(at, wanted, asked)).sort(byScore).slice(0, MOST_PER_LEVEL);
     }
     if (text2.endsWith("/")) {
       const all = [];
-      const anything = wantedName("", strict, slash);
+      const anything = wantedName("", { strict, slash, inPath: true });
       for (const at of level2) {
         if (all.length < MOST_INSIDE) all.push(at, ...inside3(at, anything, asked));
       }
@@ -9063,7 +9065,7 @@ function createSearch({ home, disk, known, written }) {
     return { ...at, path, shown: written.show(path).replace(/\/?$/, "/"), marks: [] };
   }
   function named({ folder, text: text2, hidden, strict = false }) {
-    const wanted = wantedName(text2, strict, false);
+    const wanted = wantedName(text2, { strict, slash: false, inPath: false });
     return disk.list(folder).folders.flatMap((child) => {
       const { path, name } = child;
       const fits = isListed(child, text2, hidden) ? wanted.fit(name) : void 0;
@@ -9081,7 +9083,7 @@ function createSearch({ home, disk, known, written }) {
     const found = [];
     const rank = ({ path, whole }, at) => (at < known.used ? Math.max(0, 40 - at * 0.5) : 0) + (path !== under && isWithin(path, under) ? 12 : 0) - whole.shown.length * 0.4;
     if (strict) {
-      const { fit: fit2, matched: matched4 } = strictly(text2);
+      const { fit: fit2, matched: matched4 } = strictly(text2, text2.includes("/"));
       known.entries.forEach((entry2, at) => {
         const { path, whole: { shown }, searched } = entry2;
         const fits = fit2(searched);
@@ -9222,7 +9224,7 @@ function createSearch({ home, disk, known, written }) {
     }
   };
 }
-function wantedName(typed, strict, slash) {
+function wantedName(typed, { strict, slash, inPath }) {
   const part = partOf(typed);
   const { text: text2 } = part;
   const marked = strict && slash ? [-1] : [];
@@ -9233,7 +9235,7 @@ function wantedName(typed, strict, slash) {
       return fits && { ...fits, points: POINTS[fits.close], matched: () => matchedIn(name, part, fits) };
     } };
   }
-  const wanted = strictly(slash ? `/${typed}` : typed);
+  const wanted = strictly(slash ? `/${typed}` : typed, inPath);
   return { text: text2, fit({ shown }) {
     const folder = searchedFolder(shown);
     const fits = wanted.fit(folder);

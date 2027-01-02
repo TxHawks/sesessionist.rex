@@ -1,5 +1,5 @@
 // The filter of every list: everything that's typed has to be there literally and in order. The folder screen's search has the
-// same rules (src/folders/strict.ts), and only if they find nothing, looser ones (src/folders/fuzzy.ts).
+// same rules and one more (src/folders/strict.ts), and only if they find nothing, looser ones (src/folders/fuzzy.ts).
 import { endsInWord, withoutAccents, withoutCase } from "./text.ts"
 
 export interface FilterMatch {

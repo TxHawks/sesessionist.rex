@@ -1,5 +1,6 @@
 // The folder screen's search by the rules of the other lists' filter (src/catalog/filter.ts), and how closely a folder fits.
-// If nothing fits by them, src/folders/names.ts is less strict.
+// It has one rule more: with a slash, a path is being shortened, so each part has to be at a word's start. `ha/sr` is
+// harvest/src and my-harvest/src, but not support-jonathan/src. If nothing fits, src/folders/names.ts is less strict.
 import { findWay, lettersIn, partsOf, toMark } from "../catalog/filter.ts"
 import type { Searched, Way } from "../catalog/filter.ts"
 import { MIDDLE, POINTS, START, WHOLE, WORD } from "./names.ts"
@@ -12,14 +13,15 @@ export interface Strict {
   matched: (folder: Searched) => number[]
 }
 
-/** `typed` is a path that can be short, or a part of one. */
-export function strictly(typed: string): Strict {
+/** `typed` is a name or a path, which can be short, or a part of one. `inPath`: there's a slash in all that's typed. */
+export function strictly(typed: string, inPath: boolean): Strict {
   const parts = partsOf(typed.replace(/\/{2,}/g, "/"))
   /** What's after a dot is the end of another part, and a slash at the end has nothing that can fit. */
   const counts = ({ part, nth }: Omit<Way, "worth">) => (part.after !== "." || nth === 0) && part.letters.length > 0
+  const fits = ({ starts }: Omit<Way, "worth">) => starts || !inPath
   return {
     fit(folder) {
-      const way = findWay(parts, folder, (at) => counts(at) ? POINTS[closeness(at, folder)] : 0)
+      const way = findWay(parts, folder, (at) => !fits(at) ? undefined : counts(at) ? POINTS[closeness(at, folder)] : 0)
       if (way === undefined) return undefined
       let close: Closeness = WHOLE
       let run = 0
@@ -31,7 +33,8 @@ export function strictly(typed: string): Strict {
       return { close, points: way.worth }
     },
     matched(folder) {
-      const way = findWay(parts, folder, toMark(folder))
+      const worthOf = toMark(folder)
+      const way = findWay(parts, folder, (at) => fits(at) ? worthOf(at) : undefined)
       // The path is searched with a slash at its end, which isn't drawn.
       return way ? lettersIn(way).filter((at) => at < folder.exact.length - 1).map(folder.offsetOf) : []
     },

@@ -39,7 +39,7 @@ test("the rules are those of every list's filter, but it always ends in the fold
   const { at, search } = await looked(t, "code/harvest/src/deep/", "code/harvest/scripts/", "code/sharp/x/src-old/",
     "code/web-login/", "code/login-web/", "code/sesessionist.rex/", "code/sesessionist-rex/", "code/.config/", "notes/hats/spare/")
   const cases: [text: string, here: string[], elsewhere: string[]][] = [
-    ["ha/sr", ["harvest/src"], ["~/code/sharp/x/src-old"]], // not scripts, nor what's in src
+    ["ha/sr", ["harvest/src"], []], // not scripts, nor what's in src
     ["web log", ["web-login"], []],
     ["ses.rex", ["sesessionist.rex"], []],
     ["har src", [], ["~/code/harvest/src", "~/code/sharp/x/src-old"]],
@@ -68,6 +68,30 @@ test("only if nothing that's searched fits by these rules are similar folders fo
   assert.deepEqual(found("code", "code/afe"), [true, "~/code/cafe"], "a bit from inside a name, after a slash")
   assert.deepEqual(found("code", "/arvest"), [true, "~/code/harvest"])
   assert.deepEqual(found("code", "qqq"), [false])
+})
+
+test("with a slash, each part has to be at a word's start, as a path is being shortened", async (t) => {
+  const { at, search } = await looked(t, "code/harvest/src/", "code/my-harvest/src/", "code/support-jonathan/src/",
+    "code/typescript/", "code/harvest/aha-lib/")
+  const cases: [text: string, similar: boolean, found: string[]][] = [
+    ["ha/sr", false, ["harvest/src", "my-harvest/src"]],
+    ["~/co/ha/sr", false, ["harvest/src"]], // after a slash, it's a name's start, as in every list
+    ["jo/sr", false, ["support-jonathan/src"]],
+    ["code/my vest", true, ["my-harvest", "my-harvest/src"]], // also after a space
+    ["nathan/sr", true, ["support-jonathan/src"]],
+    ["ha/", false, ["harvest", "harvest/aha-lib", "harvest/src", "my-harvest", "my-harvest/src"]],
+    ["script", false, ["typescript"]], // no path
+    ["vest", false, ["harvest", "my-harvest"]],
+  ]
+  for (const from of ["code", "notes"]) {
+    for (const [text, similar, expected] of cases) {
+      const found = search({ folder: at(from), text })
+      const paths = found.folders.map(({ path }) => path).sort()
+      assert.deepEqual([found.similar ?? false, paths], [similar, expected.map((path) => at(`code/${path}`))], `${text} in ${from}`)
+    }
+  }
+  const [first] = search({ folder: at("notes"), text: "/co ha lib" }).folders
+  assert.deepEqual([first!.shown, first!.matched()], ["~/code/harvest/aha-lib", new Set([1, 2, 3, 7, 8, 19, 20, 21])])
 })
 
 test("letters in order find a path only if nothing has the bits as they are", async (t) => {
