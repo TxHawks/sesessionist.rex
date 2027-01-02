@@ -9346,9 +9346,10 @@ function addHourly(sums, key2, time) {
   add(sums, key2, time);
   return true;
 }
+var PRECISION = 2 ** -20;
 function frecencyOf(sums, key2) {
   const found = sums.get(key2);
-  return found === void 0 ? 0 : found.last + Math.round(HALF_LIFE * Math.log2(found.sum));
+  return found === void 0 ? 0 : found.last + Math.round(HALF_LIFE * Math.log2(found.sum) / PRECISION) * PRECISION;
 }
 function sumUses(uses, launches) {
   const launchOf = (sessionId) => Object.hasOwn(launches, sessionId) ? launches[sessionId] : void 0;
@@ -9502,7 +9503,11 @@ function matchFilter(query2, name, path, { icon = true } = {}) {
   }
   return match;
 }
-var withoutIcon = (name) => name.replace(/^ *(?:(?:[\p{Co}\p{So}\p{Cf}\ufe0e\ufe0f\u{1f3fb}-\u{1f3ff}]|.[\ufe0f\u20e3]\u20e3?)\s*)*/u, "");
+var ARROW = "[\\u2190-\\u21ff\\u2303\\u2304\\u2794\\u2798-\\u27af\\u27b1-\\u27be\\u2b00-\\u2b11\\u2b30-\\u2b4f\\u2b5a-\\u2bb9\\u2bec-\\u2bef\\u{1f800}-\\u{1f8ff}]";
+var SYMBOL = "[\\p{Co}\\p{So}\\p{Cf}\\ufe0e\\ufe0f\\u{1f3fb}-\\u{1f3ff}]";
+var EMOJI = ".[\\ufe0f\\u20e3]\\u20e3?";
+var ICON_AT_START = new RegExp(`^ *(?:(?:(?!${ARROW})${SYMBOL}|${EMOJI})\\s*)*`, "u");
+var withoutIcon = (name) => name.replace(ICON_AT_START, "");
 function lettersOf(text2) {
   const letters = [];
   let offset = 0;

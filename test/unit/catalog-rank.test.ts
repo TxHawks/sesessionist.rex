@@ -124,14 +124,19 @@ test("icons, the ID, the layout and what's said about a row aren't searched", ()
   for (const query of [GLYPHS.preset, GLYPHS.running, "\u{f0493}", "☀", "qq"]) assert.deepEqual(home(rows, query), [], query)
   assert.deepEqual(home(rows, "/two"), ["\u{f0493} Two"], "the name starts after its icon")
   // An emoji can start with a digit or an arrow. A name of nothing else is found by its path.
-  const icons = ["1️⃣ rex", "#️⃣ rex", "↔️ rex", "☀\u2002rex", "👩‍💻 rex", "🇩🇪 rex", "⁉️ rex", "🚀", "\u{f0493}"]
+  const icons = [
+    "1️⃣ rex", "#️⃣ rex", "↔️ rex", "↗️ rex", "➡️ rex", "☀\u2002rex", "⬢ rex", "⭐ rex", "👩‍💻 rex", "🇩🇪 rex", "⁉️ rex", "🚀", "\u{f0493}",
+  ]
   const marked = icons.map((name) => row("running", name, "/src"))
-  for (const icon of ["1", "#", "↔", "☀", "\u2002", "👩", "💻", "🇩", "⁉", "🚀", "\u{f0493}"]) assert.deepEqual(home(marked, icon), [], icon)
-  assert.deepEqual(home(marked, "/rex"), icons.slice(0, 7))
+  for (const icon of ["1", "#", "↔", "↗", "➡", "☀", "\u2002", "⬢", "⭐", "👩", "💻", "🇩", "⁉", "🚀", "\u{f0493}"]) assert.deepEqual(home(marked, icon), [], icon)
+  assert.deepEqual(home(marked, "/rex"), icons.slice(0, -2))
   assert.deepEqual(home(marked, "src/"), icons)
-  // What can be text isn't an icon: the whole name is found as it's written.
-  for (const name of ["1 rex", "#rex", "+1", "−1", "＋1", "±2", "→ rex", "\u00a0atlas"]) {
-    assert.deepEqual(home([row("running", `${name} more`), row("adhoc", name), row("running", name.slice(1))], name), [name, `${name} more`], name)
+  // What can be text isn't an icon, such as any arrow that isn't an emoji: the whole name is found as it's written.
+  const arrows = ["→", "↳", "↗", "⇢", "⌄", "➜", "➡", "⟶", "⤷", "⬅", "⭢", "⮕", "\u{1f852}"].map((arrow) => `${arrow} rex`)
+  for (const name of ["1 rex", "#rex", "+1", "−1", "＋1", "±2", "\u00a0atlas", ...arrows]) {
+    const bare = [...name].slice(1).join("").trim()
+    assert.deepEqual(home([row("running", `${name} more`), row("adhoc", name), row("running", bare)], name), [name, `${name} more`], name)
+    assert.equal(home([row("running", name), row("adhoc", bare)], bare)[0], bare, name)
   }
 })
 

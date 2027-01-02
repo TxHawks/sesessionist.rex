@@ -112,14 +112,28 @@ test("the same uses are always worth the same, whatever their order in the recor
   assert.equal(origin(atlas.origin), session("s:all"))
 })
 
-test("one use is worth exactly two of a week earlier, whenever that was", () => {
+test("one use is worth exactly two of a week earlier, whenever that was and whatever else both were used for", () => {
   const trees = ["/code/atlas", "/code/atlas/fix"].map((root): Launch => ({ ...atlas, root }))
-  for (let time = NOW; time < NOW + 1000; time++) {
+  for (let nth = 0; nth < 1000; nth++) {
+    const time = NOW + nth
+    const both = [1, 2, 30].map((days) => time - days * DAY - nth * 11)
     const { session, origin } = sumUses([
-      { time, sessionId: "s:a" }, ...trees.map((launch, nth) => ({ time: time - 7 * DAY, sessionId: `s:${nth}`, launch })),
+      ...[time, ...both].map((time) => ({ time, sessionId: "s:a" })),
+      ...trees.map((launch) => ({ time: time - 7 * DAY, sessionId: "s:b", launch })),
+      ...both.map((time) => ({ time, sessionId: "s:b", launch: { ...atlas, root: "/code/atlas/old" } })),
     ], {})
-    assert.equal(session("s:a"), origin(atlas.origin), `${time}`)
+    assert.equal(session("s:a"), origin(atlas.origin), `${nth}`)
   }
+})
+
+test("of two things that were used together since, the one that was used a second later before that comes first", () => {
+  const later = (since: number[], before: number) => {
+    const { session: of } = sumUses([...uses("s:a", ...since, before), ...uses("s:b", ...since, before - 1)], {})
+    return of("s:b") > of("s:a")
+  }
+  for (let second = 0; second < HOUR; second++) assert.ok(later([0], DAY + second), `${second}`)
+  const daily = Array.from({ length: 89 }, (_, days) => days * DAY)
+  assert.ok(later(daily, 89 * DAY + 2 * HOUR), "after almost 90 days of daily use")
 })
 
 test("what else is used changes nothing, also if that's years ahead by mistake", () => {

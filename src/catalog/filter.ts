@@ -47,13 +47,18 @@ export function matchFilter(query: string, name: string, path?: string, { icon =
   return match
 }
 
+// Unicode has some arrows among the symbols that are icons (So), and others not.
+const ARROW = "[\\u2190-\\u21ff\\u2303\\u2304\\u2794\\u2798-\\u27af\\u27b1-\\u27be\\u2b00-\\u2b11\\u2b30-\\u2b4f\\u2b5a-\\u2bb9\\u2bec-\\u2bef\\u{1f800}-\\u{1f8ff}]"
+const SYMBOL = "[\\p{Co}\\p{So}\\p{Cf}\\ufe0e\\ufe0f\\u{1f3fb}-\\u{1f3ff}]"
+/** An emoji can start with any character, such as 1 or ↗, and has U+FE0F or U+20E3 after it then. */
+const EMOJI = ".[\\ufe0f\\u20e3]\\u20e3?"
+const ICON_AT_START = new RegExp(`^ *(?:(?:(?!${ARROW})${SYMBOL}|${EMOJI})\\s*)*`, "u")
+
 /**
  * A name without the icon that it starts with, and the space after that, as nobody types them. There can be nothing left. An
- * emoji can start with any character, such as 1 or ↔, and has U+FE0F or U+20E3 after it then. On its own, that's text, as are
- * − and ±.
+ * arrow that isn't an emoji is text, as are − and ±.
  */
-const withoutIcon = (name: string): string =>
-  name.replace(/^ *(?:(?:[\p{Co}\p{So}\p{Cf}\ufe0e\ufe0f\u{1f3fb}-\u{1f3ff}]|.[\ufe0f\u20e3]\u20e3?)\s*)*/u, "")
+const withoutIcon = (name: string): string => name.replace(ICON_AT_START, "")
 
 // ---- Letters --------------------------------------------------------------------
 

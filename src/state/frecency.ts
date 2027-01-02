@@ -1,7 +1,6 @@
 // Frecency: how much and how lately something was used, as one number. It's the sum of the uses in the record (uses.ts), each
 // worth half as much as one that came 7 days later. The number is a time, in Unix seconds: that at which a single use would be
-// worth as much as all of them. So it depends on nothing else, neither on the clock nor on what else was used, and as it's in
-// whole seconds, equal sums are the same number.
+// worth as much as all of them. So it depends on nothing else, neither on the clock nor on what else was used.
 //
 // At most one use an hour counts for the same thing in the same folder, so a project can have one in each of its worktrees. For
 // a layout, it's one in all folders. That's checked here, as the record has every arrival, whoever recorded it.
@@ -43,9 +42,15 @@ function addHourly(sums: Sums, key: string, time: number): boolean {
   return true
 }
 
+/**
+ * Equal sums should be the same number, but the calculation is off by up to about a billionth of a second. So it's rounded to about
+ * a millionth, which still tells uses a second apart. It's a power of 2, so that adding the time is exact.
+ */
+const PRECISION = 2 ** -20
+
 function frecencyOf(sums: Sums, key: string): number {
   const found = sums.get(key)
-  return found === undefined ? 0 : found.last + Math.round(HALF_LIFE * Math.log2(found.sum))
+  return found === undefined ? 0 : found.last + Math.round(HALF_LIFE * Math.log2(found.sum) / PRECISION) * PRECISION
 }
 
 /** The frecency of everything in the record. `launches` is what the launch history knows of sessions, also of those that have ended. */
